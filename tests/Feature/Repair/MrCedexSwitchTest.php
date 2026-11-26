@@ -128,13 +128,15 @@ class MrCedexSwitchTest extends FeatureTestCase
 
     // ── The rules seeded on the IICL codes ──────────────────────────────────
 
-    public function test_every_assessment_rule_is_an_iicl_dry_van_combination(): void
+    public function test_every_assessment_rule_is_an_iicl_combination(): void
     {
-        $this->assertSame(MrCodeCombination::where('family', 'DV')->count(), DamageAssessmentRule::count());
+        $distinct = MrCodeCombination::whereIn('family', ['DV', 'RB', 'RM'])
+            ->distinct()->count(DB::raw("CONCAT(component_code_id, '-', damage_code_id, '-', repair_code_id)"));
+        $this->assertSame($distinct, DamageAssessmentRule::count(), 'One rule per dry-van, reefer-box or machinery combination.');
 
         $offStandard = DamageAssessmentRule::query()
             ->whereNotExists(fn ($q) => $q->from('mr_code_combinations as c')
-                ->where('c.family', 'DV')
+                ->whereIn('c.family', ['DV', 'RB', 'RM'])
                 ->whereColumn('c.component_code_id', 'damage_assessment_rules.component_code_id')
                 ->whereColumn('c.damage_code_id', 'damage_assessment_rules.damage_code_id')
                 ->whereColumn('c.repair_code_id', 'damage_assessment_rules.repair_code_id'))

@@ -152,13 +152,15 @@ class MrCodePickerTest extends FeatureTestCase
         $dry    = $this->rules($this->box('40', 'GP'));
         $reefer = $this->rules($this->box('40', 'RF'));
 
-        $this->assertSame(0, $dry['hidden'], 'Every seeded rule is a dry-van combination.');
+        $this->assertSame(MrCodeCombination::where('family', 'DV')->count(), $dry['total'], 'A dry van: its IICL rules.');
+        $this->assertGreaterThan(0, $dry['hidden'], 'The reefer-only rules are left out.');
         $this->assertGreaterThan(0, $reefer['hidden'], 'A reefer leaves out the dry-van-only rules.');
-        $this->assertLessThan($dry['total'], $reefer['total']);
+        $this->assertGreaterThan($dry['total'], $reefer['total'], 'Reefer box and machinery rules (Phase 6).');
         $this->assertTrue(collect($reefer['rules'])->every(fn ($r) => $r['fits'] === true));
+        $this->assertTrue(collect($dry['rules'])->every(fn ($r) => $r['fits'] === true));
 
         $all = $this->rules($this->box('40', 'RF'), ['show_all' => 1]);
-        $this->assertSame($dry['total'], $all['total']);
+        $this->assertSame(\App\Models\DamageAssessmentRule::active()->count(), $all['total']);
         $this->assertTrue(collect($all['rules'])->contains(fn ($r) => $r['fits'] === false), 'The rest, marked.');
     }
 
@@ -202,7 +204,7 @@ class MrCodePickerTest extends FeatureTestCase
         $reefer = $this->getJson(route('surveys.codes.rules', ['container_id' => $this->box('40', 'RF')->id]))->json();
 
         $this->assertSame(\App\Models\DamageAssessmentRule::active()->count(), count($dry['rules']));
-        $this->assertTrue(collect($dry['rules'])->every(fn ($r) => $r[8] === true), 'Every seeded rule fits a dry van.');
+        $this->assertSame(MrCodeCombination::where('family', 'DV')->count(), collect($dry['rules'])->where(8, true)->count(), 'The dry-van rules fit a dry van.');
         $search = $this->rules($this->box('40', 'RF'));
         $this->assertSame($search['total'], collect($reefer['rules'])->where(8, true)->count(), 'The same fit as the server search.');
         $this->assertSame('Subfloor', $reefer['codes'][$this->code('component', 'PAA')][2]);

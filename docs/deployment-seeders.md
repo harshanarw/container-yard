@@ -70,7 +70,7 @@ deliberate reset, never as part of a routine deploy.
 | Seeder | What it deletes |
 | --- | --- |
 | `RepairCategoryMappingSeeder` | **All** rows in `repair_category_mappings` |
-| `DamageAssessmentRuleSeeder` | **All** rows in `damage_assessment_rules`; rebuilds one rule per IICL dry-van combination (1,749) |
+| `DamageAssessmentRuleSeeder` | **All** rows in `damage_assessment_rules`; rebuilds one rule per IICL dry-van, reefer-box and reefer-machinery combination (4,929). To add reefer rules on live use `mr-rules:add-iicl` |
 | `MrTariffItemSeeder` | All tariff items under the seeded header |
 | `EquipmentTypeSeeder` | Merges duplicate equipment types, repoints FKs, deletes the loser |
 
@@ -1175,3 +1175,53 @@ php artisan migrate --force          # 000329
 php artisan permissions:sync --dry-run && php artisan permissions:sync
 php artisan cache:clear && php artisan route:clear && php artisan view:clear
 ```
+
+### Survey: the damage location may be the face alone (no migration)
+
+**Needs:** no migration, seeder or permission; code and `view:clear`.
+
+A surveyor can type only the face (`R`) in Location, pick only a face in the
+location picker, or start a quick-entry line with one (`L PAA DT GS`). It is
+saved as the face only (`location_code_id`, no `location_cedex`), like damages
+made before Phase 3, and reads as the whole face (`RXXX`) on the survey view,
+PDF, estimate, portal and work order, so the CEDEX string stays four
+characters.
+
+### M&R Phase 6: reefer assessment rules (no migration)
+
+**Needs:** no migration, no permission; **a command** (`mr-rules:add-iicl`,
+report then `--fix`), not a seeder. Code, then `composer dump-autoload` (new
+classes).
+
+**What changes:** one assessment rule for each IICL reefer-box (RB) and
+reefer-machinery (RM) combination that has no rule yet: about **3,180** new
+rules (RB 672, RM 2,508) beside the 1,749 dry-van ones; 1,108 reefer-box
+combinations are already dry-van rules. Pull From Rules on a reefer box then
+offers 4,289 rules, on a dry van still 1,749 (the reefer ones are behind
+*show all*).
+
+- Faces: machinery on **F** (front end); T-floor parts on B, door gaskets on
+  D, markings on E, gen-set socket and front baffle support on F; parts on
+  several faces have none (the surveyor gives it).
+- Severity by repair, as for dry van; new reefer repairs: air clean, inspect,
+  running test, pre-trip, pickle, test / calibrate are minor; rebuild severe;
+  the rest moderate (recharge, refit, rewire, re-foam...). A rule of thumb,
+  editable per rule.
+- Names in the reefer wording of IICL; description `IICL RB …` / `IICL RM …`.
+
+The command never changes or deletes a rule, and skips a combination that
+already has one (active or not), so hand edits survive and a second run adds
+nothing. **Do not** use `DamageAssessmentRuleSeeder` on live for this: it
+deletes and rebuilds every rule (it now builds dry van + reefer, 4,929).
+
+**On live:**
+
+```bash
+composer dump-autoload                 # NOT --no-dev
+php artisan cache:clear && php artisan view:clear
+php artisan mr-rules:add-iicl          # report: RB 672, RM 2508 to add
+php artisan mr-rules:add-iicl --fix
+```
+
+Check: *Masters → Assessment Rules* shows about 4,929 rules; Surveys → New
+on a reefer box → Pull From Rules: *Rules for Reefer box + Reefer machinery*.

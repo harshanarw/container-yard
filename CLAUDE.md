@@ -46,7 +46,7 @@ before you start, push before you stop, one environment active at a time.**
 - **The first test in a file takes about 70 seconds.** That is
   `RefreshDatabase` migrating the schema and running the full `DatabaseSeeder`
   (`$seed = true` in `Tests\Support\FeatureTestCase`). It is not a hang.
-- **Full suite: about 6 minutes, 1,419 passing, 1 skipped.** Fewer passing
+- **Full suite: about 6 minutes, 1,425 passing, 1 skipped.** Fewer passing
   means a regression; do not report it as "mostly green". More skips usually
   means a missing dependency on this host (several export tests
   `markTestSkipped` when openspout is absent or cannot write a styled
@@ -267,6 +267,10 @@ dispatches on it.
   on the survey and in quick entry: it is saved as the face only
   (`location_code_id`, `location_cedex` null) and reads as `RXXX`. Read it with `cedexLocation()` /
   `cedexLocationLabel()` (`HasCedexLocation`), never `locationCode` alone.
+- **Assessment rules come from IICL combinations** (`AssessmentRuleGenerator`):
+  dry van, reefer box and reefer machinery, one rule per combination,
+  machinery on face F. Add rules on live with `mr-rules:add-iicl` (additive,
+  report then `--fix`); `DamageAssessmentRuleSeeder` deletes and rebuilds all.
 - **M&R codes are picked in the box's IICL family** (`MrCodeCatalog`,
   from the equipment type: reefer → RB + RM, open top → DV + OT, GP/HC → DV,
   flat rack / tank → all), in that family's wording; the component narrows
