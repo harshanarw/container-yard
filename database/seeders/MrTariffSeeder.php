@@ -54,35 +54,32 @@ class MrTariffSeeder extends Seeder
             'notes'            => 'Default IICL-aligned repair tariff. Applies to all owners unless a specific tariff is assigned.',
         ]);
 
-        // Component-specific rules: [component, damage(info), repair, hrs, rate, matQty, matRate, ancillary, min, notes]
+        // Component-specific rules on IICL codes, each an allowed IICL dry-van
+        // combination (docs/mr-cedex-plan.md):
+        // [component, damage(info), repair, hrs, rate, matQty, matRate, ancillary, min, notes]
         $specific = [
-            ['PNL', 'DEN', 'STR', 2.0, 18, 0,     0, 5.0, 30, 'Straighten dented panel - per section'],
-            ['PNL', 'HOL', 'RPL', 4.0, 18, 1.0, 120, 10.0, 80, 'Replace full panel - includes material'],
-            ['PNL', 'HOL', 'PAT', 1.5, 18, 1.0,  25, 5.0, 25, 'Steel patch weld - per patch'],
-            ['PNL', 'GOU', 'CRP', 3.5, 20, 1.0,  60, 10.0, 70, 'Crop & weld panel section'],
-            ['PNL', 'TRN', 'IST', 3.0, 20, 1.0,  40, 8.0, 55, 'Insert / let-in a panel piece'],
-            ['PST', 'BNT', 'WLD', 2.0, 20, 0,     0, 8.0, 40, 'Weld repair bent corner post'],
-            ['PST', 'BNT', 'RPL', 5.0, 20, 1.0, 180, 15.0, 100, 'Replace corner post - high-skill welding'],
-            ['PST', 'CRK', 'CRP', 4.5, 22, 1.0,  90, 15.0, 90, 'Crop & weld corner post section'],
-            ['RAL', 'BNT', 'STR', 2.0, 18, 0,     0, 5.0, 35, 'Straighten bent rail section'],
-            ['RAL', 'PIT', 'CRP', 4.0, 20, 1.0,  70, 10.0, 75, 'Crop & weld corroded rail section'],
-            ['SIL', 'BNT', 'STR', 1.8, 18, 0,     0, 5.0, 30, 'Straighten door sill'],
-            ['SEL', 'WOR', 'RPL', 1.0, 18, 1.0,  55, 0,    20, 'Replace door rubber seal - per door'],
-            ['SEL', 'LEK', 'RSL', 0.8, 18, 1.0,  10, 0,    15, 'Reseal door gasket'],
-            ['DOR', 'BNT', 'STR', 2.0, 18, 0,     0, 5.0, 35, 'Straighten door leaf'],
-            ['DOR', 'CRK', 'WLD', 2.5, 20, 0,     0, 8.0, 45, 'Weld door leaf'],
-            ['HNG', 'BRK', 'RPL', 1.0, 18, 1.0,  35, 0,    20, 'Replace door hinge - per hinge'],
-            ['HNG', 'LSE', 'RFT', 0.8, 18, 0,     0, 0,    12, 'Refit / secure loose hinge'],
-            ['LKR', 'BNT', 'STR', 1.2, 18, 0,     0, 0,    18, 'Straighten locking rod'],
-            ['LKR', 'MIS', 'RPL', 1.2, 18, 1.0,  45, 0,    22, 'Replace locking rod set'],
-            ['LKR', 'LSE', 'TGT', 0.3, 15, 0,     0, 0,     8, 'Tighten locking rod keepers'],
-            ['FLB', 'BRK', 'RPL', 2.5, 18, 1.0,  90, 5.0, 50, 'Replace floor board plank - per plank'],
-            ['FLB', 'ROT', 'IST', 2.0, 18, 1.0,  50, 5.0, 40, 'Let-in a floor board section'],
-            ['FLB', 'CON', 'CLN', 1.0, 12, 0,     0, 0,    12, 'Clean / decontaminate floor'],
-            ['BOW', 'BNT', 'STR', 1.5, 18, 0,     0, 5.0, 30, 'Straighten roof bow'],
-            ['BOW', 'BRK', 'RPL', 1.5, 18, 1.0,  40, 5.0, 30, 'Replace roof bow'],
-            ['PLG', 'MIS', 'RPL', 0.5, 15, 1.0,   8, 0,    10, 'Replace floor drain plug'],
-            ['VNT', 'BRK', 'RPL', 1.0, 18, 1.0,  30, 0,    20, 'Replace ventilator'],
+            ['PAA', 'DT', 'GS', 2.0, 18, 0,     0, 5.0, 30, 'Straighten dented panel - per section'],
+            ['PAA', 'CU', 'RP', 4.0, 18, 1.0, 120, 10.0, 80, 'Replace full panel - includes material'],
+            ['PAA', 'CU', 'PT', 1.5, 18, 1.0,  25, 5.0, 25, 'Steel patch weld - per patch'],
+            ['PAA', 'CK', 'SN', 3.5, 20, 1.0,  60, 10.0, 70, 'Section panel (crop & weld)'],
+            ['PAA', 'CU', 'IT', 3.0, 20, 1.0,  40, 8.0, 55, 'Insert / let-in a panel piece'],
+            ['CPA', 'DT', 'GS', 2.0, 20, 0,     0, 8.0, 40, 'Straighten bent corner post'],
+            ['CPA', 'DT', 'RP', 5.0, 20, 1.0, 180, 15.0, 100, 'Replace corner post - high-skill welding'],
+            ['CPA', 'CK', 'IT', 4.5, 22, 1.0,  90, 15.0, 90, 'Insert corner post section'],
+            ['RLA', 'DT', 'GS', 2.0, 18, 0,     0, 5.0, 35, 'Straighten bent rail section'],
+            ['RLA', 'CO', 'SN', 4.0, 20, 1.0,  70, 10.0, 75, 'Section corroded rail'],
+            ['GTA', 'LK', 'RP', 1.0, 18, 1.0,  55, 0,    20, 'Replace door gasket - per door'],
+            ['GTA', 'LK', 'SE', 0.8, 18, 1.0,  10, 0,    15, 'Reseal door gasket'],
+            ['HGA', 'DT', 'RP', 1.0, 18, 1.0,  35, 0,    20, 'Replace door hinge - per hinge'],
+            ['LBR', 'DT', 'GS', 1.2, 18, 0,     0, 0,    18, 'Straighten locking bar rod'],
+            ['LBA', 'CD', 'RP', 1.2, 18, 1.0,  45, 0,    22, 'Replace locking bar assembly'],
+            ['LBH', 'CD', 'RE', 0.3, 15, 0,     0, 0,     8, 'Resecure locking bar handle'],
+            ['FPP', 'BR', 'RP', 2.5, 18, 1.0,  90, 5.0, 50, 'Replace floorboard - per board'],
+            ['FPP', 'RO', 'SN', 2.0, 18, 1.0,  50, 5.0, 40, 'Section a floorboard'],
+            ['FPP', 'CT', 'SC', 1.0, 12, 0,     0, 0,    12, 'Steam clean contaminated floor'],
+            ['RBO', 'DT', 'GS', 1.5, 18, 0,     0, 5.0, 30, 'Straighten roof bow'],
+            ['RBO', 'DT', 'RP', 1.5, 18, 1.0,  40, 5.0, 30, 'Replace roof bow'],
+            ['VRA', 'BR', 'RP', 1.0, 18, 1.0,  30, 0,    20, 'Replace ventilator'],
         ];
 
         foreach ($specific as [$c, $d, $r, $h, $rate, $mq, $mr, $anc, $min, $note]) {
@@ -102,22 +99,25 @@ class MrTariffSeeder extends Seeder
         // prices something, so an imported line is never left at 0.
         // [repair, hrs, rate, matQty, matRate, ancillary, min]
         $fallback = [
-            ['STR', 2.0, 18, 0,     0, 5.0, 30],
-            ['WLD', 2.5, 20, 0,     0, 8.0, 40],
-            ['RPL', 3.0, 18, 1.0, 100, 10.0, 60],
-            ['CRP', 4.0, 20, 1.0,  60, 10.0, 70],
-            ['IST', 3.0, 20, 1.0,  40, 8.0, 50],
-            ['PAT', 1.5, 18, 1.0,  25, 5.0, 25],
-            ['TAP', 1.5, 15, 1.0,  12, 3.0, 20],
-            ['SLR', 1.0, 18, 1.0,  55, 0,    20],
-            ['RSL', 0.8, 18, 1.0,  10, 0,    15],
-            ['CLN', 1.0, 12, 0,     0, 0,    12],
-            ['GRD', 0.8, 15, 0,     0, 0,    12],
-            ['BLT', 0.5, 18, 1.0,   5, 0,    10],
-            ['RFT', 0.8, 18, 0,     0, 0,    12],
-            ['TGT', 0.3, 15, 0,     0, 0,     8],
-            ['RCD', 3.0, 25, 1.0,  50, 10.0, 80],
-            ['INS', 0.2, 15, 0,     0, 0,     0],
+            ['GS', 2.0, 18, 0,     0, 5.0, 30],
+            ['WD', 2.5, 20, 0,     0, 8.0, 40],
+            ['GW', 2.5, 20, 0,     0, 8.0, 40],
+            ['RP', 3.0, 18, 1.0, 100, 10.0, 60],
+            ['SN', 4.0, 20, 1.0,  60, 10.0, 70],
+            ['IT', 3.0, 20, 1.0,  40, 8.0, 50],
+            ['PT', 1.5, 18, 1.0,  25, 5.0, 25],
+            ['PS', 1.5, 15, 1.0,  12, 3.0, 20],
+            ['PA', 1.0, 15, 1.0,  10, 2.0, 15],
+            ['SE', 0.8, 18, 1.0,  10, 0,    15],
+            ['WW', 1.0, 12, 0,     0, 0,    12],
+            ['SC', 1.0, 12, 0,     0, 0,    12],
+            ['CC', 1.5, 12, 1.0,  10, 0,    18],
+            ['SD', 0.8, 15, 0,     0, 0,    12],
+            ['RE', 0.5, 18, 1.0,   5, 0,    10],
+            ['RR', 0.8, 18, 0,     0, 0,    12],
+            ['RS', 0.8, 18, 0,     0, 0,    12],
+            ['RC', 3.0, 25, 1.0,  50, 10.0, 80],
+            ['IP', 0.2, 15, 0,     0, 0,     0],
         ];
 
         foreach ($fallback as [$r, $h, $rate, $mq, $mr, $anc, $min]) {
@@ -147,10 +147,10 @@ class MrTariffSeeder extends Seeder
             ]);
 
             $mskRules = [
-                ['PNL', 'DEN', 'STR', 2.0, 20, 0,     0, 5.0, 35],
-                ['PNL', 'HOL', 'RPL', 4.0, 20, 1.0, 130, 10.0, 90],
-                ['SEL', 'WOR', 'RPL', 1.0, 20, 1.0,  60, 0,    25],
-                ['FLB', 'BRK', 'RPL', 2.5, 20, 1.0,  95, 5.0, 55],
+                ['PAA', 'DT', 'GS', 2.0, 20, 0,     0, 5.0, 35],
+                ['PAA', 'CU', 'RP', 4.0, 20, 1.0, 130, 10.0, 90],
+                ['GTA', 'LK', 'RP', 1.0, 20, 1.0,  60, 0,    25],
+                ['FPP', 'BR', 'RP', 2.5, 20, 1.0,  95, 5.0, 55],
             ];
             foreach ($mskRules as [$c, $d, $r, $h, $rate, $mq, $mr, $anc, $min]) {
                 $rule($maersk->id, $code('component', $c), $code('repair', $r), [

@@ -146,10 +146,10 @@
                 <span class="info-label">Priority</span>
                 <span class="info-value">{{ ucfirst($estimate->priority) }}</span>
             </div>
-            @if($estimate->inquiry)
+            @if($estimate->survey)
             <div class="info-row">
                 <span class="info-label">Survey Ref.</span>
-                <span class="info-value">{{ $estimate->inquiry->inquiry_no }}</span>
+                <span class="info-value">{{ $estimate->survey->survey_no }}</span>
             </div>
             @endif
             @if($estimate->yardJob)
@@ -200,27 +200,9 @@
                     <td>{{ ucfirst(str_replace('_', ' ', $item->repair_type)) }}</td>
                     {{-- Qty / Size --}}
                     @php
-                      $pL  = (float)($item->dim_length ?? 0);
-                      $pW  = (float)($item->dim_width  ?? 0);
-                      $pUom = $item->dim_uom ?? 'ft_in';
-                      $pDimStr = null;
-                      if ($pL > 0) {
-                        if ($pUom === 'ft_in') {
-                          $pFtL = (int)floor($pL / 12); $pInL = round(fmod($pL, 12), 2);
-                          $pDimStr = ($pFtL > 0 ? $pFtL.' ft ' : '').$pInL.' in';
-                          if ($pW > 0) {
-                            $pFtW = (int)floor($pW / 12); $pInW = round(fmod($pW, 12), 2);
-                            $pDimStr .= ' × '.($pFtW > 0 ? $pFtW.' ft ' : '').$pInW.' in';
-                          }
-                        } else {
-                          $pU = $pUom === 'm' ? 'm' : 'cm';
-                          $pDimStr = number_format($pL, 1).' '.$pU;
-                          if ($pW > 0) $pDimStr .= ' × '.number_format($pW, 1).' '.$pU;
-                        }
-                      }
-                      $pQtyUnit = '';
-                      if ($pL > 0 && $pW > 0)  $pQtyUnit = 'sqft';
-                      elseif ($pL > 0)          $pQtyUnit = $pUom === 'ft_in' ? 'in' : $pUom;
+                      // Quantity in the unit it was measured in (App\Support\MeasureUnit).
+                      $pDimStr  = null;
+                      $pQtyUnit = $item->measure_unit ? \App\Support\MeasureUnit::short($item->measure_unit) : '';
                     @endphp
                     <td class="text-right" style="white-space:nowrap;">
                         @if($item->qty > 0)

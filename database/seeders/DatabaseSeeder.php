@@ -66,8 +66,8 @@ class DatabaseSeeder extends Seeder
             OtTariffSeeder::class,          // ACDO Revised Depot OT tariff version + rules
 
             // ── Operations ───────────────────────────────────────────────────
-            InquirySeeder::class,           // container surveys / inquiries — needs containers, customers
-            EstimateSeeder::class,          // repair estimates — needs customers, containers, inquiries
+            SurveySeeder::class,           // container surveys — needs containers, customers
+            EstimateSeeder::class,          // repair estimates — needs customers, containers, surveys
 
             // ── Data normalisation (safe to run on empty tables) ─────────────
             NormalizeCargoStatusSeeder::class,   // 'full' → 'laden' on containers/movements

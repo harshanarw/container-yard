@@ -9,7 +9,7 @@ use App\Models\Container;
 use App\Models\Customer;
 use App\Models\Estimate;
 use App\Models\GateMovement;
-use App\Models\Inquiry;
+use App\Models\Survey;
 use App\Models\ReeferPlugSession;
 use App\Models\StorageZone;
 use App\Models\YardLocation;
@@ -34,7 +34,7 @@ class DashboardController extends Controller
             // Kept for the existing tile; the roll-up below is what actually
             // answers "what is the yard waiting on".
             'pending_repairs'   => Container::where('status', 'in_repair')->count(),
-            'open_inquiries'    => Inquiry::whereIn('status', ['open', 'in_progress'])->count(),
+            'open_surveys'    => Survey::whereIn('status', ['open', 'in_progress'])->count(),
             'customers'         => Customer::where('status', 'active')->count(),
             'gate_in_today'     => GateMovement::where('movement_type', 'in')
                                         ->whereDate('created_at', today())->count(),
@@ -108,7 +108,7 @@ class DashboardController extends Controller
             ->take(8)
             ->get();
 
-        $recentInquiries = Inquiry::with(['customer'])
+        $recentSurveys = Survey::with(['customer'])
             ->whereIn('status', ['open', 'in_progress'])
             ->latest()
             ->take(5)
@@ -132,7 +132,7 @@ class DashboardController extends Controller
         return view('dashboard.index', compact(
             'stats',
             'recentGateMovements',
-            'recentInquiries',
+            'recentSurveys',
             'pendingEstimates',
             'zones',
             'approvalEnabled',

@@ -14,6 +14,8 @@ class CompanySetting extends Model
     }
 
     protected $fillable = [
+        // M&R Settings (App\Support\MrSettings)
+        'mr_show_severity',
         'company_name',
         'company_prefix',
         // The contact that represents this yard. See InternalPartyService.
@@ -77,6 +79,7 @@ class CompanySetting extends Model
     ];
 
     protected $casts = [
+        'mr_show_severity'         => 'boolean',
         'enable_digital_approvals' => 'boolean',
         'enable_guard_post'        => 'boolean',
         'enforce_export_booking'   => 'boolean',

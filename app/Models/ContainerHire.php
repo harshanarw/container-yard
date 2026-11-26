@@ -154,6 +154,18 @@ class ContainerHire extends Model
         return $this->status === 'active';
     }
 
+    /**
+     * What the renter owes so far on the rental's own hire terms, as accrued
+     * revenue for the rental's job P&L. These are the terms agreed with this
+     * customer on this sub job; the lessor's terms on the lease above it play
+     * no part (Rule 6.6). Nothing is billed from them yet (Phase 5), so none is
+     * subtracted.
+     */
+    public function revenueAccrual(?\Carbon\Carbon $asOf = null): array
+    {
+        return $this->termsAccrual($asOf, 0.0);
+    }
+
     public function isCompleted(): bool
     {
         return $this->status === 'completed';

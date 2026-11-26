@@ -77,8 +77,9 @@ final class CycleBilling
             $types['reefer'] = 'Reefer Electricity';
         }
 
-        if ($movement->survey_id) {
-            $estimateIds = \App\Models\Estimate::where('inquiry_id', $movement->survey_id)->pluck('id');
+        $surveyIds = $movement->surveys()->pluck('id');
+        if ($surveyIds->isNotEmpty()) {
+            $estimateIds = \App\Models\Estimate::whereIn('survey_id', $surveyIds)->pluck('id');
 
             if ($estimateIds->isNotEmpty()) {
                 if (\App\Models\RepairInvoice::where('container_id', $movement->container_id)

@@ -152,33 +152,44 @@ class LessorOnHire extends Model
      */
     public function accruedDays(?\Carbon\Carbon $asOf = null): int
     {
-        if ($this->status === 'cancelled' || ! $this->on_hire_date) {
-            return 0;
-        }
-
-        $asOf  = ($asOf ?? \Carbon\Carbon::today())->copy()->startOfDay();
-        $start = $this->on_hire_date->copy()->startOfDay();
-        $end   = ($this->off_hire_date ?? $asOf)->copy()->startOfDay();
-
-        // Never accrue into the future (guards a future-dated off-hire too).
-        if ($end->gt($asOf)) {
-            $end = $asOf;
-        }
-        if ($end->lt($start)) {
-            return 0;
-        }
-
-        return (int) $start->diffInDays($end) + 1;
+        return $this->hireDays($asOf);
     }
 
-    /** Accrued (un-invoiced) lessor per-diem cost as of a date. */
-    public function accruedCost(?\Carbon\Carbon $asOf = null): float
+    /**
+     * The lessor's cost run up and not yet invoiced, from the hire terms (the
+     * tiers Finance → Hire Billing prices with), less what the lessor has
+     * already billed, in the hire currency and in the base currency.
+     *
+     * A lease from before hire terms existed has only `per_diem_rate`, a single
+     * daily rate in the base currency. It is read as one open-ended daily tier
+     * until `leases:per-diem-to-tiers --fix` converts it, so the P&L does not
+     * drop to nothing in between.
+     */
+    public function costAccrual(?\Carbon\Carbon $asOf = null): array
     {
-        $rate = (float) ($this->per_diem_rate ?? 0);
-        if ($rate <= 0) {
-            return 0.0;
+        $billed = \App\Services\Billing\HirePriorBilling::for([$this->id])->amountBilled($this->id);
+
+        if ($this->rateTiers->isEmpty() && (float) $this->per_diem_rate > 0) {
+            $days    = $this->hireDays($asOf);
+            $total   = round($days * (float) $this->per_diem_rate, 2);
+            $accrued = max(0.0, round($total - $billed, 2));
+            $base    = CompanySetting::baseCurrency();
+
+            return [
+                'has_terms' => false, 'days' => $days, 'currency' => $base, 'base' => $base,
+                'total' => $total, 'billed' => round($billed, 2), 'accrued' => $accrued,
+                'rate' => 1.0, 'rate_found' => true, 'accrued_base' => $accrued,
+                'describe' => "{$days} day" . ($days === 1 ? '' : 's') . ' @ ' . number_format((float) $this->per_diem_rate, 2) . ' (per-diem)',
+                'warnings' => ['Priced from the old per-diem rate. Enter hire terms to replace it.'],
+            ];
         }
 
-        return round($this->accruedDays($asOf) * $rate, 2);
+        return $this->termsAccrual($asOf, $billed);
+    }
+
+    /** Accrued (un-invoiced) lessor cost as of a date, in the base currency. */
+    public function accruedCost(?\Carbon\Carbon $asOf = null): float
+    {
+        return $this->costAccrual($asOf)['accrued_base'];
     }
 }

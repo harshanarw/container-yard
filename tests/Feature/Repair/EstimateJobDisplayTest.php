@@ -4,7 +4,7 @@ namespace Tests\Feature\Repair;
 
 use App\Models\Container;
 use App\Models\Customer;
-use App\Models\Inquiry;
+use App\Models\Survey;
 use App\Models\YardJob;
 use App\Models\YardJobType;
 use Tests\Support\FeatureTestCase;
@@ -33,20 +33,20 @@ class EstimateJobDisplayTest extends FeatureTestCase
             'status' => 'open', 'started_at' => now(), 'created_by' => auth()->id(),
         ]);
 
-        $inquiry = Inquiry::create([
-            'inquiry_no'   => 'INQ-EJD1',
+        $survey = Survey::create([
+            'survey_no'   => 'INQ-EJD1',
             'yard_job_id'  => $job->id,
             'container_id' => $container->id,
             'container_no' => $container->container_no,
             'size'         => $container->size,
             'type_code'    => $container->type_code,
             'customer_id'  => $customer->id,
-            'inquiry_type' => 'damage_survey',
+            'survey_type' => 'damage_survey',
             'status'       => 'open',
             'priority'     => 'normal',
         ]);
 
-        $this->get(route('estimates.create', ['inquiry_id' => $inquiry->id]))
+        $this->get(route('estimates.create', ['survey_id' => $survey->id]))
             ->assertOk()
             ->assertSee($job->job_no)
             ->assertSee($jobType->job_type_name);

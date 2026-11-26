@@ -48,7 +48,7 @@ class StorageReportTest extends FeatureTestCase
     {
         // Files uploaded through the Document system are bucketed by their owning
         // record's class instead of a single "Documents" catch-all.
-        $this->assertSame('survey', FileAsset::sectionForOwner(\App\Models\Inquiry::class));
+        $this->assertSame('survey', FileAsset::sectionForOwner(\App\Models\Survey::class));
         $this->assertSame('repair_estimate', FileAsset::sectionForOwner(\App\Models\Estimate::class));
         $this->assertSame('gate_photo', FileAsset::sectionForOwner(\App\Models\GateMovement::class));
         $this->assertSame('supplier_invoice', FileAsset::sectionForOwner(\App\Models\SupplierInvoice::class));

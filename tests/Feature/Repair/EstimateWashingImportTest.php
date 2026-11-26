@@ -4,7 +4,7 @@ namespace Tests\Feature\Repair;
 
 use App\Models\Container;
 use App\Models\Customer;
-use App\Models\Inquiry;
+use App\Models\Survey;
 use Tests\Support\FeatureTestCase;
 
 /**
@@ -14,21 +14,21 @@ use Tests\Support\FeatureTestCase;
  */
 class EstimateWashingImportTest extends FeatureTestCase
 {
-    private function washingSurvey(string $scope, string $type = 'standard'): Inquiry
+    private function washingSurvey(string $scope, string $type = 'standard'): Survey
     {
         $customer  = Customer::factory()->create();
         $container = Container::factory()->create([
             'customer_id' => $customer->id, 'size' => '40', 'type_code' => 'HC',
         ]);
 
-        return Inquiry::create([
-            'inquiry_no'    => 'INQ-' . substr($scope, 0, 3),
+        return Survey::create([
+            'survey_no'    => 'INQ-' . substr($scope, 0, 3),
             'container_id'  => $container->id,
             'container_no'  => $container->container_no,
             'size'          => $container->size,
             'type_code'     => $container->type_code,
             'customer_id'   => $customer->id,
-            'inquiry_type'  => 'condition_survey',
+            'survey_type'  => 'condition_survey',
             'status'        => 'open',
             'priority'      => 'normal',
             'wash_required' => true,
@@ -37,7 +37,7 @@ class EstimateWashingImportTest extends FeatureTestCase
         ]);
     }
 
-    private function import(Inquiry $survey)
+    private function import(Survey $survey)
     {
         return $this->getJson(
             route('estimates.import-damages', $survey) . '?container_size=40&currency=USD&exchange_rate=1'

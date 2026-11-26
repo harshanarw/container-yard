@@ -22,7 +22,7 @@ class StorageReportController extends Controller
 
     /** Owner class → columns a "Reference / Job No." search matches against. */
     private const REFERENCE_COLUMNS = [
-        \App\Models\Inquiry::class                => ['inquiry_no', 'container_no'],
+        \App\Models\Survey::class                => ['survey_no', 'container_no'],
         \App\Models\Estimate::class               => ['estimate_no', 'container_no'],
         \App\Models\GateMovement::class           => ['container_no', 'eir_no'],
         \App\Models\SupplierInvoice::class        => ['invoice_no', 'supplier_invoice_no'],
@@ -33,7 +33,7 @@ class StorageReportController extends Controller
 
     /** Owner classes that carry yard_job_id, so a Job No. search reaches them. */
     private const JOB_OWNERS = [
-        \App\Models\Inquiry::class,
+        \App\Models\Survey::class,
         \App\Models\Estimate::class,
         \App\Models\GateMovement::class,
     ];
@@ -117,7 +117,7 @@ class StorageReportController extends Controller
         $like = '%' . $container . '%';
         $out  = [];
 
-        foreach ([\App\Models\Inquiry::class, \App\Models\Estimate::class, \App\Models\GateMovement::class] as $class) {
+        foreach ([\App\Models\Survey::class, \App\Models\Estimate::class, \App\Models\GateMovement::class] as $class) {
             $ids = $class::where('container_no', 'like', $like)->pluck('id');
             if ($ids->isNotEmpty()) {
                 $out[$class] = $ids->all();

@@ -221,7 +221,7 @@ class EquipmentTypeSeeder extends Seeder
         // Tables that carry an equipment_type_id foreign key.
         $referencingTables = [
             'containers',
-            'inquiries',
+            'surveys',
             'estimates',
             'storage_master_details',
             'storage_invoice_details',

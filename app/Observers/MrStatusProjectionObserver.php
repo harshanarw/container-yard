@@ -83,7 +83,7 @@ class MrStatusProjectionObserver
             ]))->get();
         }
 
-        // Everything else — inquiries, estimates, work orders, holds, gate
+        // Everything else — surveys, estimates, work orders, holds, gate
         // movements, PTI inspections, hires — carries a plain container_id.
         //
         // Booking allocation is absent on purpose: container_booking_lines has

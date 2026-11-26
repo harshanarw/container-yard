@@ -189,8 +189,8 @@
                 <div class="text-muted mt-1" style="font-size:.78rem;line-height:1.4;">{{ $line->damage->description }}</div>
               @endif
               <div class="mt-1 d-flex flex-wrap gap-1">
-                @if($line->locationCode)
-                  <span class="code-chip orange" title="{{ $line->locationCode->name }}">{{ $line->locationCode->code }}</span>
+                @if($line->cedexLocation())
+                  <span class="code-chip orange" title="{{ $line->cedexLocationLabel() }}">{{ $line->cedexLocation() }}</span>
                 @endif
                 @if($line->componentCode)
                   <span class="code-chip blue" title="{{ $line->componentCode->name }}">{{ $line->componentCode->code }}</span>
@@ -213,27 +213,9 @@
             {{-- Qty / Size: computed quantity with raw dimensions as context --}}
             <td class="text-end" style="white-space:nowrap;">
               @php
-                $tL  = (float)($line->dim_length ?? 0);
-                $tW  = (float)($line->dim_width  ?? 0);
-                $uom = $line->dim_uom ?? 'ft_in';
+                // Quantity in the unit it was measured in (App\Support\MeasureUnit).
                 $dimStr2 = null;
-                if ($tL > 0) {
-                  if ($uom === 'ft_in') {
-                    $ftL2 = (int)floor($tL / 12); $inL2 = round(fmod($tL, 12), 2);
-                    $dimStr2 = ($ftL2 > 0 ? $ftL2.' ft ' : '').$inL2.' in';
-                    if ($tW > 0) {
-                      $ftW2 = (int)floor($tW / 12); $inW2 = round(fmod($tW, 12), 2);
-                      $dimStr2 .= ' &times; '.($ftW2 > 0 ? $ftW2.' ft ' : '').$inW2.' in';
-                    }
-                  } else {
-                    $u2      = $uom === 'm' ? 'm' : 'cm';
-                    $dimStr2 = number_format($tL, 1).' '.$u2;
-                    if ($tW > 0) $dimStr2 .= ' &times; '.number_format($tW, 1).' '.$u2;
-                  }
-                }
-                $qtyUnit = '';
-                if ($tL > 0 && $tW > 0)      $qtyUnit = 'sqft';
-                elseif ($tL > 0)              $qtyUnit = $uom === 'ft_in' ? 'in' : $uom;
+                $qtyUnit = $line->measure_unit ? \App\Support\MeasureUnit::short($line->measure_unit) : '';
               @endphp
               @if($line->qty > 0)
                 <div class="fw-bold">

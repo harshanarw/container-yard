@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Survey {{ $inquiry->inquiry_no }}</title>
+    <title>Survey {{ $survey->survey_no }}</title>
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body { font-family: Arial, Helvetica, sans-serif; font-size: 11px; color: #333; background: #fff; }
@@ -84,7 +84,7 @@
         </div>
         <div class="survey-title">
             <h1>DAMAGE SURVEY REPORT</h1>
-            <div class="srv-no">{{ $inquiry->inquiry_no }}</div>
+            <div class="srv-no">{{ $survey->survey_no }}</div>
             <div style="margin-top:5px">
                 @php
                     $badgeStyles = [
@@ -94,14 +94,14 @@
                         'approved'      => 'background:#198754;color:#fff',
                         'closed'        => 'background:#212529;color:#fff',
                     ];
-                    $bStyle = $badgeStyles[$inquiry->status] ?? 'background:#6c757d;color:#fff';
-                    $statusLabel = match($inquiry->status) {
+                    $bStyle = $badgeStyles[$survey->status] ?? 'background:#6c757d;color:#fff';
+                    $statusLabel = match($survey->status) {
                         'open'          => 'Open',
                         'in_progress'   => 'In Progress',
                         'estimate_sent' => 'Estimate Sent',
                         'approved'      => 'Approved',
                         'closed'        => 'Closed',
-                        default         => ucfirst($inquiry->status),
+                        default         => ucfirst($survey->status),
                     };
                 @endphp
                 <span class="badge" style="{{ $bStyle }}">{{ strtoupper($statusLabel) }}</span>
@@ -115,28 +115,28 @@
             <h3>Survey Information</h3>
             <div class="info-row">
                 <span class="info-label">Survey No.</span>
-                <span class="info-value">{{ $inquiry->inquiry_no }}</span>
+                <span class="info-value">{{ $survey->survey_no }}</span>
             </div>
             <div class="info-row">
                 <span class="info-label">Survey Type</span>
-                <span class="info-value">{{ ucwords(str_replace('_', ' ', $inquiry->inquiry_type)) }}</span>
+                <span class="info-value">{{ ucwords(str_replace('_', ' ', $survey->survey_type)) }}</span>
             </div>
             <div class="info-row">
                 <span class="info-label">Inspection Date</span>
-                <span class="info-value">{{ $inquiry->inspection_date?->format('d M Y') ?? '-' }}</span>
+                <span class="info-value">{{ $survey->inspection_date?->format('d M Y') ?? '-' }}</span>
             </div>
             <div class="info-row">
                 <span class="info-label">Inspector</span>
-                <span class="info-value">{{ $inquiry->inspector?->name ?? '-' }}</span>
+                <span class="info-value">{{ $survey->inspector?->name ?? '-' }}</span>
             </div>
             <div class="info-row">
                 <span class="info-label">Priority</span>
-                <span class="info-value">{{ ucfirst($inquiry->priority) }}</span>
+                <span class="info-value">{{ ucfirst($survey->priority) }}</span>
             </div>
-            @if($inquiry->gate_in_ref)
+            @if($survey->gate_in_ref)
             <div class="info-row">
                 <span class="info-label">Gate-In Ref.</span>
-                <span class="info-value">{{ $inquiry->gate_in_ref }}</span>
+                <span class="info-value">{{ $survey->gate_in_ref }}</span>
             </div>
             @endif
         </div>
@@ -145,32 +145,32 @@
             <h3>Container & Customer</h3>
             <div class="info-row">
                 <span class="info-label">Container No.</span>
-                <span class="info-value" style="font-family:monospace">{{ $inquiry->container_no }}</span>
+                <span class="info-value" style="font-family:monospace">{{ $survey->container_no }}</span>
             </div>
             <div class="info-row">
                 <span class="info-label">Size / Type</span>
-                <span class="info-value">{{ $inquiry->size }}ft {{ $inquiry->type_code }}</span>
+                <span class="info-value">{{ $survey->size }}ft {{ $survey->type_code }}</span>
             </div>
-            @if($inquiry->equipmentType)
+            @if($survey->equipmentType)
             <div class="info-row">
                 <span class="info-label">Equipment</span>
-                <span class="info-value">{{ $inquiry->equipmentType->eqt_code }} - {{ $inquiry->equipmentType->description }}</span>
+                <span class="info-value">{{ $survey->equipmentType->eqt_code }} - {{ $survey->equipmentType->description }}</span>
             </div>
             @endif
             <div class="info-row">
                 <span class="info-label">Customer</span>
-                <span class="info-value">{{ $inquiry->customer?->name ?? '-' }}</span>
+                <span class="info-value">{{ $survey->customer?->name ?? '-' }}</span>
             </div>
-            @if($inquiry->customer?->code)
+            @if($survey->customer?->code)
             <div class="info-row">
                 <span class="info-label">Customer Code</span>
-                <span class="info-value" style="font-family:monospace">{{ $inquiry->customer->code }}</span>
+                <span class="info-value" style="font-family:monospace">{{ $survey->customer->code }}</span>
             </div>
             @endif
-            @if($inquiry->estimated_repair_cost)
+            @if($survey->estimated_repair_cost)
             <div class="info-row">
                 <span class="info-label">Est. Repair Cost</span>
-                <span class="info-value">LKR {{ number_format($inquiry->estimated_repair_cost, 2) }}</span>
+                <span class="info-value">LKR {{ number_format($survey->estimated_repair_cost, 2) }}</span>
             </div>
             @endif
         </div>
@@ -181,7 +181,7 @@
         <div class="condition-box">
             <div style="font-size:10px;color:#666;text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px;">Overall Condition</div>
             @php
-                $condStyle = match($inquiry->overall_condition ?? '') {
+                $condStyle = match($survey->overall_condition ?? '') {
                     'excellent' => 'background:#d1e7dd;color:#0f5132',
                     'good'      => 'background:#cff4fc;color:#055160',
                     'fair'      => 'background:#fff3cd;color:#664d03',
@@ -190,9 +190,9 @@
                     default     => 'background:#e9ecef;color:#495057',
                 };
             @endphp
-            @if($inquiry->overall_condition)
+            @if($survey->overall_condition)
                 <span style="display:inline-block;padding:4px 16px;border-radius:4px;font-weight:bold;font-size:13px;{{ $condStyle }}">
-                    {{ ucfirst($inquiry->overall_condition) }}
+                    {{ ucfirst($survey->overall_condition) }}
                 </span>
             @else
                 <span style="color:#adb5bd">- Not assessed</span>
@@ -201,12 +201,12 @@
         <div class="condition-box">
             <div style="font-size:10px;color:#666;text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px;">Recommended Action</div>
             <div style="font-size:13px;font-weight:bold;">
-                {{ $inquiry->recommended_action ? ucwords(str_replace('_', ' ', $inquiry->recommended_action)) : '-' }}
+                {{ $survey->recommended_action ? ucwords(str_replace('_', ' ', $survey->recommended_action)) : '-' }}
             </div>
-            @if($inquiry->wash_required)
+            @if($survey->wash_required)
             <div style="font-size:10px;color:#666;text-transform:uppercase;letter-spacing:.5px;margin:8px 0 4px;">Washing / Cleaning</div>
             <div style="font-size:12px;font-weight:bold;">
-                {{ ucfirst($inquiry->wash_scope) }} · {{ \App\Models\WashingTariff::TYPES[$inquiry->wash_type] ?? ucfirst($inquiry->wash_type ?? 'Standard') }}
+                {{ ucfirst($survey->wash_scope) }} · {{ \App\Models\WashingTariff::TYPES[$survey->wash_type] ?? ucfirst($survey->wash_type ?? 'Standard') }}
             </div>
             @endif
         </div>
@@ -214,8 +214,8 @@
 
     <!-- Damage Assessment Table -->
     <div class="section">
-        <div class="section-title">Damage Assessment - {{ $inquiry->damages->count() }} Item(s)</div>
-        @if($inquiry->damages->isEmpty())
+        <div class="section-title">Damage Assessment - {{ $survey->damages->count() }} Item(s)</div>
+        @if($survey->damages->isEmpty())
             <div style="text-align:center;color:#adb5bd;padding:16px 0;">No damages recorded on this survey.</div>
         @else
         <table>
@@ -227,20 +227,20 @@
                     <th style="width:14%">Damage</th>
                     <th style="width:7%">Repair</th>
                     <th style="width:6%">Resp.</th>
-                    <th style="width:9%">Severity</th>
-                    <th style="width:10%">Dimensions ({{ $dimUom === 'ft_in' ? 'ft/in' : 'cm' }})</th>
+                    @if(\App\Support\MrSettings::showSeverity())<th style="width:9%">Severity</th>@endif
+                    <th style="width:10%">Quantity</th>
                     <th style="width:10%">CEDEX</th>
                     <th style="width:15%">Description</th>
                 </tr>
             </thead>
             <tbody>
-                @foreach($inquiry->damages as $idx => $dmg)
+                @foreach($survey->damages as $idx => $dmg)
                 <tr>
                     <td>{{ $idx + 1 }}</td>
                     <td>
-                        @if($dmg->locationCode)
-                            <span class="code-chip">{{ $dmg->locationCode->code }}</span>
-                            <span style="font-size:9px;color:#555;display:block;margin-top:1px;">{{ $dmg->locationCode->name }}</span>
+                        @if($dmg->cedexLocation())
+                            <span class="code-chip">{{ $dmg->cedexLocation() }}</span>
+                            <span style="font-size:9px;color:#555;display:block;margin-top:1px;">{{ $dmg->cedexLocationLabel() }}</span>
                         @else <span style="color:#adb5bd">-</span>
                         @endif
                     </td>
@@ -270,6 +270,7 @@
                         @else <span style="color:#adb5bd">-</span>
                         @endif
                     </td>
+                    @if(\App\Support\MrSettings::showSeverity())
                     <td>
                         @php
                             $sevCls = match($dmg->severity ?? 'minor') {
@@ -278,17 +279,11 @@
                                 default    => 'sev-minor',
                             };
                         @endphp
-                        <span class="{{ $sevCls }}">{{ ucfirst($dmg->severity ?? 'minor') }}</span>
+                        <span class="{{ $sevCls }}">{{ $dmg->severity ? ucfirst($dmg->severity) : '-' }}</span>
                     </td>
+                    @endif
                     <td style="font-family:monospace;font-size:10px;">
-                        @if($dmg->dim_length)
-                            {{ $dmg->dim_length }}×{{ $dmg->dim_width }}
-                            <span style="color:#999;font-size:9px;"> {{ $dimUom === 'ft_in' ? 'ft/in' : 'cm' }}</span>
-                            @if($dmg->dim_area)
-                                <span style="color:#777;display:block;">({{ $dmg->dim_area }} m²)</span>
-                            @endif
-                        @else -
-                        @endif
+                        {{ \App\Support\MeasureUnit::format($dmg->quantity, $dmg->measure_unit) }}
                     </td>
                     <td>
                         @if($dmg->cedex_code)
@@ -305,23 +300,23 @@
     </div>
 
     <!-- Inspector Findings -->
-    @if($inquiry->findings)
+    @if($survey->findings)
     <div class="section">
         <div class="section-title">Inspector's Findings</div>
-        <div class="findings-box">{{ $inquiry->findings }}</div>
+        <div class="findings-box">{{ $survey->findings }}</div>
     </div>
     @endif
 
     <!-- Checklist -->
-    @if($inquiry->checklists->isNotEmpty())
+    @if($survey->checklists->isNotEmpty())
     <div class="section">
         @php
-            $checkedCount = $inquiry->checklists->where('is_checked', true)->count();
-            $totalCount   = $inquiry->checklists->count();
+            $checkedCount = $survey->checklists->where('is_checked', true)->count();
+            $totalCount   = $survey->checklists->count();
         @endphp
         <div class="section-title">Inspection Checklist ({{ $checkedCount }}/{{ $totalCount }} passed)</div>
         <div class="checklist-grid">
-            @foreach($inquiry->checklists as $cl)
+            @foreach($survey->checklists as $cl)
             <div class="cl-item {{ $cl->is_checked ? 'cl-checked' : 'cl-unchecked' }}">
                 {{ $cl->is_checked ? '✓' : '○' }}
                 {{ ucwords(str_replace(['_', '-'], ' ', $cl->checklist_item)) }}
@@ -334,8 +329,8 @@
     <!-- Signature Section -->
     <div class="signature-section">
         <div class="sig-box">
-            Inspector: {{ $inquiry->inspector?->name ?? '___________________________' }}<br>
-            Date: {{ $inquiry->inspection_date?->format('d M Y') ?? '___________________' }}
+            Inspector: {{ $survey->inspector?->name ?? '___________________________' }}<br>
+            Date: {{ $survey->inspection_date?->format('d M Y') ?? '___________________' }}
         </div>
         <div class="sig-box">
             Authorised By: ___________________________<br>
@@ -347,7 +342,7 @@
     @php $softwareCopyright = '© ' . date('Y') . ' ' . (\App\Models\CompanySetting::current()->software_provider ?? 'CYM Software'); @endphp
     <div class="footer">
         <div>{{ $softwareCopyright }} &nbsp;·&nbsp; Generated {{ now()->format('d M Y H:i') }}</div>
-        <div>{{ $inquiry->inquiry_no }}</div>
+        <div>{{ $survey->survey_no }}</div>
     </div>
 
 </div>

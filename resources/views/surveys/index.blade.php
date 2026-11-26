@@ -77,13 +77,13 @@
                     </select>
                 </div>
                 <div class="col-6 col-md-2">
-                    <select name="inquiry_type" class="form-select form-select-sm">
+                    <select name="survey_type" class="form-select form-select-sm">
                         <option value="">All Types</option>
-                        <option value="damage_survey"           {{ request('inquiry_type') === 'damage_survey'           ? 'selected' : '' }}>Damage Survey</option>
-                        <option value="pre_trip_inspection"     {{ request('inquiry_type') === 'pre_trip_inspection'     ? 'selected' : '' }}>Pre-trip Inspection</option>
-                        <option value="repair_assessment"       {{ request('inquiry_type') === 'repair_assessment'       ? 'selected' : '' }}>Repair Assessment</option>
-                        <option value="condition_survey"        {{ request('inquiry_type') === 'condition_survey'        ? 'selected' : '' }}>Condition Survey</option>
-                        <option value="pre_delivery_inspection" {{ request('inquiry_type') === 'pre_delivery_inspection' ? 'selected' : '' }}>Pre-delivery Inspection</option>
+                        <option value="damage_survey"           {{ request('survey_type') === 'damage_survey'           ? 'selected' : '' }}>Damage Survey</option>
+                        <option value="pre_trip_inspection"     {{ request('survey_type') === 'pre_trip_inspection'     ? 'selected' : '' }}>Pre-trip Inspection</option>
+                        <option value="repair_assessment"       {{ request('survey_type') === 'repair_assessment'       ? 'selected' : '' }}>Repair Assessment</option>
+                        <option value="condition_survey"        {{ request('survey_type') === 'condition_survey'        ? 'selected' : '' }}>Condition Survey</option>
+                        <option value="pre_delivery_inspection" {{ request('survey_type') === 'pre_delivery_inspection' ? 'selected' : '' }}>Pre-delivery Inspection</option>
                     </select>
                 </div>
                 <div class="col-6 col-md-1">
@@ -137,7 +137,7 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @forelse($inquiries as $inquiry)
+                    @forelse($surveys as $survey)
                     @php
                         $statusColors = [
                             'open'          => 'warning text-dark',
@@ -153,33 +153,33 @@
                             'condition_survey'       => 'Condition Survey',
                             'pre_delivery_inspection'=> 'Pre-delivery Inspection',
                         ];
-                        $statusLabel = ucwords(str_replace('_', ' ', $inquiry->status));
-                        $color = $statusColors[$inquiry->status] ?? 'secondary';
+                        $statusLabel = ucwords(str_replace('_', ' ', $survey->status));
+                        $color = $statusColors[$survey->status] ?? 'secondary';
                     @endphp
                     <tr>
-                        <td class="ps-3 fw-semibold small">{{ $inquiry->inquiry_no }}</td>
-                        <td class="font-monospace fw-semibold small">{{ $inquiry->container_no }}</td>
-                        <td>@include('partials.job-badge', ['job' => $inquiry->yardJob, 'mode' => 'cell'])</td>
+                        <td class="ps-3 fw-semibold small">{{ $survey->survey_no }}</td>
+                        <td class="font-monospace fw-semibold small">{{ $survey->container_no }}</td>
+                        <td>@include('partials.job-badge', ['job' => $survey->yardJob, 'mode' => 'cell'])</td>
                         <td>
-                            <span class="badge {{ in_array($inquiry->type_code, ['RF','RH']) ? 'badge-reefer' : 'bg-secondary-subtle text-secondary' }}">
-                                {{ $inquiry->size }} {{ $inquiry->type_code }}
+                            <span class="badge {{ in_array($survey->type_code, ['RF','RH']) ? 'badge-reefer' : 'bg-secondary-subtle text-secondary' }}">
+                                {{ $survey->size }} {{ $survey->type_code }}
                             </span>
                         </td>
-                        <td class="small">{{ $inquiry->customer?->name ?? '-' }}</td>
+                        <td class="small">{{ $survey->customer?->name ?? '-' }}</td>
                         <td>
                             <span class="badge bg-light border text-dark">
-                                {{ $typeLabels[$inquiry->inquiry_type] ?? $inquiry->inquiry_type }}
+                                {{ $typeLabels[$survey->survey_type] ?? $survey->survey_type }}
                             </span>
                         </td>
-                        <td class="small">{{ $inquiry->inspector?->name ?? '-' }}</td>
+                        <td class="small">{{ $survey->inspector?->name ?? '-' }}</td>
                         <td class="small text-muted">
-                            {{ $inquiry->inspection_date ? \Carbon\Carbon::parse($inquiry->inspection_date)->format('d M Y') : '-' }}
+                            {{ $survey->inspection_date ? \Carbon\Carbon::parse($survey->inspection_date)->format('d M Y') : '-' }}
                         </td>
                         <td class="small">
-                            @if($inquiry->estimate)
-                                <a href="{{ route('estimates.show', $inquiry->estimate) }}"
+                            @if($survey->estimate)
+                                <a href="{{ route('estimates.show', $survey->estimate) }}"
                                    class="badge bg-primary-subtle text-primary text-decoration-none">
-                                    {{ $inquiry->estimate->estimate_no }}
+                                    {{ $survey->estimate->estimate_no }}
                                 </a>
                             @else
                                 <span class="text-muted">-</span>
@@ -190,33 +190,33 @@
                         </td>
                         <td class="text-end pe-3">
                             <div class="d-flex flex-wrap justify-content-end gap-1">
-                                <a href="{{ route('surveys.show', $inquiry) }}"
+                                <a href="{{ route('surveys.show', $survey) }}"
                                    class="btn btn-outline-info btn-sm" title="View">
                                     <i class="bi bi-eye"></i>
                                 </a>
-                                @if($inquiry->estimate)
-                                <a href="{{ route('estimates.show', $inquiry->estimate) }}"
-                                   class="btn btn-outline-warning btn-sm" title="View Estimate ({{ $inquiry->estimate->estimate_no }})">
+                                @if($survey->estimate)
+                                <a href="{{ route('estimates.show', $survey->estimate) }}"
+                                   class="btn btn-outline-warning btn-sm" title="View Estimate ({{ $survey->estimate->estimate_no }})">
                                     <i class="bi bi-receipt"></i>
                                 </a>
                                 @else
-                                <a href="{{ route('estimates.create', ['inquiry_id' => $inquiry->id]) }}"
+                                <a href="{{ route('estimates.create', ['survey_id' => $survey->id]) }}"
                                    class="btn btn-outline-warning btn-sm" title="Create Estimate">
                                     <i class="bi bi-tools"></i>
                                 </a>
                                 @endif
                                 @can('surveys.edit')
-                                <a href="{{ route('surveys.edit', $inquiry) }}"
+                                <a href="{{ route('surveys.edit', $survey) }}"
                                    class="btn btn-outline-primary btn-sm" title="Edit">
                                     <i class="bi bi-pencil"></i>
                                 </a>
                                 @endcan
                                 @can('surveys.delete')
-                                @if(!$inquiry->estimate)
+                                @if(!$survey->estimate)
                                 <button type="button" class="btn btn-outline-danger btn-sm" title="Delete"
                                         data-bs-toggle="modal" data-bs-target="#modalDelete"
-                                        data-url="{{ route('surveys.destroy', $inquiry) }}"
-                                        data-no="{{ $inquiry->inquiry_no }}">
+                                        data-url="{{ route('surveys.destroy', $survey) }}"
+                                        data-no="{{ $survey->survey_no }}">
                                     <i class="bi bi-trash"></i>
                                 </button>
                                 @endif
@@ -239,10 +239,10 @@
     </div>
     <div class="card-footer bg-white d-flex justify-content-between align-items-center py-2">
         <span class="text-muted small">
-            Showing {{ $inquiries->firstItem() ?? 0 }}–{{ $inquiries->lastItem() ?? 0 }}
-            of {{ $inquiries->total() }} surveys
+            Showing {{ $surveys->firstItem() ?? 0 }}–{{ $surveys->lastItem() ?? 0 }}
+            of {{ $surveys->total() }} surveys
         </span>
-        {{ $inquiries->withQueryString()->links() }}
+        {{ $surveys->withQueryString()->links() }}
     </div>
 </div>
 

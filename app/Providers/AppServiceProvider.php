@@ -8,7 +8,7 @@ use App\Models\Container;
 use App\Models\Estimate;
 use App\Models\GateMovement;
 use App\Models\GuardCapture;
-use App\Models\Inquiry;
+use App\Models\Survey;
 use App\Models\Permission;
 use App\Models\ReeferElectricityInvoice;
 use App\Models\ReeferPlugSession;
@@ -23,7 +23,7 @@ use App\Observers\ContainerObserver;
 use App\Observers\EstimateObserver;
 use App\Observers\GateMovementObserver;
 use App\Observers\GuardCaptureObserver;
-use App\Observers\InquiryObserver;
+use App\Observers\SurveyObserver;
 use App\Observers\ReeferElectricityInvoiceObserver;
 use App\Observers\ReeferPlugSessionObserver;
 use App\Observers\ReeferTempLogObserver;
@@ -78,7 +78,7 @@ class AppServiceProvider extends ServiceProvider
         Container::observe(ContainerObserver::class);
         ReeferPlugSession::observe(ReeferPlugSessionObserver::class);
         ReeferTempLog::observe(ReeferTempLogObserver::class);
-        Inquiry::observe(InquiryObserver::class);
+        Survey::observe(SurveyObserver::class);
         Estimate::observe(EstimateObserver::class);
         WorkOrder::observe(WorkOrderObserver::class);
         RepairInvoice::observe(RepairInvoiceObserver::class);
@@ -102,7 +102,7 @@ class AppServiceProvider extends ServiceProvider
         foreach ([
             Container::class,
             GateMovement::class,
-            Inquiry::class,
+            Survey::class,
             Estimate::class,
             WorkOrder::class,
             \App\Models\ContainerHold::class,

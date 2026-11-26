@@ -151,7 +151,7 @@
                 <span class="text-danger">{{ $fmt($totals['pending_cost']) }}</span>
             </div>
             @if(($totals['accrued_cost'] ?? 0) > 0)
-            <div class="text-muted" style="font-size:.7rem" title="Accrued lessor per-diem cost, not yet invoiced">
+            <div class="text-muted" style="font-size:.7rem" title="Accrued lessor hire cost from the hire terms, in base currency, not yet invoiced">
                 <i class="bi bi-hourglass-split me-1"></i>+{{ $fmt($totals['accrued_cost']) }} accrued cost
             </div>
             @endif
@@ -207,7 +207,7 @@
                                 <span class="text-muted">-</span>
                             @endif
                             @if(($r['accrued_cost'] ?? 0) > 0)
-                                <div class="text-danger" style="font-size:.66rem" title="Accrued lessor per-diem, not yet invoiced">
+                                <div class="text-danger" style="font-size:.66rem" title="Accrued lessor hire cost from the hire terms, not yet invoiced">
                                     <i class="bi bi-hourglass-split me-1"></i>≈{{ $fmt($r['accrued_cost']) }} accrued
                                 </div>
                             @endif
@@ -254,7 +254,7 @@
     <i class="bi bi-info-circle me-1"></i>
     <strong>Realized</strong> figures come from posted GL entries tagged to each job (income &rarr; revenue,
     expense &rarr; cost). <strong>Pending</strong> is draft AR / AP / vouchers not yet posted, and
-    <strong>accrued</strong> is lessor per-diem cost building up before its supplier invoice arrives - both
+    <strong>accrued</strong> is lessor hire cost (from the lease's hire terms, in base currency) building up before its supplier invoice arrives - both
     shown for the pipeline but never counted in realized margin.
 </p>
 

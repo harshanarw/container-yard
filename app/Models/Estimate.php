@@ -13,7 +13,7 @@ class Estimate extends Model
 
     protected $fillable = [
         'estimate_no', 'version_no', 'parent_estimate_id', 'yard_job_id',
-        'inquiry_id', 'container_id', 'equipment_type_id', 'container_no', 'customer_id',
+        'survey_id', 'container_id', 'equipment_type_id', 'container_no', 'customer_id',
         'size', 'type_code', 'estimate_date', 'valid_until', 'currency', 'exchange_rate', 'priority',
         'tax_applicable',
         'status', 'scope_of_work', 'terms', 'subtotal', 'sscl_amount', 'vat_amount',
@@ -45,9 +45,9 @@ class Estimate extends Model
         return $this->belongsTo(EquipmentType::class);
     }
 
-    public function inquiry()
+    public function survey()
     {
-        return $this->belongsTo(Inquiry::class);
+        return $this->belongsTo(Survey::class);
     }
 
     public function container()

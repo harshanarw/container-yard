@@ -10,9 +10,9 @@ use App\Models\Container;
 use App\Models\Customer;
 use App\Models\EquipmentType;
 use App\Models\GateMovement;
-use App\Models\Inquiry;
-use App\Models\InquiryChecklist;
-use App\Models\InquiryPhoto;
+use App\Models\Survey;
+use App\Models\SurveyChecklist;
+use App\Models\SurveyPhoto;
 use App\Models\MrCode;
 use App\Models\User;
 use App\Services\NotificationService;
@@ -33,10 +33,10 @@ class SurveyController extends Controller
 
     public function index(Request $request)
     {
-        $inquiries = Inquiry::with(['container', 'customer', 'inspector', 'estimate', 'yardJob.jobType'])
+        $surveys = Survey::with(['container', 'customer', 'inspector', 'estimate', 'yardJob.jobType'])
             ->when($request->search, fn ($q, $s) =>
                 $q->where(fn ($sub) =>
-                    $sub->where('inquiry_no', 'like', "%{$s}%")
+                    $sub->where('survey_no', 'like', "%{$s}%")
                         ->orWhere('container_no', 'like', "%{$s}%")
                         ->orWhereHas('customer', fn ($c) => $c->where('name', 'like', "%{$s}%"))
                 )
@@ -44,7 +44,8 @@ class SurveyController extends Controller
             ->when($request->status,       fn ($q, $v) => $q->where('status', $v))
             ->when($request->priority,     fn ($q, $v) => $q->where('priority', $v))
             ->when($request->customer_id,  fn ($q, $v) => $q->where('customer_id', $v))
-            ->when($request->inquiry_type, fn ($q, $v) => $q->where('inquiry_type', $v))
+            ->when($request->inspector_id, fn ($q, $v) => $q->where('inspector_id', $v))
+            ->when($request->survey_type, fn ($q, $v) => $q->where('survey_type', $v))
             ->when($request->date_from,    fn ($q, $v) => $q->whereDate('inspection_date', '>=', $v))
             ->when($request->date_to,      fn ($q, $v) => $q->whereDate('inspection_date', '<=', $v))
             ->latest()
@@ -53,7 +54,7 @@ class SurveyController extends Controller
 
         $customers = Customer::selectable()->where('status', 'active')->orderBy('name')->get();
 
-        return view('surveys.index', compact('inquiries', 'customers'));
+        return view('surveys.index', compact('surveys', 'customers'));
     }
 
     public function create(Request $request)
@@ -63,60 +64,17 @@ class SurveyController extends Controller
         $checklistItems = ChecklistMasterItem::active()->get();
         $equipmentTypes = EquipmentType::active()->get();
 
-        // Load in-yard containers with their latest gate-in movement for auto-fill
-        $containers = Container::whereIn('status', ['in_yard', 'in_repair'])
-            ->with(['customer', 'equipmentType'])
-            ->orderBy('container_no')
-            ->get()
-            ->map(function ($c) {
-                $latestGateIn = GateMovement::where('container_id', $c->id)
-                    ->where('movement_type', 'in')
-                    ->latest()
-                    ->first();
-                $c->gate_movement_ref = $latestGateIn
-                    ? 'GI-' . str_pad($latestGateIn->id, 5, '0', STR_PAD_LEFT)
-                    : null;
-                // No fallback to containers.gate_in_date. If there is no
-                // arrival in the ledger there is no arrival: the master's copy
-                // would only ever be a date the gate never recorded, and a
-                // survey stamped with it reads as evidence.
-                $c->gate_movement_date = $latestGateIn?->gate_in_time?->toDateString();
+        // Each in-yard box's current gate-in, plus earlier gate-ins of the same
+        // visit not yet surveyed, with the movement's job (the stay's, or a
+        // rental's on a hire return) and the party at the gate
+        // (SurveyVisitService::options()).
+        $movements = app(\App\Services\SurveyVisitService::class)->options();
 
-                // Preview the yard job that a survey on this container would inherit
-                // (same resolution store() uses), so the operator sees the Job No /
-                // Type before saving.
-                $jobId = \App\Services\JobResolver::forContainerVisit($c->id);
-                $job   = $jobId ? \App\Models\YardJob::with('jobType')->find($jobId) : null;
-                $c->linked_job_no    = $job?->job_no;
-                $c->linked_job_short = $job?->type_short_code ?: $job?->jobType?->type_short_code;
-                $c->linked_job_type  = $job ? ($job->jobType?->job_type_name ?? $job->job_type_code) : null;
-                return $c;
-            });
-
-        // The party a survey belongs to is the party that brought the box in, not
-        // the one cached on the container master. The survey's customer is
-        // inherited by its estimate, then the work order, then the repair
-        // invoice — so a master that has drifted does not merely mislabel a
-        // survey, it bills the wrong company at the end of the chain.
-        $custody        = app(\App\Services\ContainerCustodyService::class);
-        $visitCustomers = $custody->visitCustomerIdsFor($containers);
-        $visitNames     = Customer::whereIn('id', array_filter($visitCustomers))->pluck('name', 'id');
-
-        $containers = $containers->map(function ($c) use ($visitCustomers, $visitNames) {
-            $c->visit_customer_id   = $visitCustomers[$c->id] ?? $c->customer_id;
-            $c->visit_customer_name = $visitNames[$visitCustomers[$c->id] ?? null] ?? $c->customer?->name;
-
-            return $c;
-        });
-
-        // Pre-select container if passed from yard/container view
-        $selectedContainer = $request->container_id
-            ? Container::with(['customer', 'equipmentType'])->find($request->container_id)
-            : null;
-
-        $selectedVisitCustomerId = $selectedContainer
-            ? ($custody->visitCustomerId($selectedContainer) ?? $selectedContainer->customer_id)
-            : null;
+        // Pre-select from the yard / container screens.
+        $selectedMovementId = old('gate_movement_id')
+            ?? ($request->container_id
+                ? $movements->first(fn ($m) => $m->container_id === (int) $request->container_id && ! $m->option_earlier)?->id
+                : null);
 
         $mrLocationCodes       = MrCode::ofType('location')->active()->orderBy('sort_order')->get();
         $mrComponentCodes      = MrCode::ofType('component')->active()->orderBy('sort_order')->get();
@@ -127,7 +85,7 @@ class SurveyController extends Controller
         $dimUom = \App\Models\CompanySetting::current()->mr_dimension_uom ?? 'cm';
 
         return view('surveys.create', compact(
-            'customers', 'inspectors', 'containers', 'selectedContainer', 'selectedVisitCustomerId',
+            'customers', 'inspectors', 'movements', 'selectedMovementId',
             'checklistItems', 'equipmentTypes',
             'mrLocationCodes', 'mrComponentCodes', 'mrDamageCodes',
             'mrRepairCodes', 'mrResponsibilityCodes',
@@ -141,28 +99,49 @@ class SurveyController extends Controller
             'wants_json'   => $request->wantsJson(),
             'accept'       => $request->header('Accept'),
             'container_id' => $request->container_id,
-            'inquiry_type' => $request->inquiry_type,
+            'survey_type' => $request->survey_type,
             'priority'     => $request->priority,
         ]);
 
+        // The gate-in this survey inspects: the one picked, else the container's
+        // current arrival (a link from the yard screens passes only the box).
+        $visit    = app(\App\Services\SurveyVisitService::class);
+        $movement = $request->filled('gate_movement_id')
+            ? GateMovement::where('movement_type', 'in')->findOrFail($request->integer('gate_movement_id'))
+            : GateMovement::where('container_id', $request->container_id)->where('movement_type', 'in')
+                ->orderByDesc('gate_in_time')->orderByDesc('id')->first();
+
+        if ($movement) {
+            $inspection = $visit->inspect($movement);
+            $error = $inspection['blockers'][0] ?? $visit->dateError($movement, $request->inspection_date);
+            if ($error) {
+                return back()->withInput()->with('error', $error);
+            }
+        }
+
         try {
-            $container = Container::findOrFail($request->container_id);
+            $container = $movement?->container ?? Container::findOrFail($request->container_id);
             \Log::debug('[StoreSurvey] Container found: ' . $container->container_no);
 
-            $inquiry = DB::transaction(function () use ($container, $request) {
-                $_inquiry = Inquiry::create([
-                    'inquiry_no'            => $this->generateSurveyNo(),
+            $survey = DB::transaction(function () use ($container, $request, $movement, $visit) {
+                $_survey = Survey::create([
+                    'survey_no'            => $this->generateSurveyNo(),
                     'container_id'          => $container->id,
-                    'yard_job_id'           => \App\Services\JobResolver::forContainerVisit($container->id, $request->inspection_date),
+                    'gate_movement_id'      => $movement?->id,
+                    // The movement's own job: the stay's, or the rental sub job
+                    // when a renter brought the box back.
+                    'yard_job_id'           => $movement?->yard_job_id
+                                               ?? \App\Services\JobResolver::forContainerVisit($container->id, $request->inspection_date),
                     'container_no'          => $container->container_no,
                     'equipment_type_id'     => $container->equipment_type_id,
                     'size'                  => $container->size,
                     'type_code'             => $container->type_code,
-                    'customer_id'           => $request->customer_id,
-                    'inquiry_type'          => $request->inquiry_type,
+                    // The party at the gate: the renter on a rental return.
+                    'customer_id'           => ($movement ? $visit->customerFor($movement)?->id : null) ?? $request->customer_id,
+                    'survey_type'          => $request->survey_type,
                     'inspector_id'          => $request->inspector_id,
                     'inspection_date'       => $request->inspection_date,
-                    'gate_in_ref'           => $request->gate_in_ref,
+                    'gate_in_ref'           => $movement ? $visit->gateRef($movement) : $request->gate_in_ref,
                     'priority'              => $request->priority,
                     'overall_condition'     => $request->overall_condition,
                     'findings'              => $request->findings,
@@ -173,23 +152,12 @@ class SurveyController extends Controller
                     'wash_type'             => $request->boolean('wash_required') ? ($request->wash_type ?: 'standard') : null,
                     'status'                => 'open',
                 ]);
-                \Log::debug('[StoreSurvey] Inquiry created: id=' . $_inquiry->id . ' no=' . $_inquiry->inquiry_no);
+                \Log::debug('[StoreSurvey] Survey created: id=' . $_survey->id . ' no=' . $_survey->survey_no);
 
-                // Save damages
-                $dimUom = \App\Models\CompanySetting::current()->mr_dimension_uom ?? 'cm';
+                // Save damages: each measured in its own unit, the figure in quantity.
                 if ($request->damages) {
                     foreach ($request->damages as $damage) {
-                        $damage['dim_uom'] = $dimUom;
-                        if (!empty($damage['dim_length']) && !empty($damage['dim_width'])) {
-                            $l = (float)$damage['dim_length'];
-                            $w = (float)$damage['dim_width'];
-                            // ft_in: dim_length/dim_width are total decimal inches → area in sq ft
-                            // cm:    dim_length/dim_width are centimetres → area in m²
-                            $damage['dim_area'] = $dimUom === 'ft_in'
-                                ? round($l * $w / 144, 4)
-                                : round($l * $w / 10000, 4);
-                        }
-                        $dmg   = $_inquiry->damages()->create($damage);
+                        $dmg   = $_survey->damages()->create($this->damageAttributes($damage));
                         $cedex = $dmg->buildCedexCode();
                         if ($cedex) $dmg->update(['cedex_code' => $cedex]);
                     }
@@ -200,7 +168,7 @@ class SurveyController extends Controller
                 $masterItems = ChecklistMasterItem::active()->get();
                 $checked     = $request->checklist ?? [];
                 foreach ($masterItems as $master) {
-                    $_inquiry->checklists()->create([
+                    $_survey->checklists()->create([
                         'checklist_item' => $master->code,
                         'is_checked'     => in_array($master->code, $checked),
                     ]);
@@ -212,7 +180,7 @@ class SurveyController extends Controller
                 \Log::debug('[StoreSurvey] Photos count=' . $photoCount);
                 if ($request->hasFile('photos')) {
                     foreach ($request->file('photos') as $photo) {
-                        Documents::uploadFor($_inquiry, $photo, "surveys/{$_inquiry->id}", ['document_type' => 'photo']);
+                        Documents::uploadFor($_survey, $photo, "surveys/{$_survey->id}", ['document_type' => 'photo']);
                     }
                 }
 
@@ -227,24 +195,26 @@ class SurveyController extends Controller
                     $svc->markAvailable($container);
                 }
 
-                return $_inquiry;
+                return $_survey;
             });
 
-            $redirectUrl = route('surveys.show', $inquiry);
+            $redirectUrl = route('surveys.show', $survey);
             \Log::debug('[StoreSurvey] Success - redirect=' . $redirectUrl . ' wants_json=' . ($request->wantsJson() ? 'yes' : 'no'));
 
             NotificationService::notifyAll(
-                'Survey Created - ' . $inquiry->inquiry_no,
-                ($container->customer->name ?? $inquiry->customer->name ?? 'Unknown') . ' · ' . $container->container_no . ' · ' . ucfirst($request->inquiry_type ?? 'survey'),
+                'Survey Created - ' . $survey->survey_no,
+                ($container->customer->name ?? $survey->customer->name ?? 'Unknown') . ' · ' . $container->container_no . ' · ' . ucfirst($request->survey_type ?? 'survey'),
                 'info',
-                route('surveys.show', $inquiry)
+                route('surveys.show', $survey)
             );
+
+            $this->flashCombinationWarning($survey);
 
             if ($request->wantsJson()) {
                 return response()->json(['redirect' => $redirectUrl]);
             }
-            return redirect()->route('surveys.show', $inquiry)
-                ->with('success', "Survey {$inquiry->inquiry_no} created successfully.");
+            return redirect()->route('surveys.show', $survey)
+                ->with('success', "Survey {$survey->survey_no} created successfully.");
 
         } catch (\Exception $e) {
             \Log::error('[StoreSurvey] EXCEPTION: ' . $e->getMessage(), [
@@ -256,7 +226,7 @@ class SurveyController extends Controller
         }
     }
 
-    public function show(Inquiry $survey)
+    public function show(Survey $survey)
     {
         $survey->load([
             'container', 'customer', 'inspector', 'checklists', 'estimate', 'yardJob.jobType',
@@ -266,10 +236,10 @@ class SurveyController extends Controller
 
         $dimUom = \App\Models\CompanySetting::current()->mr_dimension_uom ?? 'cm';
 
-        return view('surveys.show', ['inquiry' => $survey, 'dimUom' => $dimUom]);
+        return view('surveys.show', ['survey' => $survey, 'dimUom' => $dimUom]);
     }
 
-    public function edit(Inquiry $survey)
+    public function edit(Survey $survey)
     {
         $survey->load(['damages.locationCode', 'damages.componentCode', 'damages.damageCode',
                        'damages.repairCode', 'damages.responsibilityCode', 'checklists', 'yardJob.jobType']);
@@ -284,8 +254,16 @@ class SurveyController extends Controller
 
         $dimUom = \App\Models\CompanySetting::current()->mr_dimension_uom ?? 'cm';
 
+        // Saved codes in the box's family wording ("Subfloor" on a reefer).
+        $catalog   = app(\App\Services\MrCodes\MrCodeCatalog::class);
+        $codeNames = $catalog->rows(
+            $survey->damages->flatMap(fn ($d) => [$d->component_code_id, $d->damage_code_id, $d->repair_code_id])->all(),
+            $catalog->families($survey->container()->with('equipmentType')->first()),
+        )->map(fn ($r) => $r['name'])->all();
+
         return view('surveys.edit', [
-            'inquiry'              => $survey,
+            'survey'              => $survey,
+            'codeNames'            => $codeNames,
             'inspectors'           => $inspectors,
             'checklistItems'       => $checklistItems,
             'mrLocationCodes'      => $mrLocationCodes,
@@ -297,7 +275,7 @@ class SurveyController extends Controller
         ]);
     }
 
-    public function update(UpdateSurveyRequest $request, Inquiry $survey)
+    public function update(UpdateSurveyRequest $request, Survey $survey)
     {
         \Log::debug('[UpdateSurvey] update() reached - validation passed', [
             'survey_id'  => $survey->id,
@@ -321,20 +299,11 @@ class SurveyController extends Controller
             ]);
             \Log::debug('[UpdateSurvey] Survey fields updated');
 
-            // Replace damages
-            $dimUom = \App\Models\CompanySetting::current()->mr_dimension_uom ?? 'cm';
+            // Replace damages: each measured in its own unit, the figure in quantity.
             if ($request->has('damages')) {
                 $survey->damages()->delete();
                 foreach ($request->damages as $damage) {
-                    $damage['dim_uom'] = $dimUom;
-                    if (!empty($damage['dim_length']) && !empty($damage['dim_width'])) {
-                        $l = (float)$damage['dim_length'];
-                        $w = (float)$damage['dim_width'];
-                        $damage['dim_area'] = $dimUom === 'ft_in'
-                            ? round($l * $w / 144, 4)
-                            : round($l * $w / 10000, 4);
-                    }
-                    $dmg   = $survey->damages()->create($damage);
+                    $dmg   = $survey->damages()->create($this->damageAttributes($damage));
                     $cedex = $dmg->buildCedexCode();
                     if ($cedex) $dmg->update(['cedex_code' => $cedex]);
                 }
@@ -356,6 +325,8 @@ class SurveyController extends Controller
             $redirectUrl = route('surveys.show', $survey);
             \Log::debug('[UpdateSurvey] Success - redirect=' . $redirectUrl . ' wants_json=' . ($request->wantsJson() ? 'yes' : 'no'));
 
+            $this->flashCombinationWarning($survey);
+
             if ($request->wantsJson()) {
                 return response()->json(['redirect' => $redirectUrl]);
             }
@@ -372,7 +343,7 @@ class SurveyController extends Controller
         }
     }
 
-    public function pdf(Inquiry $survey)
+    public function pdf(Survey $survey)
     {
         $survey->load([
             'container', 'customer', 'inspector', 'checklists', 'estimate', 'equipmentType',
@@ -382,10 +353,71 @@ class SurveyController extends Controller
 
         $dimUom = \App\Models\CompanySetting::current()->mr_dimension_uom ?? 'cm';
 
-        return view('surveys.pdf', ['inquiry' => $survey, 'dimUom' => $dimUom]);
+        return view('surveys.pdf', ['survey' => $survey, 'dimUom' => $dimUom]);
     }
 
-    public function destroyPhoto(Inquiry $survey, InquiryPhoto $photo)
+    /**
+     * A damage row as posted, with its measure (App\Support\MeasureUnit).
+     * The old length × width fields are not written any more.
+     */
+    /**
+     * Damage rows whose component / damage / repair IICL does not list for
+     * this box's equipment: saved, and named in a warning (warn, never refuse).
+     */
+    private function flashCombinationWarning(Survey $survey): void
+    {
+        $catalog  = app(\App\Services\MrCodes\MrCodeCatalog::class);
+        $families = $catalog->families($survey->container()->with('equipmentType')->first());
+        $outside  = $survey->damages()->get()
+            ->filter(fn ($d) => $catalog->outside($families, $d->component_code_id, $d->damage_code_id, $d->repair_code_id))
+            ->map(fn ($d) => $d->cedex_code ?: '#' . $d->id);
+
+        if ($outside->isNotEmpty()) {
+            session()->flash('warning', 'Not an IICL combination for ' . $catalog->familyLabel($families) . ': '
+                . $outside->implode(', ') . '. Saved; check the codes.');
+        }
+    }
+
+    private function damageAttributes(array $damage): array
+    {
+        unset($damage['dim_length'], $damage['dim_width'], $damage['dim_depth'], $damage['dim_area'], $damage['dim_uom']);
+        $damage['measure_unit'] = $damage['measure_unit'] ?? \App\Support\MeasureUnit::PIECES;
+        $damage['quantity']     = $damage['quantity'] ?? 1;
+
+        return $damage;
+    }
+
+    /**
+     * The gate-in just picked: its job (main or sub), party, visit and what
+     * would stop a survey (JSON for the create form). The save repeats the checks.
+     */
+    public function lookup(Request $request)
+    {
+        abort_unless($request->user()?->can('surveys.create'), 403);
+
+        $movement = GateMovement::where('movement_type', 'in')->findOrFail($request->integer('gate_movement_id'));
+
+        return response()->json(app(\App\Services\SurveyVisitService::class)->inspect($movement));
+    }
+
+    /**
+     * The unit the M&R tariff prices a component and repair in, to suggest on
+     * the survey row (JSON). Null when no tariff covers them.
+     */
+    public function measureHint(Request $request)
+    {
+        abort_unless($request->user()?->can('surveys.create') || $request->user()?->can('surveys.edit'), 403);
+
+        $unit = app(\App\Services\MrTariffMatcher::class)->suggestedUnit(
+            $request->integer('customer_id') ?: null,
+            $request->integer('component_code_id') ?: null,
+            $request->integer('repair_code_id') ?: null,
+        );
+
+        return response()->json(['unit' => $unit]);
+    }
+
+    public function destroyPhoto(Survey $survey, SurveyPhoto $photo)
     {
         // Legacy local photos still use public_path
         if ($photo->photo_path && file_exists(public_path($photo->photo_path))) {
@@ -400,7 +432,7 @@ class SurveyController extends Controller
         return back()->with('success', 'Photo removed successfully.');
     }
 
-    public function destroy(Inquiry $survey)
+    public function destroy(Survey $survey)
     {
         if ($survey->estimate()->exists()) {
             return back()->with('error', 'Cannot delete survey with an associated estimate.');

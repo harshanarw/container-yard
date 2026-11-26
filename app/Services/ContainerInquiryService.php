@@ -5,7 +5,7 @@ namespace App\Services;
 use App\Models\Container;
 use App\Models\Estimate;
 use App\Models\GateMovement;
-use App\Models\Inquiry;
+use App\Models\Survey;
 use App\Models\ReeferElectricityInvoice;
 use App\Models\ReeferElectricityInvoiceLine;
 use App\Models\ReeferPlugSession;
@@ -328,7 +328,7 @@ class ContainerInquiryService
 
         $gateOutMap = $this->buildGateOutMap($gateIns, $allGateOuts);
 
-        $inquiries = $ofBox(Inquiry::query())
+        $inquiries = $ofBox(Survey::query())
             ->orderBy('created_at', 'desc')
             ->get();
 
@@ -363,7 +363,7 @@ class ContainerInquiryService
             $inquiryIds = $cycleInquiries->pluck('id');
 
             $cycleEstimates = $estimates->filter(function ($est) use ($inquiryIds, $gateIn, $gateOut) {
-                return $inquiryIds->contains($est->inquiry_id)
+                return $inquiryIds->contains($est->survey_id)
                     || $this->withinCycle($est->estimate_date, $gateIn->gate_in_time, optional($gateOut)->gate_out_time);
             })->values();
 
@@ -553,7 +553,7 @@ class ContainerInquiryService
                     'type'  => 'survey',
                     'icon'  => 'bi-clipboard-check',
                     'color' => 'warning',
-                    'title' => 'Survey - ' . ($inq->inquiry_no ?? ('INQ-' . $inq->id)),
+                    'title' => 'Survey - ' . ($inq->survey_no ?? ('INQ-' . $inq->id)),
                     'sub'   => $inq->survey_type ? ucfirst(str_replace('_', ' ', $inq->survey_type)) : null,
                     'meta'  => null,
                     'badge' => $inq->status ? ucfirst($inq->status) : null,

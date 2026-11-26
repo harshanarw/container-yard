@@ -804,7 +804,7 @@
                         <div class="list-group-item px-0">
                             <div class="d-flex align-items-start justify-content-between gap-2">
                                 <div>
-                                    <div class="fw-semibold small font-monospace">{{ $inq->inquiry_no ?? ('INQ-' . $inq->id) }}</div>
+                                    <div class="fw-semibold small font-monospace">{{ $inq->survey_no ?? ('INQ-' . $inq->id) }}</div>
                                     <div class="text-muted small">
                                         {{ $inq->created_at?->format('d M Y H:i') }}
                                         @if($inq->survey_type ?? null)

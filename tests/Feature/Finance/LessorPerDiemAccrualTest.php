@@ -55,12 +55,13 @@ class LessorPerDiemAccrualTest extends FeatureTestCase
         $lessor    = Customer::factory()->create();
         $container = Container::factory()->create(['status' => 'in_yard']);
 
-        // On-hire with a per-diem rate → opens a costed job, no GL activity yet.
+        // On-hire at 25 a day → opens a costed job, no GL activity yet. Entered
+        // as hire terms: the form's old Per-Diem field was retired (Rule 6.5).
         $this->post(route('yard.lessor-hires.store'), [
             'container_id'  => $container->id,
             'lessor_id'     => $lessor->id,
             'on_hire_date'  => now()->subDays(2)->toDateString(),
-            'per_diem_rate' => 25,
+            'tiers'         => [['unit' => 'daily', 'rate' => '25', 'max_units' => '']],
         ])->assertSessionHasNoErrors();
 
         $hire = LessorOnHire::latest('id')->firstOrFail();

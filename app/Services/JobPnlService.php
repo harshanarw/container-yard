@@ -86,15 +86,22 @@ class JobPnlService
         $storageChargeableDays = (int) $storageRows->sum('chargeable_days');
         $storageDailyRate      = $storageRows->avg('daily_rate');
 
-        // ── Accrued lessor per-diem cost (WIP, live from LessorOnHire) ─────────
-        // If this job is a lessor on-hire with a per-diem rate, the un-invoiced
-        // hire cost builds daily until the actual supplier invoice lands. Kept
-        // separate from realized cost (like accrued storage on the revenue side).
+        // ── Accrued hire cost and revenue (WIP, from the hire terms) ───────────
+        // A lease-in job runs up the lessor's cost, a rental job the renter's
+        // revenue, each on its own hire terms, until an invoice lands. Kept
+        // apart from realized figures, like accrued storage. Converted to the
+        // base currency at today's rate; the hire-currency amount rides along
+        // so the screen can show both.
         $lessorHire        = \App\Models\LessorOnHire::where('yard_job_id', $yardJob->id)
             ->whereIn('status', ['active', 'completed'])->orderByDesc('id')->first();
-        $lessorAccrued     = $lessorHire ? $lessorHire->accruedCost() : 0.0;
-        $lessorAccruedDays = $lessorHire ? $lessorHire->accruedDays() : 0;
-        $lessorPerDiemRate = $lessorHire?->per_diem_rate !== null ? (float) $lessorHire->per_diem_rate : null;
+        $lessorAccrual     = $lessorHire?->costAccrual();
+        $lessorAccrued     = (float) ($lessorAccrual['accrued_base'] ?? 0.0);
+        $lessorAccruedDays = (int) ($lessorAccrual['days'] ?? 0);
+
+        $rental            = \App\Models\ContainerHire::where('yard_job_id', $yardJob->id)
+            ->whereIn('status', ['active', 'completed'])->orderByDesc('id')->first();
+        $hireAccrual       = $rental?->revenueAccrual();
+        $hireAccruedRevenue = (float) ($hireAccrual['accrued_base'] ?? 0.0);
 
         // ── Legacy invoiced-by-container breakdown (informational) ─────────────
         [$storageInvoiced, $handlingInvoiced, $reeferInvoiced, $repairInvoiced] =
@@ -103,7 +110,8 @@ class JobPnlService
 
         $hasData = $realizedRevenue > 0 || $realizedCost > 0 || $storageAccrued > 0
             || $pendingRevenue > 0 || $pendingCost > 0 || $totalInvoiced > 0
-            || $lessorAccrued > 0;
+            || $lessorAccrued > 0 || $hireAccruedRevenue > 0
+            || ($lessorAccrual !== null) || ($hireAccrual !== null);
 
         // The direction does **not** enter the arithmetic, and that is worth
         // stating because it looks like it should. Revenue already comes from
@@ -150,7 +158,11 @@ class JobPnlService
             // Accrued lessor per-diem cost (WIP)
             'lessor_accrued'          => $lessorAccrued,
             'lessor_accrued_days'     => $lessorAccruedDays,
-            'lessor_per_diem_rate'    => $lessorPerDiemRate,
+            'lessor_accrual'          => $lessorAccrual,
+
+            // Accrued rental revenue (WIP), from the rental's own hire terms
+            'hire_accrued_revenue'    => $hireAccruedRevenue,
+            'hire_accrual'            => $hireAccrual,
 
             // Legacy invoiced-by-container detail
             'storage_invoiced'  => $storageInvoiced,
@@ -226,6 +238,7 @@ class JobPnlService
                 'pending_cost'     => $sum('pending_cost'),
                 'storage_accrued'  => $sum('storage_accrued'),
                 'lessor_accrued'   => $sum('lessor_accrued'),
+                'hire_accrued_revenue' => $sum('hire_accrued_revenue'),
                 // The whole subtree, not just the children: a lease-in with
                 // four re-lets under it counts as five.
                 'sub_job_count'    => $all->count(),

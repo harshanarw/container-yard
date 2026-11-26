@@ -12,7 +12,7 @@ use App\Models\MrCodeChargeMapping;
 use App\Models\Customer;
 use App\Models\EquipmentType;
 use App\Models\Estimate;
-use App\Models\Inquiry;
+use App\Models\Survey;
 use App\Models\MrCode;
 use App\Models\MrTariffHeader;
 use App\Models\PortalToken;
@@ -70,9 +70,9 @@ class EstimateController extends Controller
             ->get();
         $equipmentTypes = EquipmentType::active()->get();
 
-        $selectedInquiry   = $request->inquiry_id
-            ? Inquiry::with(['container', 'customer', 'damages.locationCode', 'damages.componentCode',
-                             'damages.damageCode', 'damages.repairCode', 'equipmentType', 'yardJob.jobType'])->find($request->inquiry_id)
+        $selectedSurvey   = $request->survey_id
+            ? Survey::with(['container', 'customer', 'damages.locationCode', 'damages.componentCode',
+                             'damages.damageCode', 'damages.repairCode', 'equipmentType', 'yardJob.jobType'])->find($request->survey_id)
             : null;
 
         $selectedContainer = $request->container_id
@@ -93,19 +93,19 @@ class EstimateController extends Controller
         $todayRate       = ExchangeRate::getRate('USD', $defaultCurrency, today()->toDateString());
 
         // Auto-default estimate currency from the linked customer (overseas → USD, local → default)
-        $defaultEstimateCurrency = $selectedInquiry?->customer?->currency
+        $defaultEstimateCurrency = $selectedSurvey?->customer?->currency
             ?? $selectedContainer?->customer?->currency
             ?? 'USD';
 
         // Tax applicability defaults from the customer's tax-exempt flag (exempt → No)
         $defaultTaxApplicable = ! (
-            $selectedInquiry?->customer?->tax_exempt
+            $selectedSurvey?->customer?->tax_exempt
             ?? $selectedContainer?->customer?->tax_exempt
             ?? false
         );
 
         return view('estimates.create', compact(
-            'customers', 'containers', 'equipmentTypes', 'selectedInquiry', 'selectedContainer',
+            'customers', 'containers', 'equipmentTypes', 'selectedSurvey', 'selectedContainer',
             'mrComponentCodes', 'mrLocationCodes', 'chargeCodes', 'taxCodes', 'dimUom',
             'defaultCurrency', 'todayRate', 'defaultEstimateCurrency', 'defaultTaxApplicable'
         ));
@@ -129,8 +129,8 @@ class EstimateController extends Controller
 
             $estimate = Estimate::create([
                 'estimate_no'       => $this->generateEstimateNo(),
-                'inquiry_id'        => $request->inquiry_id,
-                'yard_job_id'       => \App\Services\JobResolver::forInquiry($request->inquiry_id)
+                'survey_id'        => $request->survey_id,
+                'yard_job_id'       => \App\Services\JobResolver::forSurvey($request->survey_id)
                                         ?: \App\Services\JobResolver::forContainerVisit($container->id, $request->estimate_date),
                 'container_id'      => $container->id,
                 'equipment_type_id' => $request->equipment_type_id ?? $container->equipment_type_id,
@@ -174,6 +174,7 @@ class EstimateController extends Controller
                     'component'           => $item['component'],
                     'repair_type'         => $item['repair_type'],
                     'qty'                 => $item['qty'],
+                    'measure_unit'        => $item['measure_unit'] ?? null,
                     'unit_price'          => $item['unit_price'],
                     'tax_percentage'      => $meta['tax1_rate'] + $meta['tax2_rate'],
                     'line_amount'         => $meta['line_amount'],
@@ -188,7 +189,9 @@ class EstimateController extends Controller
                     // MR code traceability
                     'damage_id'           => $item['damage_id'] ?? null,
                     'mr_tariff_rule_id'   => $item['mr_tariff_rule_id'] ?? null,
+                    'mr_tariff_item_id'   => $item['mr_tariff_item_id'] ?? null,
                     'location_code_id'    => $item['location_code_id'] ?? null,
+                    'location_cedex'      => $item['location_cedex'] ?? null,
                     'component_code_id'   => $item['component_code_id'] ?? null,
                     'damage_code_id'      => $item['damage_code_id'] ?? null,
                     'repair_code_id'      => $item['repair_code_id'] ?? null,
@@ -207,14 +210,11 @@ class EstimateController extends Controller
                     'material_amount'     => $item['material_amount'] ?? 0,
                     'ancillary_amount'    => $item['ancillary_amount'] ?? 0,
                     // Dimension audit trail
-                    'dim_length'          => $item['dim_length'] ?? null,
-                    'dim_width'           => $item['dim_width'] ?? null,
-                    'dim_uom'             => $item['dim_uom'] ?? null,
                 ]);
             }
 
-            if ($request->inquiry_id) {
-                Inquiry::where('id', $request->inquiry_id)
+            if ($request->survey_id) {
+                Survey::where('id', $request->survey_id)
                     ->update(['status' => 'estimate_sent']);
             }
 
@@ -261,7 +261,7 @@ class EstimateController extends Controller
     public function show(Estimate $estimate)
     {
         $estimate->load([
-            'container', 'customer', 'inquiry', 'lineItems.taxCode', 'yardJob.jobType',
+            'container', 'customer', 'survey', 'lineItems.taxCode', 'yardJob.jobType',
             'createdBy', 'updatedBy', 'approvedBy', 'parentEstimate', 'revisions',
             'approvalActions.lineItem', 'approvalActions.actionedBy',
             'documents',
@@ -367,6 +367,7 @@ class EstimateController extends Controller
                 'component'           => $item['component'],
                 'repair_type'         => $item['repair_type'],
                 'qty'                 => $item['qty'],
+                'measure_unit'        => $item['measure_unit'] ?? null,
                 'unit_price'          => $item['unit_price'],
                 'tax_percentage'      => $meta['tax1_rate'] + $meta['tax2_rate'],
                 'line_amount'         => $meta['line_amount'],
@@ -381,7 +382,9 @@ class EstimateController extends Controller
                 // MR code traceability
                 'damage_id'           => $item['damage_id'] ?? null,
                 'mr_tariff_rule_id'   => $item['mr_tariff_rule_id'] ?? null,
+                'mr_tariff_item_id'   => $item['mr_tariff_item_id'] ?? null,
                 'location_code_id'    => $item['location_code_id'] ?? null,
+                'location_cedex'      => $item['location_cedex'] ?? null,
                 'component_code_id'   => $item['component_code_id'] ?? null,
                 'damage_code_id'      => $item['damage_code_id'] ?? null,
                 'repair_code_id'      => $item['repair_code_id'] ?? null,
@@ -400,9 +403,6 @@ class EstimateController extends Controller
                 'material_amount'     => $item['material_amount'] ?? 0,
                 'ancillary_amount'    => $item['ancillary_amount'] ?? 0,
                 // Dimension audit trail
-                'dim_length'          => $item['dim_length'] ?? null,
-                'dim_width'           => $item['dim_width'] ?? null,
-                'dim_uom'             => $item['dim_uom'] ?? null,
             ]);
         }
 
@@ -621,7 +621,7 @@ class EstimateController extends Controller
 
     public function pdf(Estimate $estimate)
     {
-        $estimate->load(['container', 'customer', 'inquiry', 'lineItems.componentCode',
+        $estimate->load(['container', 'customer', 'survey', 'lineItems.componentCode',
                          'lineItems.chargeCode', 'lineItems.taxCode', 'createdBy', 'yardJob.jobType']);
 
         return view('estimates.pdf', compact('estimate'));
@@ -630,39 +630,34 @@ class EstimateController extends Controller
     /**
      * AJAX: convert a survey's damage findings into pre-priced estimate line items.
      */
-    public function importDamages(Request $request, Inquiry $inquiry)
+    public function importDamages(Request $request, Survey $survey)
     {
-        $inquiry->load([
+        $survey->load([
             'damages.locationCode', 'damages.componentCode',
             'damages.damageCode',   'damages.repairCode',
             'damages.materialCode',
         ]);
 
+        // IICL / CEDEX repair code → the estimate's repair type. Anything not
+        // listed is 'repair' (docs/mr-cedex-plan.md).
         $repairTypeMap = [
-            'RPL' => 'replace', 'SLR' => 'replace', 'WLD' => 'weld',
-            'STR' => 'straighten', 'TAP' => 'paint', 'CLN' => 'clean_and_treat',
-            'PAT' => 'repair', 'GRD' => 'repair', 'BLT' => 'repair', 'INS' => 'repair',
-            // Extended CEDEX repair codes (Phase 2 M&R master expansion)
-            'CRP' => 'weld', 'IST' => 'weld', 'RSL' => 'repair',
-            'RFT' => 'repair', 'TGT' => 'repair', 'RCD' => 'repair',
+            'RP' => 'replace', 'RD' => 'replace', 'IN' => 'replace',
+            'WD' => 'weld', 'GW' => 'weld', 'SN' => 'weld', 'IT' => 'weld',
+            'GS' => 'straighten', 'RS' => 'straighten', 'RA' => 'straighten',
+            'PA' => 'paint', 'PS' => 'paint', 'MK' => 'paint', 'MV' => 'paint',
+            'WW' => 'clean_and_treat', 'SC' => 'clean_and_treat', 'CC' => 'clean_and_treat',
+            'MC' => 'clean_and_treat', 'WP' => 'clean_and_treat', 'DO' => 'clean_and_treat',
+            'GT' => 'clean_and_treat', 'AC' => 'clean_and_treat',
         ];
 
-        $customerId    = $inquiry->customer_id;
-        $containerSize = $request->container_size ?? $inquiry->equipmentType?->size;
+        $customerId    = $survey->customer_id;
+        $containerSize = $request->container_size ?? $survey->equipmentType?->size;
 
         $estCurrency  = strtoupper($request->get('currency', 'USD'));
         $exchangeRate = max(0.000001, (float) $request->get('exchange_rate', 1.0));
 
-        $tariffHeader = MrTariffHeader::with('rules')
-            ->where('is_active', true)
-            ->where(function ($q) use ($customerId) {
-                $q->where('customer_id', $customerId)->orWhereNull('customer_id');
-            })
-            ->where(function ($q) {
-                $q->whereNull('valid_to')->orWhere('valid_to', '>=', now());
-            })
-            ->orderByRaw('CASE WHEN customer_id IS NOT NULL THEN 0 ELSE 1 END')
-            ->first();
+        $matcher      = app(\App\Services\MrTariffMatcher::class);
+        $tariffHeader = $matcher->header($customerId);
 
         // Convert tariff rates to the estimate currency, honouring the tariff's own
         // currency (usually USD). exchange_rate is USD → estimate currency, so it
@@ -680,55 +675,60 @@ class EstimateController extends Controller
 
         $lines = [];
 
-        foreach ($inquiry->damages as $dmg) {
-            $tariffRule = null;
-            if ($tariffHeader) {
-                if ($dmg->component_code_id && $dmg->repair_code_id) {
-                    $tariffRule = $tariffHeader->rules
-                        ->where('component_code_id', $dmg->component_code_id)
-                        ->where('repair_code_id', $dmg->repair_code_id)
-                        ->first();
-                }
-                if (!$tariffRule && $dmg->component_code_id) {
-                    $tariffRule = $tariffHeader->rules
-                        ->where('component_code_id', $dmg->component_code_id)
-                        ->whereNull('repair_code_id')
-                        ->first();
-                }
-                if (!$tariffRule && $dmg->repair_code_id) {
-                    $tariffRule = $tariffHeader->rules
-                        ->whereNull('component_code_id')
-                        ->where('repair_code_id', $dmg->repair_code_id)
-                        ->first();
-                }
-            }
-
+        foreach ($survey->damages as $dmg) {
             $repairCode = $dmg->repairCode?->code ?? '';
             $repairType = $repairTypeMap[$repairCode] ?? 'repair';
 
-            // Derive the effective quantity from dimensions when the tariff rule's unit_type
-            // is area- or length-based; otherwise use the manually-entered damage quantity.
-            $unitType = $tariffRule?->unit_type ?? 'nos';
-            if ($unitType === 'sqft' && (float)($dmg->dim_area ?? 0) > 0) {
-                // dim_area is sq ft for ft_in UOM, m² for cm UOM
-                $qty = $dmg->dim_uom === 'ft_in'
-                    ? max(0.01, round((float)$dmg->dim_area, 4))
-                    : max(0.01, round((float)$dmg->dim_area * 10.764, 4)); // m² → sqft
-            } elseif ($unitType === 'inches' && (float)($dmg->dim_length ?? 0) > 0) {
-                // dim_length is total inches for ft_in UOM, cm for cm UOM
-                $qty = $dmg->dim_uom === 'ft_in'
-                    ? max(0.01, (float)$dmg->dim_length)
-                    : max(0.01, round((float)$dmg->dim_length / 2.54, 2)); // cm → inches
-            } else {
-                $qty = max(1, (float)($dmg->quantity ?? 1));
+            // The surveyor's measure and figure (App\Support\MeasureUnit), priced
+            // in the tariff's unit: a slab item first, then a rule; linear feet
+            // and inches convert, any other unit mismatch is flagged, not guessed.
+            $measure  = $dmg->measure_unit ?: \App\Support\MeasureUnit::PIECES;
+            $measured = max(0.01, (float) ($dmg->quantity ?? 1));
+            $match    = $matcher->match($tariffHeader, $dmg->component_code_id, $dmg->repair_code_id, $measure, $measured);
+            $tariffRule = $match['rule'];
+            $tariffItem = $match['item'];
+            $unitType   = $match['unit'] ?? $measure;
+            $qty        = $match['qty'] ?? $measured;
+            $unitNote   = $match['mismatch'];
+            if ($match['unit'] && $match['unit'] !== $measure && $match['qty'] !== null) {
+                $unitNote = 'Measured ' . rtrim(rtrim(number_format($measured, 2), '0'), '.') . ' ' . \App\Support\MeasureUnit::short($measure)
+                    . ', priced as ' . rtrim(rtrim(number_format($qty, 2), '0'), '.') . ' ' . \App\Support\MeasureUnit::short($match['unit']) . '.';
             }
 
-            // Amounts multiplied by $factor: 1.0 for USD estimates, exchange_rate for local currency
-            $unitPrice  = $tariffRule ? round($tariffRule->computeAmount() * $factor, 2) : 0;
-            $laborHrs   = (float) ($tariffRule?->std_labor_hours ?? 0);
-            $laborRate  = round((float)($tariffRule?->labor_rate ?? 0) * $factor, 2);
-            $matQty     = (float) ($tariffRule?->material_qty ?? 0);
-            $matRate    = round((float)($tariffRule?->material_rate ?? 0) * $factor, 2);
+            // Amounts multiplied by $factor: 1.0 for USD estimates, exchange_rate
+            // for local currency. The breakdown (labour + material + ancillary)
+            // is the LINE total, as the estimate screen reads it (unit price =
+            // total ÷ qty), whichever tariff priced it.
+            $laborHrs = $laborRate = $matQty = $matRate = $laborAmt = $matAmt = $ancAmt = 0;
+            $unitPrice = 0;
+            if ($tariffItem) {
+                // A slab prices the whole quantity (base slab + each additional).
+                $slab      = (new \App\Services\TariffRateCalculator())->calculate($tariffItem->id, $qty, $customerId, 0);
+                $lineTotal = round((float) $slab['total'] * $factor, 2);
+                $unitPrice = $qty > 0 ? round($lineTotal / $qty, 4) : 0;
+                $laborHrs  = (float) $slab['labor_hours'];
+                $laborRate = round((float) $slab['labor_rate'] * $factor, 2);
+                $laborAmt  = round((float) $slab['labor_amount'] * $factor, 2);
+                $matQty    = 1;
+                $matRate   = $matAmt = round((float) $slab['material_cost'] * $factor, 2);
+                $ancAmt    = round($lineTotal - $laborAmt - $matAmt, 2);
+                if ($slab['rate_missing']) {
+                    $unitNote = trim(($unitNote ?? '') . ' ' . $slab['rate_missing_reason']);
+                }
+            } elseif ($tariffRule) {
+                // A rule prices one unit (with its min / max charge); the line is that × qty.
+                $unitPrice = round($tariffRule->computeAmount() * $factor, 2);
+                $lineTotal = round($unitPrice * $qty, 2);
+                $laborHrs  = round((float) $tariffRule->std_labor_hours * $qty, 3);
+                $laborRate = round((float) $tariffRule->labor_rate * $factor, 2);
+                $laborAmt  = round($laborHrs * $laborRate, 2);
+                $matQty    = round((float) $tariffRule->material_qty * $qty, 3);
+                $matRate   = round((float) $tariffRule->material_rate * $factor, 2);
+                $matAmt    = round($matQty * $matRate, 2);
+                // Ancillary carries the rule's ancillary and any min / max adjustment,
+                // so the breakdown always adds up to the line total.
+                $ancAmt    = round($lineTotal - $laborAmt - $matAmt, 2);
+            }
 
             $chargeMapping = MrCodeChargeMapping::resolve($dmg->component_code_id, $dmg->repair_code_id);
             $chargeCode    = $chargeMapping?->chargeCode;
@@ -737,7 +737,9 @@ class EstimateController extends Controller
             $lines[] = [
                 'damage_id'         => $dmg->id,
                 'mr_tariff_rule_id' => $tariffRule?->id,
+                'mr_tariff_item_id' => $tariffItem?->id,
                 'location_code_id'  => $dmg->location_code_id,
+                'location_cedex'    => $dmg->location_cedex,
                 'component_code_id' => $dmg->component_code_id,
                 'damage_code_id'    => $dmg->damage_code_id,
                 'repair_code_id'    => $dmg->repair_code_id,
@@ -751,22 +753,23 @@ class EstimateController extends Controller
                                         ?? ucwords(str_replace('_', ' ', $dmg->location ?? '')),
                 'repair_type'       => $repairType,
                 'qty'               => $qty,
+                'measure_unit'      => $unitType,
                 'unit_price'        => $unitPrice,
                 'std_labor_hours'   => $laborHrs,
                 'labor_rate'        => $laborRate,
-                'labor_amount'      => round($laborHrs * $laborRate, 2),
+                'labor_amount'      => $laborAmt,
                 'material_qty'      => $matQty,
                 'material_rate'     => $matRate,
-                'material_amount'   => round($matQty * $matRate, 2),
-                'ancillary_amount'  => round((float)($tariffRule?->ancillary ?? 0) * $factor, 2),
-                'dim_length'        => $dmg->dim_length,
-                'dim_width'         => $dmg->dim_width,
-                'dim_uom'           => $dmg->dim_uom,
+                'material_amount'   => $matAmt,
+                'ancillary_amount'  => $ancAmt,
                 '_unit_type'        => $unitType,
-                '_location'         => $dmg->locationCode?->name ?? ucwords(str_replace('_', ' ', $dmg->location ?? '')),
+                '_unit_note'        => $unitNote,
+                '_location'         => $dmg->cedexLocation()
+                                        ? $dmg->cedexLocation() . ' · ' . $dmg->cedexLocationLabel()
+                                        : ucwords(str_replace('_', ' ', $dmg->location ?? '')),
                 '_damage'           => $dmg->damageCode?->name ?? ucwords(str_replace('_', ' ', $dmg->damage_type ?? '')),
                 '_severity'         => $dmg->severity,
-                '_tariff_matched'   => $tariffRule !== null,
+                '_tariff_matched'   => $tariffRule !== null || $tariffItem !== null,
             ];
         }
 
@@ -778,9 +781,9 @@ class EstimateController extends Controller
         // added washing line carried into a re-import). No tariff → 0-priced line
         // so the operator can still see and price it.
         $washingCount = 0;
-        if ($inquiry->wash_required && $inquiry->wash_scope) {
-            $scopes    = $inquiry->wash_scope === 'both' ? ['internal', 'external'] : [$inquiry->wash_scope];
-            $washType  = $inquiry->wash_type ?: 'standard';
+        if ($survey->wash_required && $survey->wash_scope) {
+            $scopes    = $survey->wash_scope === 'both' ? ['internal', 'external'] : [$survey->wash_scope];
+            $washType  = $survey->wash_type ?: 'standard';
             $washDate  = $request->get('date') ?: today()->toDateString();
             $present   = collect($lines)->pluck('wash_scope')->filter()->all();
 

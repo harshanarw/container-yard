@@ -516,6 +516,27 @@
         }
         .notif-popup-close:hover { color: #333; }
     </style>
+    <style>
+        /* App-wide tooltips (the "App-wide tooltips" script at the end of the
+           body): every title="" shows as this, not the browser's plain box. */
+        .tooltip {
+            --bs-tooltip-bg: #1e293b;
+            --bs-tooltip-color: #f8fafc;
+            --bs-tooltip-font-size: .78rem;
+            --bs-tooltip-max-width: 320px;
+            --bs-tooltip-padding-x: .6rem;
+            --bs-tooltip-padding-y: .35rem;
+            --bs-tooltip-border-radius: .4rem;
+            --bs-tooltip-opacity: 1;
+            pointer-events: none;
+        }
+        .tooltip .tooltip-inner {
+            text-align: left;
+            white-space: pre-line;
+            line-height: 1.35;
+            box-shadow: 0 .4rem 1rem rgba(15, 23, 42, .25);
+        }
+    </style>
     @stack('styles')
 </head>
 <body>
@@ -725,32 +746,9 @@
             </div>
             @endif
 
-            {{-- Containers sub-group --}}
-            @if(Auth::user()->can('surveys.view'))
-            <button class="nav-sub-toggle"
-                    data-bs-toggle="collapse" data-bs-target="#nav-sub-ops-containers"
-                    aria-expanded="false" aria-controls="nav-sub-ops-containers">
-                <i class="bi bi-boxes nav-sub-icon"></i>
-                <span>Containers</span>
-                <i class="bi bi-chevron-down sub-chevron"></i>
-            </button>
-            <div class="collapse" id="nav-sub-ops-containers">
-                <ul class="nav flex-column">
-                    @can('surveys.view')
-                    <li class="nav-item sub-item">
-                        <a href="{{ route('surveys.index') }}"
-                           class="nav-link {{ request()->routeIs('surveys.*') ? 'active' : '' }}">
-                            <i class="bi bi-card-checklist"></i><span>Surveys</span>
-                        </a>
-                    </li>
-                    @endcan
-                </ul>
-            </div>
-            @endif
-
             {{-- M&R sub-group --}}
-            @if(Auth::user()->can('estimates.view') || Auth::user()->can('work-orders.view'))
-            @php $mrOpsActive = request()->routeIs('estimates.*') || request()->routeIs('work-orders.*'); @endphp
+            @if(Auth::user()->can('surveys.view') || Auth::user()->can('estimates.view') || Auth::user()->can('work-orders.view'))
+            @php $mrOpsActive = request()->routeIs('surveys.*') || request()->routeIs('estimates.*') || request()->routeIs('work-orders.*'); @endphp
             <button class="nav-sub-toggle"
                     data-bs-toggle="collapse" data-bs-target="#nav-sub-ops-mr"
                     aria-expanded="{{ $mrOpsActive ? 'true' : 'false' }}"
@@ -761,6 +759,14 @@
             </button>
             <div class="collapse {{ $mrOpsActive ? 'show' : '' }}" id="nav-sub-ops-mr">
                 <ul class="nav flex-column">
+                    @can('surveys.view')
+                    <li class="nav-item sub-item">
+                        <a href="{{ route('surveys.index') }}"
+                           class="nav-link {{ request()->routeIs('surveys.*') ? 'active' : '' }}">
+                            <i class="bi bi-card-checklist"></i><span>Surveys</span>
+                        </a>
+                    </li>
+                    @endcan
                     @can('estimates.view')
                     <li class="nav-item sub-item">
                         <a href="{{ route('estimates.index') }}"
@@ -1670,7 +1676,7 @@
         @endif
 
         {{-- ── SETTINGS ── --}}
-        @if(Auth::user()->isSuperUser() || Auth::user()->can('access-control.view') || Auth::user()->can('audit-log.view') || Auth::user()->can('settings.company.view') || Auth::user()->can('settings.approval-workflows.view') || Auth::user()->can('ot.settings.view'))
+        @if(Auth::user()->isSuperUser() || Auth::user()->can('access-control.view') || Auth::user()->can('audit-log.view') || Auth::user()->can('settings.company.view') || Auth::user()->can('settings.approval-workflows.view') || Auth::user()->can('ot.settings.view') || Auth::user()->can('settings.mr.view'))
         @php $settingsOpen = request()->routeIs('settings.*') || request()->routeIs('access-control.*') || request()->routeIs('audit-log.*')
                           || request()->routeIs('overtime.setup.*') || request()->routeIs('overtime.working-hours.*')
                           || request()->routeIs('overtime.holidays.*') || request()->routeIs('overtime.tariffs.*'); @endphp
@@ -1711,11 +1717,12 @@
             @endcan
 
             {{-- Configuration sub-group --}}
-            @if(Auth::user()->isSuperUser() || Auth::user()->can('settings.company.view') || Auth::user()->can('settings.approval-workflows.view'))
+            @if(Auth::user()->isSuperUser() || Auth::user()->can('settings.company.view') || Auth::user()->can('settings.approval-workflows.view') || Auth::user()->can('settings.mr.view'))
             @php
             $configSubActive = request()->routeIs('settings.index')
                             || request()->routeIs('settings.update')
                             || request()->routeIs('settings.company.*')
+                            || request()->routeIs('settings.mr.*')
                             || request()->routeIs('settings.email-config.*')
                             || request()->routeIs('settings.internal-emails.*')
                             || request()->routeIs('settings.countries.*')
@@ -1737,6 +1744,14 @@
                         <a href="{{ route('settings.index') }}"
                            class="nav-link {{ request()->routeIs('settings.index') || request()->routeIs('settings.update') ? 'active' : '' }}">
                             <i class="bi bi-gear"></i><span>System Settings</span>
+                        </a>
+                    </li>
+                    @endif
+                    @if(auth()->user()->isSuperUser() || auth()->user()->can('settings.mr.view'))
+                    <li class="nav-item sub-item">
+                        <a href="{{ route('settings.mr.index') }}"
+                           class="nav-link {{ request()->routeIs('settings.mr.*') ? 'active' : '' }}">
+                            <i class="bi bi-wrench-adjustable"></i><span>M&amp;R Settings</span>
                         </a>
                     </li>
                     @endif
@@ -2306,7 +2321,10 @@
                     width: '100%',
                 }, extraOpts || {}));
             };
-            $('.select2').select2({ theme: 'bootstrap-5' });
+            // Only real <select class="select2">: select2's own container spans
+            // also carry the class "select2", and a picker a page set up earlier
+            // would otherwise get a second, empty widget stacked on top.
+            $('select.select2').not('.select2-hidden-accessible').select2({ theme: 'bootstrap-5' });
             $('.s2-code').each(function()  { window.initS2Code($(this));  });
             $('.s2-grade').each(function() { window.initS2Grade($(this)); });
         }
@@ -2822,6 +2840,64 @@
 })();
 </script>
 @stack('modals')
+<script>
+// ── App-wide tooltips ────────────────────────────────────────────────────────
+// Every element with a title="" (now or added later) shows a styled Bootstrap
+// tooltip on hover instead of the browser's plain one. data-no-tooltip opts an
+// element out. One tooltip at a time, the innermost element winning (a select2
+// value inside a titled cell); a title changed by a page later (a picker, a
+// location description) is picked up when it next shows; any open tooltip
+// hides on click or scroll, so none is left behind by a closed dropdown.
+(function () {
+    if (!window.bootstrap || !bootstrap.Tooltip) return;
+    // Placed against the window from its top-left, for every tooltip and popover
+    // (also those a screen starts itself): Popper's default bottom-anchored
+    // ('adaptive') placement put them hundreds of pixels too high on these pages.
+    const placeOnWindow = cfg => ({
+        ...cfg,
+        strategy: 'fixed',
+        modifiers: [...(cfg.modifiers || []), { name: 'computeStyles', options: { adaptive: false, gpuAcceleration: false } }],
+    });
+    bootstrap.Tooltip.Default.popperConfig = placeOnWindow;
+    if (bootstrap.Popover) bootstrap.Popover.Default.popperConfig = placeOnWindow;
+
+    const SELECTOR = '[title]:not([data-no-tooltip]):not(iframe), [data-bs-original-title]:not([data-no-tooltip])';
+    new bootstrap.Tooltip(document.body, {
+        selector: SELECTOR,
+        trigger: 'hover',
+        delay: { show: 300, hide: 0 },
+        container: 'body',
+        boundary: 'viewport',            // flip below when there is no room above the window's edge
+        fallbackPlacements: ['top', 'bottom', 'right', 'left'],
+    });
+
+    let current = null;
+    const hideCurrent = () => {
+        if (current) { bootstrap.Tooltip.getInstance(current)?.hide(); current = null; }
+    };
+    document.addEventListener('show.bs.tooltip', function (e) {
+        const el = e.target, tip = bootstrap.Tooltip.getInstance(el);
+        // A title set again after the first show (pages update them): use it.
+        const fresh = el.getAttribute('title');
+        if (fresh !== null) {
+            el.setAttribute('data-bs-original-title', fresh);
+            el.removeAttribute('title');
+            if (tip) tip.setContent({ '.tooltip-inner': fresh });
+        }
+        if (!(el.getAttribute('data-bs-original-title') || '').trim()) { e.preventDefault(); return; }
+        if (current && current !== el && current.isConnected) {
+            if (el.contains(current)) { e.preventDefault(); return; }   // inner one is showing
+            hideCurrent();
+        }
+        current = el;
+    });
+    document.addEventListener('hidden.bs.tooltip', function (e) {
+        if (current === e.target) current = null;
+    });
+    document.addEventListener('mousedown', hideCurrent, true);
+    window.addEventListener('scroll', hideCurrent, true);
+})();
+</script>
 @stack('scripts')
 </body>
 </html>

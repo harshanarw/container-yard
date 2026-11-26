@@ -411,7 +411,7 @@
                             <a href="{{ route('yard.storage') }}" class="btn btn-outline-primary btn-sm" title="Storage Calc">
                                 <i class="bi bi-calculator"></i>
                             </a>
-                            <a href="{{ route('inquiries.create') }}" class="btn btn-outline-warning btn-sm" title="New Inquiry">
+                            <a href="{{ route('surveys.create') }}" class="btn btn-outline-warning btn-sm" title="New Survey">
                                 <i class="bi bi-card-checklist"></i>
                             </a>
                             @if($c->activeHire)

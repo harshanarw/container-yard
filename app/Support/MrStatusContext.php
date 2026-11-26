@@ -27,13 +27,13 @@ use Illuminate\Support\Collection;
  */
 final class MrStatusContext
 {
-    public readonly Collection $inquiries;
+    public readonly Collection $surveys;
     public readonly Collection $estimates;
     public readonly Collection $workOrders;
     public readonly Collection $activeHolds;
 
     /**
-     * @param Collection|null $inquiries   this cycle's surveys
+     * @param Collection|null $surveys   this cycle's surveys
      * @param Collection|null $estimates   this cycle's estimates
      * @param Collection|null $workOrders  this cycle's work orders
      * @param Collection|null $activeHolds uncleared holds (not cycle-scoped — a hold is current or it is not)
@@ -44,7 +44,7 @@ final class MrStatusContext
         public readonly ?GateMovement $gateIn = null,
         public readonly ?GateMovement $gateOut = null,
         public readonly ?YardJobType $jobType = null,
-        ?Collection $inquiries = null,
+        ?Collection $surveys = null,
         ?Collection $estimates = null,
         ?Collection $workOrders = null,
         ?Collection $activeHolds = null,
@@ -69,7 +69,7 @@ final class MrStatusContext
         // Sorted here rather than trusted from the caller, so "latest" means the
         // same thing to every call site and the unit tests can pass unordered
         // collections without changing the outcome.
-        $this->inquiries = ($inquiries ?? collect())
+        $this->surveys = ($surveys ?? collect())
             ->sortByDesc(fn ($i) => [$i->created_at?->timestamp ?? 0, $i->id ?? 0])->values();
 
         $this->estimates = ($estimates ?? collect())
@@ -114,27 +114,27 @@ final class MrStatusContext
 
     // ── Survey ───────────────────────────────────────────────────────────────
 
-    public function latestInquiry()
+    public function latestSurvey()
     {
-        return $this->inquiries->first();
+        return $this->surveys->first();
     }
 
-    public function hasInquiry(): bool
+    public function hasSurvey(): bool
     {
-        return $this->inquiries->isNotEmpty();
+        return $this->surveys->isNotEmpty();
     }
 
-    /** An inquiry still being worked (not yet handed to the estimate stage). */
-    public function hasOpenInquiry(): bool
+    /** A survey still being worked (not yet handed to the estimate stage). */
+    public function hasOpenSurvey(): bool
     {
-        return $this->inquiries->contains(
+        return $this->surveys->contains(
             fn ($i) => in_array($i->status, ['open', 'in_progress'], true)
         );
     }
 
     public function surveyRecommends(string ...$actions): bool
     {
-        $latest = $this->latestInquiry();
+        $latest = $this->latestSurvey();
 
         return $latest !== null && in_array($latest->recommended_action, $actions, true);
     }

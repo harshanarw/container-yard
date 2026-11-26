@@ -162,6 +162,9 @@ class SubJobRollUpScreensTest extends FeatureTestCase
     /** An internal letting has no job, and the screen must still render. */
     public function test_the_hire_screen_renders_for_a_hire_with_no_job(): void
     {
+        // Under a lease: a line's box on its stay is not the yard's to let.
+        $this->lease();
+
         $hire = app(ContainerHireService::class)->onHire(
             $this->container->fresh(),
             ['on_hire_date' => '2026-09-25', 'hire_customer_id' => null],

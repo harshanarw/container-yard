@@ -7,14 +7,14 @@ use App\Traits\HasYardJob;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
-class Inquiry extends Model
+class Survey extends Model
 {
     use HasFactory, HasDocuments, HasYardJob;
 
     protected $fillable = [
-        'yard_job_id',
-        'inquiry_no', 'container_id', 'container_no', 'equipment_type_id', 'size', 'type_code',
-        'customer_id', 'inquiry_type', 'inspector_id', 'inspection_date',
+        'yard_job_id', 'gate_movement_id',
+        'survey_no', 'container_id', 'container_no', 'equipment_type_id', 'size', 'type_code',
+        'customer_id', 'survey_type', 'inspector_id', 'inspection_date',
         'gate_in_ref', 'priority', 'overall_condition', 'findings',
         'recommended_action', 'status', 'estimated_repair_cost',
         'wash_required', 'wash_scope', 'wash_type',
@@ -27,6 +27,13 @@ class Inquiry extends Model
     ];
 
     // Relationships
+
+    /** The gate-in this survey inspects (migration 000327). */
+    public function gateMovement()
+    {
+        return $this->belongsTo(GateMovement::class);
+    }
+
     public function equipmentType()
     {
         return $this->belongsTo(EquipmentType::class);
@@ -54,12 +61,12 @@ class Inquiry extends Model
 
     public function checklists()
     {
-        return $this->hasMany(InquiryChecklist::class);
+        return $this->hasMany(SurveyChecklist::class);
     }
 
     public function photos()
     {
-        return $this->hasMany(InquiryPhoto::class);
+        return $this->hasMany(SurveyPhoto::class);
     }
 
     public function estimate()

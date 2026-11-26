@@ -129,7 +129,7 @@
   </div>
   @endforeach
 
-  {{-- Legacy InquiryPhoto records --}}
+  {{-- Legacy SurveyPhoto records --}}
   @foreach($legacyPhotos as $i => $photo)
   @php $label = 'Survey Photo #' . ($documents->count() + $loop->iteration); @endphp
   <div class="photo-card">

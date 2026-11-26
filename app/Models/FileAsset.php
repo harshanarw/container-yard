@@ -63,7 +63,7 @@ class FileAsset extends Model
      * morph map, so owner_type is always an FQCN).
      */
     public const OWNER_SECTIONS = [
-        \App\Models\Inquiry::class                => 'survey',
+        \App\Models\Survey::class                => 'survey',
         \App\Models\Estimate::class               => 'repair_estimate',
         \App\Models\GateMovement::class           => 'gate_photo',
         \App\Models\SupplierInvoice::class        => 'supplier_invoice',
@@ -74,7 +74,7 @@ class FileAsset extends Model
 
     /** Owner class → [human-reference column, route name to that record]. */
     public const OWNER_REFERENCES = [
-        \App\Models\Inquiry::class                => ['inquiry_no', 'inquiries.show'],
+        \App\Models\Survey::class                => ['survey_no', 'surveys.show'],
         \App\Models\Estimate::class               => ['estimate_no', 'estimates.show'],
         \App\Models\GateMovement::class           => ['container_no', 'yard.movements.edit'],
         \App\Models\SupplierInvoice::class        => ['invoice_no', 'finance.ap.invoices.show'],
@@ -101,7 +101,7 @@ class FileAsset extends Model
 
     /**
      * Human reference to the owning business record for the report:
-     * ['number' => 'INQ-0007', 'url' => '/inquiries/7'] or null when the owner
+     * ['number' => 'INQ-0007', 'url' => '/surveys/7'] or null when the owner
      * has no mapped reference (e.g. company/user assets).
      */
     public function ownerReference(): ?array

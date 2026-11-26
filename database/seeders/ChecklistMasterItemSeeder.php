@@ -67,7 +67,7 @@ class ChecklistMasterItemSeeder extends Seeder
             [
                 'label'       => 'Photos documented',
                 'code'        => 'photos_documented',
-                'description' => 'Ensure all damage areas and overall condition have been photographed and attached to this inquiry.',
+                'description' => 'Ensure all damage areas and overall condition have been photographed and attached to this survey.',
                 'sort_order'  => 10,
             ],
         ];

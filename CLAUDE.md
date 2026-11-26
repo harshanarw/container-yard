@@ -14,7 +14,7 @@ before you start, push before you stop, one environment active at a time.**
 
 - **Never run `php artisan db:seed`** (bare) against a live database.
   `DatabaseSeeder` calls `UserSeeder`, `CustomerSeeder`, `ContainerSeeder`,
-  `InquirySeeder` and `EstimateSeeder`, which fabricate business records.
+  `SurveySeeder` and `EstimateSeeder`, which fabricate business records.
   `HandlingTariffSeeder` and `StorageTariffSeeder` have no upsert guard, so a
   re-run duplicates every tariff row. On live, always use `--class=` with a
   seeder that `docs/deployment-seeders.md` classifies as safe.
@@ -46,7 +46,7 @@ before you start, push before you stop, one environment active at a time.**
 - **The first test in a file takes about 70 seconds.** That is
   `RefreshDatabase` migrating the schema and running the full `DatabaseSeeder`
   (`$seed = true` in `Tests\Support\FeatureTestCase`). It is not a hang.
-- **Full suite: about 6 minutes, 1,321 passing, 1 skipped.** Fewer passing
+- **Full suite: about 6 minutes, 1,419 passing, 1 skipped.** Fewer passing
   means a regression; do not report it as "mostly green". More skips usually
   means a missing dependency on this host (several export tests
   `markTestSkipped` when openspout is absent or cannot write a styled
@@ -79,6 +79,35 @@ before you start, push before you stop, one environment active at a time.**
   names no test would pick (`readXlsxParts()`).
 - When a whole file dies before any test runs and the error names a method you
   wrote, the method's name is the problem.
+
+### Browser tests
+
+- PHPUnit does not run JavaScript. Screen behaviour is tested with the
+  yard's Playwright suite on the laptop: `E:\playwright	ests\yard`
+  (project `yard`, logs in with `YARD_USER` from that folder's `.env`;
+  `npx playwright test --project=yard tests/yard/<file>`). Survey pickers:
+  `survey-codes.spec.js`. Wait for select2's *Searching…* to clear before
+  counting options.
+- **Tooltips are app-wide** (layout, "App-wide tooltips"): any `title=""`,
+  including ones added or changed later, shows as one styled Bootstrap
+  tooltip on hover; `data-no-tooltip` opts out. Don't start tooltips per
+  screen. Popper's default bottom-anchored placement put them hundreds of
+  pixels off here, so the layout sets `strategy: 'fixed'`, `adaptive: false`
+  as the default for every tooltip and popover. `tooltips.spec.js` checks
+  placement on busy screens.
+- select2's container spans carry the class `select2`: select
+  `select.select2`, never `.select2`, or a widget made earlier gets a second,
+  empty one stacked on it.
+
+### Blade traps
+
+- In a view with `@php … @endphp` blocks, don't use the one-line `@php(...)`
+  form, and don't write `@php` inside a `{{-- --}}` comment: Blade pairs
+  `@php` blocks before it strips comments, swallows code up to the next
+  `@endphp`, and variables come out undefined (survey views, 26 Nov).
+- A permission added after boot (or by `permissions:sync`) is unknown to
+  `can()` until the gate's cached ability list refreshes (1 hour); check
+  a fresh grant with `hasPermissionTo()`.
 
 ### Other test rules
 
@@ -164,6 +193,13 @@ dispatches on it.
 - Visit pairing (arrival ↔ departure) lives once, in `App\Support\VisitPairing`:
   job link inside the visit, then the clock inside the visit, then the job link
   regardless of dates. Don't write another copy.
+- **Hire terms** (currency, `hire_rate_tiers`, `partial_tier_rule`) are written only
+  through `App\Services\HireTermsService`, on both the lease and each rental.
+  **The lessor's terms are never copied to a rental**: each customer's rates
+  are their own (Rule 6.6). The job P&L accrues hire cost and revenue from the
+  terms (`costAccrual()` / `revenueAccrual()`), converted to the base currency
+  at the day's rate, never at an assumed 1. `per_diem_rate` is legacy, read
+  only until `leases:per-diem-to-tiers --fix` has run.
 - Phase 5 (sub-hire AR billing) and Phase 7 (internal hire) are not built yet.
 
 ### Storage, sizes and corrections
@@ -205,6 +241,51 @@ dispatches on it.
   job, storage, hire or billing change states which invariant it serves.
 - Reefer storage tariffs need a row for each `reefer_mode` (operating /
   non_operating), or a null mode. An empty reefer defaults to NOR.
+- **M&R codes are IICL / CEDEX** (`docs/mr-cedex-plan.md`). Location is the ten
+  ISO 9897 faces (`L R F D T B U I E X`); component, damage and repair come
+  only from `database/data/iicl` through `mr-codes:import-iicl`, with their
+  equipment families (DV OT PW RB RM) and allowed combinations
+  (`mr_code_combinations`: warn outside them, never refuse). An IICL code's
+  code is never edited. Seed rules on IICL codes; never invent 3-letter codes.
+- **The container survey is `Survey`** (table `surveys`, `survey_no`,
+  `survey_type`, `survey_id`; renamed from Inquiry in 000325). *Container
+  Inquiry* (`ContainerInquiryService`, `container-inquiry.*`) is a different
+  screen, the container history, and keeps its name.
+- **A survey inspects one gate-in movement** (`surveys.gate_movement_id`,
+  000327; `gate_movements.survey_id` was never written and is gone). It
+  takes that movement's job and holding party (`SurveyVisitService`): on a
+  rental return the rental sub job and the renter. The box's current
+  gate-in can be surveyed, and an earlier gate-in of the same visit (same
+  open main job) while it has no survey, dated no later than the box's next
+  gate-out (`SurveyVisitService::window()`); an earlier visit is refused. A
+  repeat survey, a job type without surveys and a laden box are warnings.
+- **A damage's location is ISO 9897, four characters** (`location_cedex`,
+  000328: face, row, section from the door end, e.g. `RB23`, `DH2N`, `IXXX`),
+  checked by `App\Support\CedexLocation` against the box length (5 sections
+  on a 20', 10 on a 40'; ends 4 positions). `location_code_id` keeps the
+  face, set from the first letter. The face alone (`R`) is also accepted
+  on the survey and in quick entry: it is saved as the face only
+  (`location_code_id`, `location_cedex` null) and reads as `RXXX`. Read it with `cedexLocation()` /
+  `cedexLocationLabel()` (`HasCedexLocation`), never `locationCode` alone.
+- **M&R codes are picked in the box's IICL family** (`MrCodeCatalog`,
+  from the equipment type: reefer → RB + RM, open top → DV + OT, GP/HC → DV,
+  flat rack / tank → all), in that family's wording; the component narrows
+  damage and repair to `mr_code_combinations`, the rest stay pickable.
+  Outside a combination: a note on the row and a warning after save, never
+  a refusal.
+- **M&R Settings** (Settings → M&R Settings, `settings.mr` view/edit; Admin
+  and System Administrator always): read through `App\Support\MrSettings`.
+  `showSeverity()` (000329, `company_settings.mr_show_severity`, default on):
+  off hides severity on the survey's damage rows, Pull From Rules, the
+  survey view and PDF and the estimate, and saves new damages blank
+  (`damages.severity` is nullable); the assessment rules keep theirs. A new
+  M&R choice goes on that page and in `MrSettings`, not in a view.
+- **A damage is measured, not dimensioned**: `measure_unit` (`nos` pieces,
+  `lft`, `inches` whole or half, `sqft`) plus `quantity`, through
+  `App\Support\MeasureUnit`. `MrTariffMatcher` prices it in the tariff's unit:
+  slab item first, then rule; LFT ↔ IN convert, any other mismatch is flagged
+  and left unpriced. A slab-priced line's unit price is total ÷ qty. The
+  `dim_*` columns are no longer written.
 - `CompanySetting::current()` is cached for an hour. Run `php artisan cache:clear`
   after a migration that adds settings columns.
 
@@ -224,7 +305,7 @@ dispatches on it.
   (`.claude/settings.local.json`, permission allowlists) stay under `.claude/`,
   which `.gitignore` excludes. Keep `git commit`, `git push` and anything
   touching `.env` out of those allowlists.
-- Migrations are numbered `2024_01_01_000NNN_*`; the latest is 000323.
+- Migrations are numbered `2024_01_01_000NNN_*`; the latest is 000329.
   Laravel tracks migrations but not seeders, so which seeders a release needs
   comes from the release notes in `docs/deployment-seeders.md`.
 - `docs/*-plan.md` files are design records: findings, decisions, phases.
@@ -253,6 +334,8 @@ a permission and a manual UI step.
 - `docs/container-hire-rental-plan.md`: the hire design, phases 0–7
 - `docs/gate-correction-plan.md`: equipment-type correction and the
   empty-with-seal rule
+- `docs/mr-cedex-plan.md`: M&R codes moving to IICL / CEDEX (phases 1–5);
+  IICL data files and how to import a new revision in `database/data/iicl/`
 - `docs/local-development-setup.md`: Windows and macOS setup
 - `tests/README.md`: test layers, the fixture traps in full, the coverage map
 - `SEEDER_GUIDE.md`: what the core and optional demo seeders create (local

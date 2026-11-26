@@ -8,7 +8,7 @@ use App\Models\ContainerHire;
 use App\Models\ContainerHold;
 use App\Models\Estimate;
 use App\Models\GateMovement;
-use App\Models\Inquiry;
+use App\Models\Survey;
 use App\Models\WorkOrder;
 use App\Models\YardJobType;
 use App\Services\ContainerMrStatusService;
@@ -119,9 +119,9 @@ class MrStatusResolutionTest extends TestCase
         ], $attrs));
     }
 
-    private function inquiry(string $status, ?string $action = null, array $attrs = []): Inquiry
+    private function survey(string $status, ?string $action = null, array $attrs = []): Survey
     {
-        return (new Inquiry)->forceFill(array_merge([
+        return (new Survey)->forceFill(array_merge([
             'id'                 => 300,
             'status'             => $status,
             'recommended_action' => $action,
@@ -201,8 +201,8 @@ class MrStatusResolutionTest extends TestCase
             $parts['estimates'][] = $this->estimate($status, array_merge(['id' => 200 + $i], $attrs));
         }
 
-        foreach ($spec['inquiries'] ?? [] as $i => [$status, $action]) {
-            $parts['inquiries'][] = $this->inquiry($status, $action, ['id' => 300 + $i]);
+        foreach ($spec['surveys'] ?? [] as $i => [$status, $action]) {
+            $parts['surveys'][] = $this->survey($status, $action, ['id' => 300 + $i]);
         }
 
         foreach ($spec['holds'] ?? [] as $type) {
@@ -220,7 +220,7 @@ class MrStatusResolutionTest extends TestCase
             gateIn:          array_key_exists('gateIn', $parts) ? $parts['gateIn'] : $this->gateIn(),
             gateOut:         $parts['gateOut']   ?? null,
             jobType:         $parts['jobType']   ?? null,
-            inquiries:       collect($parts['inquiries']  ?? []),
+            surveys:       collect($parts['surveys']  ?? []),
             estimates:       collect($parts['estimates']  ?? []),
             workOrders:      collect($parts['workOrders'] ?? []),
             activeHolds:     collect($parts['holds']      ?? []),
@@ -270,7 +270,7 @@ class MrStatusResolutionTest extends TestCase
 
             'rung 2 - survey recommends scrap' => [
                 Cat::CONDEMNED,
-                ['inquiries' => [['closed', 'scrap']]],
+                ['surveys' => [['closed', 'scrap']]],
                 'A scrapped box must never read as work in progress.',
             ],
 
@@ -348,9 +348,9 @@ class MrStatusResolutionTest extends TestCase
                 'Under review is still awaiting the customer.',
             ],
 
-            'rung 11 - inquiry says estimate sent, without an estimate record' => [
+            'rung 11 - survey says estimate sent, without an estimate record' => [
                 Cat::ESTIMATE_SENT,
-                ['inquiries' => [['estimate_sent', null]]],
+                ['surveys' => [['estimate_sent', null]]],
                 'The survey knows the estimate went out even if the estimate is not linked.',
             ],
 
@@ -362,19 +362,19 @@ class MrStatusResolutionTest extends TestCase
 
             'rung 12 - survey recommends repair, no estimate yet' => [
                 Cat::ESTIMATE_PENDING,
-                ['inquiries' => [['closed', 'repair']]],
+                ['surveys' => [['closed', 'repair']]],
                 'Needs pricing.',
             ],
 
             'rung 13 - survey open' => [
                 Cat::SURVEY_IN_PROGRESS,
-                ['inquiries' => [['open', null]]],
+                ['surveys' => [['open', null]]],
                 'Survey underway.',
             ],
 
             'rung 13 - survey in progress' => [
                 Cat::SURVEY_IN_PROGRESS,
-                ['inquiries' => [['in_progress', null]]],
+                ['surveys' => [['in_progress', null]]],
                 'Survey underway.',
             ],
 
@@ -386,13 +386,13 @@ class MrStatusResolutionTest extends TestCase
 
             'rung 15 - surveyed sound, no work raised' => [
                 Cat::SOUND_AVAILABLE,
-                ['inquiries' => [['closed', 'no_action']]],
+                ['surveys' => [['closed', 'no_action']]],
                 'Surveyed and found not to need work.',
             ],
 
             'rung 15 - monitor counts as sound' => [
                 Cat::SOUND_AVAILABLE,
-                ['inquiries' => [['closed', 'monitor']]],
+                ['surveys' => [['closed', 'monitor']]],
                 'Monitor is not a repair.',
             ],
 
@@ -445,7 +445,7 @@ class MrStatusResolutionTest extends TestCase
     public function test_an_open_work_order_beats_the_survey_that_produced_it(): void
     {
         $this->assertSame(Cat::REPAIR_IN_PROGRESS, $this->resolve([
-            'inquiries'  => [$this->inquiry('closed', 'repair')],
+            'surveys'  => [$this->survey('closed', 'repair')],
             'estimates'  => [$this->estimate('approved')],
             'workOrders' => [$this->wo('in_progress')],
         ])->code, 'Later stages override the earlier ones they grew out of.');
@@ -502,7 +502,7 @@ class MrStatusResolutionTest extends TestCase
     public function test_scrap_beats_an_in_flight_estimate(): void
     {
         $this->assertSame(Cat::CONDEMNED, $this->resolve([
-            'inquiries' => [$this->inquiry('closed', 'scrap')],
+            'surveys' => [$this->survey('closed', 'scrap')],
             'estimates' => [$this->estimate('sent')],
         ])->code, 'Pricing a box that is being scrapped is not the headline.');
     }

@@ -36,7 +36,7 @@ class StoreEstimateRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'inquiry_id'        => ['nullable', 'exists:inquiries,id'],
+            'survey_id'        => ['nullable', 'exists:surveys,id'],
             'container_id'      => ['required', 'exists:containers,id'],
             'equipment_type_id' => ['nullable', 'exists:equipment_types,id'],
             'customer_id'       => ['required', 'exists:customers,id'],
@@ -59,6 +59,7 @@ class StoreEstimateRequest extends FormRequest
             'line_items.*.component'              => ['required', 'string', 'max:255'],
             'line_items.*.repair_type'            => ['required', 'in:replace,repair,weld,straighten,clean_and_treat,paint'],
             'line_items.*.qty'                    => ['required', 'numeric', 'min:0.01'],
+            'line_items.*.measure_unit'          => ['nullable', 'in:nos,lft,inches,sqft,lift'],
             'line_items.*.unit_price'             => ['required', 'numeric', 'min:0'],
             'line_items.*.tax_percentage'         => ['nullable', 'numeric', 'min:0', 'max:100'],
 
@@ -69,7 +70,9 @@ class StoreEstimateRequest extends FormRequest
             // MR code traceability (optional, populated from damage import)
             'line_items.*.damage_id'              => ['nullable', 'exists:damages,id'],
             'line_items.*.mr_tariff_rule_id'      => ['nullable', 'exists:mr_tariff_rules,id'],
+            'line_items.*.mr_tariff_item_id'      => ['nullable', 'exists:mr_tariff_items,id'],
             'line_items.*.location_code_id'       => ['nullable', 'exists:mr_codes,id'],
+            'line_items.*.location_cedex'         => ['nullable', 'string', 'size:4', 'regex:/^[A-Z][A-Z][0-9X][0-9XN]$/'],
             'line_items.*.component_code_id'      => ['nullable', 'exists:mr_codes,id'],
             'line_items.*.damage_code_id'         => ['nullable', 'exists:mr_codes,id'],
             'line_items.*.repair_code_id'         => ['nullable', 'exists:mr_codes,id'],
@@ -87,9 +90,6 @@ class StoreEstimateRequest extends FormRequest
             'line_items.*.ancillary_amount'       => ['nullable', 'numeric', 'min:0'],
 
             // Dimension fields (stored for audit; qty already converted to tariff UOM)
-            'line_items.*.dim_length'             => ['nullable', 'numeric', 'min:0'],
-            'line_items.*.dim_width'              => ['nullable', 'numeric', 'min:0'],
-            'line_items.*.dim_uom'                => ['nullable', 'in:ft_in,cm,m'],
         ];
     }
 }

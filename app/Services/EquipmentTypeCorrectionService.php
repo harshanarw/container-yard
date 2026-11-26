@@ -149,7 +149,7 @@ class EquipmentTypeCorrectionService
             ];
         }
 
-        if ($movement->survey_id) {
+        if ($movement->surveys()->exists()) {
             $warnings[] = [
                 'icon'    => 'bi-clipboard-check',
                 'message' => 'A survey is linked to this movement. Its estimate keeps its own copy of the '

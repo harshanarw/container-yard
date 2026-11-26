@@ -29,7 +29,7 @@ class DocumentController extends Controller
         // Verify the model class is an allowed documentable
         $allowedTypes = [
             'App\\Models\\GateMovement',
-            'App\\Models\\Inquiry',
+            'App\\Models\\Survey',
             'App\\Models\\Customer',
             'App\\Models\\StorageInvoice',
             'App\\Models\\StorageHandlingInvoice',
@@ -101,7 +101,7 @@ class DocumentController extends Controller
     {
         $map = [
             'App\\Models\\GateMovement'             => 'gate-movements',
-            'App\\Models\\Inquiry'                  => 'surveys',
+            'App\\Models\\Survey'                  => 'surveys',
             'App\\Models\\Customer'                 => 'customers',
             'App\\Models\\StorageInvoice'           => 'invoices/storage',
             'App\\Models\\StorageHandlingInvoice'   => 'invoices/storage-handling',

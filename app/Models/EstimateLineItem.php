@@ -3,19 +3,20 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use App\Models\Concerns\HasCedexLocation;
 use Illuminate\Database\Eloquent\Model;
 
 class EstimateLineItem extends Model
 {
-    use HasFactory;
+    use HasFactory, HasCedexLocation;
 
     protected $fillable = [
         'estimate_id', 'damage_id', 'mr_tariff_rule_id', 'mr_tariff_item_id',
         'washing_tariff_id', 'wash_scope',
-        'location_code_id', 'component_code_id', 'damage_code_id',
+        'location_code_id', 'location_cedex', 'component_code_id', 'damage_code_id',
         'repair_code_id', 'material_code_id',
         'component', 'repair_type',
-        'qty', 'unit_price', 'tax_percentage', 'line_amount',
+        'qty', 'measure_unit', 'unit_price', 'tax_percentage', 'line_amount',
         'std_labor_hours', 'labor_rate', 'labor_amount',
         'material_qty', 'material_rate', 'material_amount',
         'ancillary_amount',
@@ -28,7 +29,7 @@ class EstimateLineItem extends Model
 
     protected $casts = [
         'qty'             => 'decimal:2',
-        'unit_price'      => 'decimal:2',
+        'unit_price'      => 'decimal:4',
         'tax_percentage'  => 'decimal:2',
         'line_amount'     => 'decimal:2',
         'std_labor_hours' => 'decimal:2',

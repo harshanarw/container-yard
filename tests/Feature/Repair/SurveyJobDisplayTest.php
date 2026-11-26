@@ -4,7 +4,7 @@ namespace Tests\Feature\Repair;
 
 use App\Models\Container;
 use App\Models\Customer;
-use App\Models\Inquiry;
+use App\Models\Survey;
 use App\Models\YardJob;
 use App\Models\YardJobType;
 use Tests\Support\FeatureTestCase;
@@ -34,28 +34,28 @@ class SurveyJobDisplayTest extends FeatureTestCase
             'status' => 'open', 'started_at' => now(), 'created_by' => auth()->id(),
         ]);
 
-        $inquiry = Inquiry::create([
-            'inquiry_no'   => 'INQ-JOBUI1',
+        $survey = Survey::create([
+            'survey_no'   => 'INQ-JOBUI1',
             'yard_job_id'  => $job->id,
             'container_id' => $container->id,
             'container_no' => $container->container_no,
             'size'         => $container->size,
             'type_code'    => $container->type_code,
             'customer_id'  => $customer->id,
-            'inquiry_type' => 'damage_survey',
+            'survey_type' => 'damage_survey',
             'status'       => 'open',
             'priority'     => 'normal',
             'created_by'   => auth()->id(),
         ]);
 
         // View screen shows the linked Job No + Job Type.
-        $show = $this->get(route('surveys.show', $inquiry));
+        $show = $this->get(route('surveys.show', $survey));
         $show->assertOk();
         $show->assertSee($job->job_no);
         $show->assertSee($jobType->job_type_name);
 
         // Edit screen shows them too (the fix added the badge to edit).
-        $edit = $this->get(route('surveys.edit', $inquiry));
+        $edit = $this->get(route('surveys.edit', $survey));
         $edit->assertOk();
         $edit->assertSee($job->job_no);
         $edit->assertSee($jobType->job_type_name);

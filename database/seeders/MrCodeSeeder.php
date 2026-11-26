@@ -3,135 +3,96 @@
 namespace Database\Seeders;
 
 use App\Models\MrCode;
+use App\Services\MrCodes\IiclCodeImporter;
 use Illuminate\Database\Seeder;
 
+/**
+ * The M&R code masters, aligned with IICL / ISO-CEDEX 9897
+ * (docs/mr-cedex-plan.md).
+ *
+ * - **Location**: the ten ISO 9897 faces, the first character of the
+ *   four-character CEDEX location code. Until the row / section picker
+ *   (Phase 3) a face is read as the whole face: `D` = `DXXX`.
+ * - **Component, damage, repair**: the IICL Equipment Code Standards, loaded
+ *   from database/data/iicl (dry van, open top, palletwide, reefer box and
+ *   machinery), with their equipment families and allowed combinations.
+ * - **Material, responsibility**: the yard's own lists (not part of ECS).
+ *
+ * Idempotent. On a database that still holds the yard's old codes, use
+ * `mr-codes:align-cedex` instead: this seeder would load the IICL codes
+ * beside them, both active.
+ */
 class MrCodeSeeder extends Seeder
 {
+    /** ISO 9897 location faces (IICL "Overview of ISO Location Codes", 5 Apr 2026). */
+    public const LOCATION_FACES = [
+        ['code' => 'L', 'name' => 'Left Side',       'description' => 'Left side wall, seen from the door end'],
+        ['code' => 'R', 'name' => 'Right Side',      'description' => 'Right side wall, seen from the door end'],
+        ['code' => 'F', 'name' => 'Front',           'description' => 'Front end, opposite the doors'],
+        ['code' => 'D', 'name' => 'Door',            'description' => 'Door end'],
+        ['code' => 'T', 'name' => 'Roof',            'description' => 'Roof / top'],
+        ['code' => 'B', 'name' => 'Floor',           'description' => 'Bottom / floor face'],
+        ['code' => 'U', 'name' => 'Underside',       'description' => 'Understructure: cross members, fork pockets, tunnel'],
+        ['code' => 'I', 'name' => 'Interior',        'description' => 'Container interior'],
+        ['code' => 'E', 'name' => 'Exterior',        'description' => 'Container exterior'],
+        ['code' => 'X', 'name' => 'Whole Container', 'description' => 'The whole container (e.g. washing, remarking)'],
+    ];
+
+    private const MATERIAL = [
+        ['code' => 'STP', 'name' => 'Steel Plate',      'description' => 'Mild steel plate'],
+        ['code' => 'COR', 'name' => 'Corrugated Steel', 'description' => 'Corrugated side wall panel'],
+        ['code' => 'ALS', 'name' => 'Aluminium Sheet',  'description' => 'Aluminium sheet / plate'],
+        ['code' => 'FLB', 'name' => 'Floor Board',      'description' => 'Bamboo / hardwood floor board'],
+        ['code' => 'SLR', 'name' => 'Seal Rubber',      'description' => 'Door rubber seal strip'],
+        ['code' => 'PNT', 'name' => 'Paint',            'description' => 'Primer + top coat'],
+        ['code' => 'ELT', 'name' => 'Electrode',        'description' => 'Welding electrode / rod'],
+        ['code' => 'HNG', 'name' => 'Hinge Assembly',   'description' => 'Hinge set (pin + bracket)'],
+        ['code' => 'LKR', 'name' => 'Locking Rod Set',  'description' => 'Complete locking rod bar'],
+        ['code' => 'BLT', 'name' => 'Bolts & Rivets',   'description' => 'Fastener hardware'],
+    ];
+
+    private const RESPONSIBILITY = [
+        ['code' => 'OWN', 'name' => 'Owner',          'description' => 'Container owner responsible'],
+        ['code' => 'OPR', 'name' => 'Operator',       'description' => 'Operator / lessee responsible'],
+        ['code' => 'LSE', 'name' => 'Lessee',         'description' => 'Current lessee responsible'],
+        ['code' => '3PY', 'name' => 'Third Party',    'description' => 'Third party caused damage'],
+        ['code' => 'CRG', 'name' => 'Cargo Damage',   'description' => 'Damage caused by cargo'],
+        ['code' => 'UNK', 'name' => 'Unknown',        'description' => 'Responsibility undetermined'],
+        ['code' => 'N/A', 'name' => 'Not Applicable', 'description' => 'Responsibility not applicable'],
+    ];
+
     public function run(): void
     {
-        $codes = [
-            // ── Location codes (inspection areas) ──────────────────────────
-            'location' => [
-                ['code' => 'FL',   'name' => 'Floor',              'description' => 'Container floor panels'],
-                ['code' => 'RF',   'name' => 'Roof',               'description' => 'Roof panels and bows'],
-                ['code' => 'SWL',  'name' => 'Side Wall Left',     'description' => 'Left side wall (operator side)'],
-                ['code' => 'SWR',  'name' => 'Side Wall Right',    'description' => 'Right side wall'],
-                ['code' => 'FW',   'name' => 'Front Wall',         'description' => 'Front end wall (header end)'],
-                ['code' => 'DL',   'name' => 'Door Left',          'description' => 'Left door panel'],
-                ['code' => 'DR',   'name' => 'Door Right',         'description' => 'Right door panel'],
-                ['code' => 'CP',   'name' => 'Corner Post',        'description' => 'Corner casting / post'],
-                ['code' => 'BR',   'name' => 'Base Rail',          'description' => 'Bottom longitudinal rail'],
-                ['code' => 'CM',   'name' => 'Cross Member',       'description' => 'Floor cross members'],
-                ['code' => 'RS',   'name' => 'Rear Sill',          'description' => 'Bottom rear door sill'],
-                ['code' => 'US',   'name' => 'Under Structure',    'description' => 'Chassis and fork pockets'],
-            ],
+        static::seedLocationFaces();
 
-            // ── Component codes ─────────────────────────────────────────────
-            'component' => [
-                ['code' => 'PNL',  'name' => 'Panel',              'description' => 'Corrugated steel or aluminium panel'],
-                ['code' => 'PST',  'name' => 'Post',               'description' => 'Corner or intermediate post'],
-                ['code' => 'RAL',  'name' => 'Rail',               'description' => 'Top or bottom longitudinal rail'],
-                ['code' => 'SIL',  'name' => 'Sill',               'description' => 'Door sill'],
-                ['code' => 'DOR',  'name' => 'Door',               'description' => 'Door panel assembly'],
-                ['code' => 'HNG',  'name' => 'Hinge',              'description' => 'Door hinge'],
-                ['code' => 'LKR',  'name' => 'Locking Rod',        'description' => 'Door locking rod / bar'],
-                ['code' => 'SEL',  'name' => 'Seal',               'description' => 'Door rubber seal / gasket'],
-                ['code' => 'FLB',  'name' => 'Floor Board',        'description' => 'Bamboo / hardwood floor board'],
-                ['code' => 'BOW',  'name' => 'Roof Bow',           'description' => 'Roof bow / support bar'],
-                ['code' => 'PLG',  'name' => 'Floor Plug',         'description' => 'Drain plug / floor plug'],
-                ['code' => 'VNT',  'name' => 'Vent',               'description' => 'Ventilation unit'],
-            ],
-
-            // ── Damage codes (IICL / CEDEX aligned) ────────────────────────
-            'damage' => [
-                ['code' => 'DEN',  'name' => 'Dent',               'description' => 'Indentation without perforation'],
-                ['code' => 'HOL',  'name' => 'Hole',               'description' => 'Perforation or puncture'],
-                ['code' => 'CUT',  'name' => 'Cut',                'description' => 'Cut or laceration in material'],
-                ['code' => 'CRK',  'name' => 'Crack',              'description' => 'Fracture / hairline crack'],
-                ['code' => 'RST',  'name' => 'Corrosion / Rust',   'description' => 'Corrosion, rust or oxidation'],
-                ['code' => 'PIT',  'name' => 'Pitted',             'description' => 'Deep corrosion pitting through material thickness'],
-                ['code' => 'BNT',  'name' => 'Bent',               'description' => 'Bent / deformed section'],
-                ['code' => 'DIS',  'name' => 'Distorted / Racked', 'description' => 'Distorted, racked or buckled structure out of square'],
-                ['code' => 'BLG',  'name' => 'Bulged',             'description' => 'Bulged / pushed-out panel or wall'],
-                ['code' => 'WRP',  'name' => 'Warped',             'description' => 'Warped or twisted component'],
-                ['code' => 'MIS',  'name' => 'Missing',            'description' => 'Component missing'],
-                ['code' => 'BRK',  'name' => 'Broken',             'description' => 'Broken / fractured component'],
-                ['code' => 'LSE',  'name' => 'Loose',              'description' => 'Loose / insecure fitting or fastener'],
-                ['code' => 'DEL',  'name' => 'Delamination',       'description' => 'Separation of material layers'],
-                ['code' => 'WOR',  'name' => 'Worn',               'description' => 'Excessive wear'],
-                ['code' => 'SCR',  'name' => 'Scratch / Score',    'description' => 'Surface scratch or score mark'],
-                ['code' => 'GOU',  'name' => 'Gouge',              'description' => 'Deep gouge removing material'],
-                ['code' => 'TRN',  'name' => 'Torn',               'description' => 'Torn / ripped material'],
-                ['code' => 'CHF',  'name' => 'Chafed / Abraded',   'description' => 'Chafing or abrasion from rubbing'],
-                ['code' => 'PEL',  'name' => 'Peeling',            'description' => 'Peeling or flaking paint / coating'],
-                ['code' => 'STN',  'name' => 'Stain',              'description' => 'Staining or discolouration'],
-                ['code' => 'CON',  'name' => 'Contaminated',       'description' => 'Chemical, residue or cargo contamination'],
-                ['code' => 'ODR',  'name' => 'Odour',              'description' => 'Persistent odour / smell (taint)'],
-                ['code' => 'WTR',  'name' => 'Water Damage',       'description' => 'Water ingress / moisture damage'],
-                ['code' => 'ROT',  'name' => 'Rotten / Soft',      'description' => 'Rotten or soft timber floor / component'],
-                ['code' => 'LEK',  'name' => 'Leaking',            'description' => 'Leak - reefer circuit, tank or water-tightness failure'],
-                ['code' => 'INO',  'name' => 'Inoperative',        'description' => 'Mechanical / reefer unit not operating correctly'],
-                ['code' => 'OTH',  'name' => 'Other',              'description' => 'Other damage not listed'],
-            ],
-
-            // ── Repair codes (CEDEX R-codes) ────────────────────────────────
-            'repair' => [
-                ['code' => 'STR',  'name' => 'Straighten',         'description' => 'Straighten deformed component'],
-                ['code' => 'WLD',  'name' => 'Weld Repair',        'description' => 'Weld / re-weld repair'],
-                ['code' => 'RPL',  'name' => 'Replace',            'description' => 'Replace component with new'],
-                ['code' => 'CRP',  'name' => 'Crop & Weld',        'description' => 'Crop out damaged section and weld in new (section replace)'],
-                ['code' => 'IST',  'name' => 'Insert',             'description' => 'Insert / let-in a partial panel piece'],
-                ['code' => 'PAT',  'name' => 'Patch',              'description' => 'Apply steel / aluminium patch'],
-                ['code' => 'TAP',  'name' => 'Treat & Paint',      'description' => 'Surface treat and repaint'],
-                ['code' => 'SLR',  'name' => 'Seal Replace',       'description' => 'Replace rubber seal'],
-                ['code' => 'RSL',  'name' => 'Reseal',             'description' => 'Reseal joint / door / gasket'],
-                ['code' => 'CLN',  'name' => 'Clean',              'description' => 'Clean / degrease surface'],
-                ['code' => 'GRD',  'name' => 'Grind',              'description' => 'Grind / smooth surface'],
-                ['code' => 'BLT',  'name' => 'Bolt / Rivet',       'description' => 'Secure with bolt or rivet'],
-                ['code' => 'RFT',  'name' => 'Refit / Secure',     'description' => 'Refit, reset or secure a loose component'],
-                ['code' => 'TGT',  'name' => 'Tighten',            'description' => 'Tighten fasteners / fittings'],
-                ['code' => 'RCD',  'name' => 'Recondition',        'description' => 'Recondition / service mechanical or reefer unit'],
-                ['code' => 'INS',  'name' => 'Inspect Only',       'description' => 'Inspect - no physical repair'],
-            ],
-
-            // ── Material codes ───────────────────────────────────────────────
-            'material' => [
-                ['code' => 'STP',  'name' => 'Steel Plate',        'description' => 'Mild steel plate'],
-                ['code' => 'COR',  'name' => 'Corrugated Steel',   'description' => 'Corrugated side wall panel'],
-                ['code' => 'ALS',  'name' => 'Aluminium Sheet',    'description' => 'Aluminium sheet / plate'],
-                ['code' => 'FLB',  'name' => 'Floor Board',        'description' => 'Bamboo / hardwood floor board'],
-                ['code' => 'SLR',  'name' => 'Seal Rubber',        'description' => 'Door rubber seal strip'],
-                ['code' => 'PNT',  'name' => 'Paint',              'description' => 'Primer + top coat'],
-                ['code' => 'ELT',  'name' => 'Electrode',          'description' => 'Welding electrode / rod'],
-                ['code' => 'HNG',  'name' => 'Hinge Assembly',     'description' => 'Hinge set (pin + bracket)'],
-                ['code' => 'LKR',  'name' => 'Locking Rod Set',    'description' => 'Complete locking rod bar'],
-                ['code' => 'BLT',  'name' => 'Bolts & Rivets',     'description' => 'Fastener hardware'],
-            ],
-
-            // ── Responsibility codes ─────────────────────────────────────────
-            'responsibility' => [
-                ['code' => 'OWN',  'name' => 'Owner',              'description' => 'Container owner responsible'],
-                ['code' => 'OPR',  'name' => 'Operator',           'description' => 'Operator / lessee responsible'],
-                ['code' => 'LSE',  'name' => 'Lessee',             'description' => 'Current lessee responsible'],
-                ['code' => '3PY',  'name' => 'Third Party',        'description' => 'Third party caused damage'],
-                ['code' => 'CRG',  'name' => 'Cargo Damage',       'description' => 'Damage caused by cargo'],
-                ['code' => 'UNK',  'name' => 'Unknown',            'description' => 'Responsibility undetermined'],
-                ['code' => 'N/A',  'name' => 'Not Applicable',     'description' => 'Responsibility not applicable'],
-            ],
-        ];
-
-        foreach ($codes as $type => $rows) {
+        foreach (['material' => self::MATERIAL, 'responsibility' => self::RESPONSIBILITY] as $type => $rows) {
             foreach ($rows as $order => $row) {
-                MrCode::updateOrCreate(
-                    ['type' => $type, 'code' => $row['code']],
-                    [
-                        'name'        => $row['name'],
-                        'description' => $row['description'],
-                        'is_active'   => true,
-                        'sort_order'  => $order + 1,
-                    ]
-                );
+                MrCode::updateOrCreate(['type' => $type, 'code' => $row['code']],
+                    $row + ['is_active' => true, 'sort_order' => $order + 1]);
             }
+        }
+
+        $report = (new IiclCodeImporter())->import(activateNew: true);
+
+        $this->command?->info(sprintf('M&R codes: %d location faces; IICL created %s; %d unchanged.',
+            count(self::LOCATION_FACES),
+            collect($report['created'])->map(fn ($n, $t) => "{$t} {$n}")->implode(', ') ?: 'none',
+            $report['unchanged']));
+        foreach ($report['collisions'] as $line) {
+            $this->command?->warn("  Left alone (run mr-codes:align-cedex): {$line}");
+        }
+    }
+
+    /**
+     * The ten faces, active, in the order the pickers show them. Flagged as
+     * standard codes (revision = IICL's location guide), so the masters screen
+     * protects their code like an IICL code's.
+     */
+    public static function seedLocationFaces(): void
+    {
+        foreach (self::LOCATION_FACES as $order => $row) {
+            MrCode::updateOrCreate(['type' => 'location', 'code' => $row['code']],
+                $row + ['is_active' => true, 'is_iicl' => true, 'iicl_revision' => '2026-04-05', 'sort_order' => $order + 1]);
         }
     }
 }

@@ -39,7 +39,6 @@ class GateMovementSeeder extends Seeder
             // ── Gate In movement ──
             $movements[] = [
                 'container_id'      => $container->id,
-                'survey_id'         => null,
                 'container_no'      => $container->container_no,
                 'customer_id'       => $container->customer_id,
                 'movement_type'     => 'in',
@@ -71,7 +70,6 @@ class GateMovementSeeder extends Seeder
 
                 $movements[] = [
                     'container_id'      => $container->id,
-                    'survey_id'         => null,
                     'container_no'      => $container->container_no,
                     'customer_id'       => $container->customer_id,
                     'movement_type'     => 'out',

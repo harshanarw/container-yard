@@ -36,9 +36,6 @@ class SettingController extends Controller
             'surcharge_overtime' => ['required', 'numeric', 'min:0', 'max:500'],
             'surcharge_night'   => ['required', 'numeric', 'min:0', 'max:500'],
 
-            // M&R dimension measurement
-            'mr_dimension_uom'  => ['required', 'in:ft_in,cm,m'],
-
             // Gate Pass print defaults
             'default_gate_in_format'  => ['nullable', 'string', 'in:full,half,half-custom'],
             'default_gate_out_format' => ['nullable', 'string', 'in:full,half,half-custom'],

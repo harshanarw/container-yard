@@ -108,23 +108,65 @@ class DamageAssessmentRuleController extends Controller
         return back()->with('success', "Rule {$state}.");
     }
 
+    /**
+     * Rules for the survey's Pull From Rules (JSON).
+     *
+     * With the surveyed box (container_id), only rules whose component /
+     * damage / repair IICL lists for the box's equipment family are returned
+     * ("fits"); show_all=1 adds the rest, marked. Names come in the family's
+     * wording. Each search word must match the rule name or one of its codes
+     * or code names, so "PAA DT" finds a dented panel.
+     */
     public function search(Request $request)
     {
+        $catalog  = app(\App\Services\MrCodes\MrCodeCatalog::class);
+        $box      = $request->integer('container_id') ? \App\Models\Container::with('equipmentType')->find($request->integer('container_id')) : null;
+        $families = $catalog->families($box);
+
         $query = DamageAssessmentRule::active()
             ->with('locationCode', 'componentCode', 'damageCode', 'repairCode');
 
-        if ($request->filled('q')) {
-            // Match the rule name OR the related code names/codes, so a search for
-            // a damage/repair term (e.g. "Corrosion") finds rules whose name uses
-            // a synonym ("Rust") — and vice-versa.
-            $term = '%' . $request->q . '%';
-            $query->where(function ($w) use ($term) {
+        foreach (preg_split('/\s+/', trim((string) $request->q), -1, PREG_SPLIT_NO_EMPTY) as $word) {
+            $term = '%' . str_replace(['%', '_'], ['\%', '\_'], $word) . '%';
+            $code = fn ($q) => $q->where('name', 'like', $term)->orWhere('code', 'like', $term)
+                ->orWhereHas('families', fn ($f) => $f->where('name', 'like', $term));
+            $query->where(function ($w) use ($term, $code) {
                 $w->where('name', 'like', $term)
-                    ->orWhereHas('damageCode',    fn ($q) => $q->where('name', 'like', $term)->orWhere('code', 'like', $term))
-                    ->orWhereHas('componentCode', fn ($q) => $q->where('name', 'like', $term)->orWhere('code', 'like', $term))
-                    ->orWhereHas('repairCode',    fn ($q) => $q->where('name', 'like', $term)->orWhere('code', 'like', $term))
-                    ->orWhereHas('locationCode',  fn ($q) => $q->where('name', 'like', $term)->orWhere('code', 'like', $term));
+                    ->orWhereHas('damageCode', $code)
+                    ->orWhereHas('componentCode', $code)
+                    ->orWhereHas('repairCode', $code)
+                    ->orWhereHas('locationCode', fn ($q) => $q->where('name', 'like', $term)->orWhere('code', 'like', $term));
             });
+        }
+        // CEDEX pattern, by position: [face or location] component damage repair;
+        // "*" or "-" for any. "FLB BN RP", "* BN RP", "B FLB BN", "BXXX FLB".
+        // A rule without a location applies anywhere, so it matches any face.
+        $cedexError = null;
+        if ($request->filled('cedex')) {
+            $tokens = preg_split('/[\s,\/]+/', strtoupper(trim((string) $request->cedex)), -1, PREG_SPLIT_NO_EMPTY);
+            if ($tokens && in_array(strlen($tokens[0]), [1, 4], true) && \App\Support\CedexLocation::face($tokens[0])) {
+                $faceId = MrCode::ofType('location')->where('code', \App\Support\CedexLocation::face(array_shift($tokens)))->value('id');
+                $query->where(fn ($w) => $w->where('location_code_id', $faceId)->orWhereNull('location_code_id'));
+            }
+            foreach (['component', 'damage', 'repair'] as $type) {
+                $tok = array_shift($tokens);
+                if ($tok === null) {
+                    break;
+                }
+                if ($tok === '*' || $tok === '-') {
+                    continue;
+                }
+                $id = MrCode::ofType($type)->where('code', $tok)->value('id');
+                if (! $id) {
+                    $cedexError = "{$tok} is not a {$type} code.";
+                    $query->whereRaw('1 = 0');
+                    break;
+                }
+                $query->where($type . '_code_id', $id);
+            }
+            if (! $cedexError && $tokens) {
+                $cedexError = 'Only location, component, damage and repair are read: "' . implode(' ', $tokens) . '" was ignored.';
+            }
         }
         if ($request->filled('location_code_id')) {
             $query->where('location_code_id', $request->location_code_id);
@@ -136,10 +178,35 @@ class DamageAssessmentRuleController extends Controller
             $query->where('damage_code_id', $request->damage_code_id);
         }
 
+        // Rules that are an IICL combination for this box's equipment.
+        $fits = fn ($q) => $q->whereExists(fn ($e) => $e->selectRaw('1')->from('mr_code_combinations as cc')
+            ->whereColumn('cc.component_code_id', 'damage_assessment_rules.component_code_id')
+            ->whereColumn('cc.damage_code_id', 'damage_assessment_rules.damage_code_id')
+            ->whereColumn('cc.repair_code_id', 'damage_assessment_rules.repair_code_id')
+            ->whereIn('cc.family', $families));
+
+        $hidden  = 0;
+        $fitting = collect();
+        if ($families) {
+            $fitting = (clone $query)->where($fits)->pluck('id')->flip();
+            if (! $request->boolean('show_all')) {
+                $hidden = (clone $query)->count() - $fitting->count();
+                $query->where($fits);
+            }
+        }
+        $total = (clone $query)->count();
+
         $rules = $query->orderBy('sort_order')->orderBy('name')->limit(200)->get();
+        $names = $catalog->rows($rules->flatMap(fn ($r) => [$r->component_code_id, $r->damage_code_id, $r->repair_code_id])->unique()->all(), $families)
+            ->map(fn ($row) => $row['name']);
 
         return response()->json([
-            'rules' => $rules->map(fn($r) => [
+            'family' => $families ? $catalog->familyLabel($families) : null,
+            'total'  => $total,
+            'shown'  => $rules->count(),
+            'hidden' => $hidden,
+            'cedex_error' => $cedexError,
+            'rules'  => $rules->map(fn ($r) => [
                 'id'               => $r->id,
                 'name'             => $r->name,
                 'location_code_id' => $r->location_code_id,
@@ -147,15 +214,16 @@ class DamageAssessmentRuleController extends Controller
                 'location_name'    => $r->locationCode?->name,
                 'component_code_id'=> $r->component_code_id,
                 'component_code'   => $r->componentCode?->code,
-                'component_name'   => $r->componentCode?->name,
+                'component_name'   => $names[$r->component_code_id] ?? $r->componentCode?->name,
                 'damage_code_id'   => $r->damage_code_id,
                 'damage_code'      => $r->damageCode?->code,
-                'damage_name'      => $r->damageCode?->name,
+                'damage_name'      => $names[$r->damage_code_id] ?? $r->damageCode?->name,
                 'repair_code_id'   => $r->repair_code_id,
                 'repair_code'      => $r->repairCode?->code,
-                'repair_name'      => $r->repairCode?->name,
+                'repair_name'      => $names[$r->repair_code_id] ?? $r->repairCode?->name,
                 'default_severity' => $r->default_severity,
                 'description'      => $r->description,
+                'fits'             => $families ? isset($fitting[$r->id]) : null,
             ]),
         ]);
     }

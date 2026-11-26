@@ -8,7 +8,7 @@ use App\Models\ContainerHire;
 use App\Models\ContainerHold;
 use App\Models\Estimate;
 use App\Models\GateMovement;
-use App\Models\Inquiry;
+use App\Models\Survey;
 use App\Models\RepairCategory;
 use App\Models\WorkOrder;
 use App\Support\MrStatus;
@@ -162,7 +162,7 @@ class ContainerMrStatusService
         // 2 — Written off. Beats any repair still nominally in flight, because
         //     a scrapped box must never read as work-in-progress.
         if ($ctx->surveyRecommends('scrap')) {
-            $inq = $ctx->latestInquiry();
+            $inq = $ctx->latestSurvey();
 
             return [Cat::CONDEMNED, null, $inq?->inspection_date ?? $inq?->created_at];
         }
@@ -234,8 +234,8 @@ class ContainerMrStatusService
         if ($est = $ctx->estimateWithStatus('sent', 'under_review')) {
             return [Cat::ESTIMATE_SENT, Cat::LANE_REPAIR, $est->sent_at ?? $est->estimate_date];
         }
-        if ($ctx->latestInquiry()?->status === 'estimate_sent') {
-            return [Cat::ESTIMATE_SENT, Cat::LANE_REPAIR, $ctx->latestInquiry()?->updated_at];
+        if ($ctx->latestSurvey()?->status === 'estimate_sent') {
+            return [Cat::ESTIMATE_SENT, Cat::LANE_REPAIR, $ctx->latestSurvey()?->updated_at];
         }
 
         // 12 — Being priced, or needing to be.
@@ -243,14 +243,14 @@ class ContainerMrStatusService
             return [Cat::ESTIMATE_PENDING, Cat::LANE_REPAIR, $est->estimate_date ?? $est->created_at];
         }
         if ($ctx->surveyRecommends('repair') && $ctx->estimates->isEmpty()) {
-            $inq = $ctx->latestInquiry();
+            $inq = $ctx->latestSurvey();
 
             return [Cat::ESTIMATE_PENDING, Cat::LANE_REPAIR, $inq?->inspection_date ?? $inq?->created_at];
         }
 
         // 13 — Survey underway.
-        if ($ctx->hasOpenInquiry()) {
-            $inq = $ctx->inquiries->first(
+        if ($ctx->hasOpenSurvey()) {
+            $inq = $ctx->surveys->first(
                 fn ($i) => in_array($i->status, ['open', 'in_progress'], true)
             );
 
@@ -272,7 +272,7 @@ class ContainerMrStatusService
 
         // 15 — Surveyed and found not to need work.
         if ($ctx->surveyRecommends('no_action', 'monitor') && $ctx->workOrders->isEmpty()) {
-            $inq = $ctx->latestInquiry();
+            $inq = $ctx->latestSurvey();
 
             return [Cat::SOUND_AVAILABLE, null, $inq?->inspection_date ?? $inq?->created_at];
         }
@@ -300,7 +300,7 @@ class ContainerMrStatusService
         }
 
         // 19 — The job type says it should be surveyed and nothing has been.
-        if ($ctx->jobTypeAllows('survey_applicable') && ! $ctx->hasInquiry()) {
+        if ($ctx->jobTypeAllows('survey_applicable') && ! $ctx->hasSurvey()) {
             return [Cat::AWAITING_SURVEY, Cat::LANE_REPAIR, $ctx->gateIn?->gate_in_time];
         }
 
@@ -400,7 +400,7 @@ class ContainerMrStatusService
     /**
      * Resolve for display *and* correct the stored projection, in one pass.
      *
-     * For callers that need the result as well as the write — the inquiry
+     * For callers that need the result as well as the write — the survey
      * detail view re-derives live so the screen an operator opens to check a
      * specific box is never stale, and it wants the MrStatus to render. Doing
      * both from a single resolution keeps that page at one derivation rather
@@ -633,7 +633,7 @@ class ContainerMrStatusService
             gateIn:          $gateIn,
             gateOut:         $gateOut,
             jobType:         $this->jobTypeFor($gateIn),
-            inquiries:       $this->cycleScoped(Inquiry::where('container_id', $container->id), 'created_at', $from, $until)->get(),
+            surveys:       $this->cycleScoped(Survey::where('container_id', $container->id), 'created_at', $from, $until)->get(),
             estimates:       $this->cycleScoped(Estimate::where('container_id', $container->id), 'estimate_date', $from, $until)->get(),
             workOrders:      $this->cycleScoped(WorkOrder::where('container_id', $container->id), 'created_at', $from, $until)->get(),
             activeHolds:     ContainerHold::where('container_id', $container->id)->whereNull('cleared_at')->get(),
@@ -652,7 +652,7 @@ class ContainerMrStatusService
      * Resolve a whole page of gate-in movements at once.
      *
      * One query per chain for the entire page rather than one per row — the
-     * inquiry list paginates gate-in movements, so a per-row derivation would
+     * Container Inquiry list paginates gate-in movements, so a per-row derivation would
      * be four or five extra queries every page.
      *
      * @param  Collection<int,GateMovement> $gateIns
@@ -688,7 +688,7 @@ class ContainerMrStatusService
             );
         }
 
-        $inquiries  = $ofBoxes(Inquiry::class);
+        $surveys  = $ofBoxes(Survey::class);
         $estimates  = $ofBoxes(Estimate::class);
         $workOrders = $ofBoxes(WorkOrder::class);
 
@@ -730,7 +730,7 @@ class ContainerMrStatusService
                 gateIn:          $gateIn,
                 gateOut:         $gateOut,
                 jobType:         $this->jobTypeFor($gateIn),
-                inquiries:       $this->within($inquiries->get($container->id), 'created_at', $from, $until),
+                surveys:       $this->within($surveys->get($container->id), 'created_at', $from, $until),
                 estimates:       $this->within($estimates->get($container->id), 'estimate_date', $from, $until),
                 workOrders:      $this->within($workOrders->get($container->id), 'created_at', $from, $until),
                 activeHolds:     $holds->get($container->id) ?? collect(),

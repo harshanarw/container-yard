@@ -229,6 +229,24 @@ the master for job data.
 - **6.4** Yard-owned and on-hired boxes can be put to the same uses as any other:
   stored, rented in the yard, rented out and back, used for substitution — each
   as a job under Rule 3, including when the yard itself is the party.
+- **6.5** Every hire agreement records its **hire terms**: the currency, the rates
+  in order (monthly or daily, each for a number of months or days, the last
+  open-ended), and how a part month is charged. The same structure serves both
+  directions: what the yard pays a lessor on an On-Hire In, and what a customer
+  pays the yard on a rental. Terms may be entered with the agreement or later;
+  until they are, the agreement shows a warning and nothing is priced or billed.
+  A lease's terms are fixed once the lessor has billed against them.
+- **6.6** **The lessor's terms have nothing to do with what the yard charges its
+  customers.** After an On-Hire In the yard decides how to use the box: rent it
+  out, or keep it for storage rental or a cargo transfer. Each of those is a sub
+  job with its own customer and its **own terms, agreed with that customer**.
+  The lessor's rates are never copied to it. The yard's margin is worked out in
+  job costing: each sub job's revenue against the lease's cost, rolled up on the
+  lease (5.4).
+- **6.7** The job P&L is kept in the **base currency** (LKR). Hire terms in another
+  currency (e.g. USD) are converted at the exchange rate of the day, and the
+  original amount and rate are shown beside the converted one. A missing
+  exchange rate is shown as such, never treated as 1.
 
 ## Rule 7 — A box is its record, not its number: numbers can change mid-visit
 

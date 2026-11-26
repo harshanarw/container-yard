@@ -101,7 +101,7 @@ return [
     // ── Operations ────────────────────────────────────────────────────────────
 
     'surveys' => [
-        'label'   => 'Surveys & Inquiries',
+        'label'   => 'Surveys',
         'section' => 'Operations',
         'actions' => ['view', 'create', 'edit', 'delete'],
     ],
@@ -423,6 +423,14 @@ return [
         'section'     => 'Settings',
         'system_only' => true,
         'actions'     => ['view', 'edit'],
+    ],
+
+    // M&R choices of the yard (App\Support\MrSettings): Admin and System
+    // Administrator always; grant to e.g. an M&R manager.
+    'settings.mr' => [
+        'label'   => 'M&R Settings',
+        'section' => 'Settings',
+        'actions' => ['view', 'edit'],
     ],
 
     'settings.approval-workflows' => [

@@ -130,27 +130,9 @@
 
             {{-- Qty / Size --}}
             @php
-              $eL  = (float)($line->dim_length ?? 0);
-              $eW  = (float)($line->dim_width  ?? 0);
-              $eUom = $line->dim_uom ?? 'ft_in';
-              $eDimStr = null;
-              if ($eL > 0) {
-                if ($eUom === 'ft_in') {
-                  $eFtL = (int)floor($eL / 12); $eInL = round(fmod($eL, 12), 2);
-                  $eDimStr = ($eFtL > 0 ? $eFtL.' ft ' : '').$eInL.' in';
-                  if ($eW > 0) {
-                    $eFtW = (int)floor($eW / 12); $eInW = round(fmod($eW, 12), 2);
-                    $eDimStr .= ' × '.($eFtW > 0 ? $eFtW.' ft ' : '').$eInW.' in';
-                  }
-                } else {
-                  $eU = $eUom === 'm' ? 'm' : 'cm';
-                  $eDimStr = number_format($eL, 1).' '.$eU;
-                  if ($eW > 0) $eDimStr .= ' × '.number_format($eW, 1).' '.$eU;
-                }
-              }
-              $eQtyUnit = '';
-              if ($eL > 0 && $eW > 0)  $eQtyUnit = 'sqft';
-              elseif ($eL > 0)          $eQtyUnit = $eUom === 'ft_in' ? 'in' : $eUom;
+              // Quantity in the unit it was measured in (App\Support\MeasureUnit).
+              $eDimStr  = null;
+              $eQtyUnit = $line->measure_unit ? \App\Support\MeasureUnit::short($line->measure_unit) : '';
             @endphp
             <td style="padding:9px 8px;text-align:right;border-bottom:1px solid #f1f3f5;vertical-align:top;white-space:nowrap;">
               @if($line->qty > 0)

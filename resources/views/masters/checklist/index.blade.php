@@ -12,7 +12,7 @@
 <div class="page-header d-flex align-items-center justify-content-between">
     <div>
         <h4><i class="bi bi-list-check me-2 text-primary"></i>Inspection Checklist Items</h4>
-        <p class="text-muted mb-0 small">Configure checklist items shown during container inquiries. Drag rows to reorder.</p>
+        <p class="text-muted mb-0 small">Configure checklist items shown during container surveys. Drag rows to reorder.</p>
     </div>
     @can('masters.checklist-items.create')
     <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#addModal">
@@ -186,7 +186,7 @@
             </div>
             <div class="modal-body pt-1">
                 <p class="small mb-0">Delete <strong id="deleteLabel"></strong>?
-                   Existing inquiry records that used this item will not be affected.</p>
+                   Existing survey records that used this item will not be affected.</p>
             </div>
             <div class="modal-footer border-0 pt-0">
                 <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>

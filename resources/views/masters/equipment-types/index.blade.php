@@ -336,7 +336,7 @@
             </div>
             <div class="modal-body pt-1">
                 <p class="small mb-0">Delete equipment type <strong id="deleteLabel"></strong>?
-                   Containers and inquiries using this type will retain their size and type data.</p>
+                   Containers and surveys using this type will retain their size and type data.</p>
             </div>
             <div class="modal-footer border-0 pt-0">
                 <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>

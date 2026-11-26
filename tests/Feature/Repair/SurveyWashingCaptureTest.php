@@ -4,7 +4,7 @@ namespace Tests\Feature\Repair;
 
 use App\Models\Container;
 use App\Models\Customer;
-use App\Models\Inquiry;
+use App\Models\Survey;
 use Tests\Support\FeatureTestCase;
 
 /**
@@ -26,7 +26,7 @@ class SurveyWashingCaptureTest extends FeatureTestCase
         $this->post(route('surveys.store'), [
             'container_id'       => $container->id,
             'customer_id'        => $customer->id,
-            'inquiry_type'       => 'condition_survey',
+            'survey_type'       => 'condition_survey',
             'priority'           => 'normal',
             'inspection_date'    => now()->toDateString(),
             'recommended_action' => 'no_action',
@@ -36,7 +36,7 @@ class SurveyWashingCaptureTest extends FeatureTestCase
             'wash_type'          => 'chemical',
         ])->assertSessionHasNoErrors();
 
-        $survey = Inquiry::latest('id')->firstOrFail();
+        $survey = Survey::latest('id')->firstOrFail();
         $this->assertTrue((bool) $survey->wash_required);
         $this->assertSame('both', $survey->wash_scope);
         $this->assertSame('chemical', $survey->wash_type);
@@ -55,7 +55,7 @@ class SurveyWashingCaptureTest extends FeatureTestCase
         $this->post(route('surveys.store'), [
             'container_id'       => $container->id,
             'customer_id'        => $customer->id,
-            'inquiry_type'       => 'condition_survey',
+            'survey_type'       => 'condition_survey',
             'priority'           => 'normal',
             'inspection_date'    => now()->toDateString(),
             'recommended_action' => 'no_action',
@@ -69,7 +69,7 @@ class SurveyWashingCaptureTest extends FeatureTestCase
             ]],
         ])->assertSessionHasNoErrors();
 
-        $survey = Inquiry::latest('id')->firstOrFail();
+        $survey = Survey::latest('id')->firstOrFail();
         $this->assertSame(0, $survey->damages()->count(), 'A blank default damage row must not be saved.');
         $this->assertTrue((bool) $survey->wash_required);
     }
@@ -85,7 +85,7 @@ class SurveyWashingCaptureTest extends FeatureTestCase
         $this->post(route('surveys.store'), [
             'container_id'       => $container->id,
             'customer_id'        => $customer->id,
-            'inquiry_type'       => 'damage_survey',
+            'survey_type'       => 'damage_survey',
             'priority'           => 'normal',
             'inspection_date'    => now()->toDateString(),
             'recommended_action' => 'repair',
@@ -95,7 +95,7 @@ class SurveyWashingCaptureTest extends FeatureTestCase
             ],
         ])->assertSessionHasNoErrors();
 
-        $survey = Inquiry::latest('id')->firstOrFail();
+        $survey = Survey::latest('id')->firstOrFail();
         $this->assertSame(1, $survey->damages()->count(), 'The real (described) damage row must be kept.');
         $this->assertSame('Dent on left panel', $survey->damages()->first()->description);
     }
@@ -111,7 +111,7 @@ class SurveyWashingCaptureTest extends FeatureTestCase
         $this->post(route('surveys.store'), [
             'container_id'       => $container->id,
             'customer_id'        => $customer->id,
-            'inquiry_type'       => 'condition_survey',
+            'survey_type'       => 'condition_survey',
             'priority'           => 'normal',
             'inspection_date'    => now()->toDateString(),
             'recommended_action' => 'no_action',
@@ -119,7 +119,7 @@ class SurveyWashingCaptureTest extends FeatureTestCase
             'wash_type'          => 'steam',
         ])->assertSessionHasNoErrors();
 
-        $survey = Inquiry::latest('id')->firstOrFail();
+        $survey = Survey::latest('id')->firstOrFail();
         $this->assertFalse((bool) $survey->wash_required);
         $this->assertNull($survey->wash_scope);
         $this->assertNull($survey->wash_type);
@@ -131,14 +131,14 @@ class SurveyWashingCaptureTest extends FeatureTestCase
 
         $customer  = Customer::factory()->create();
         $container = Container::factory()->create(['customer_id' => $customer->id]);
-        $survey = Inquiry::create([
-            'inquiry_no'    => 'INQ-WASH1',
+        $survey = Survey::create([
+            'survey_no'    => 'INQ-WASH1',
             'container_id'  => $container->id,
             'container_no'  => $container->container_no,
             'size'          => $container->size,
             'type_code'     => $container->type_code,
             'customer_id'   => $customer->id,
-            'inquiry_type'  => 'condition_survey',
+            'survey_type'  => 'condition_survey',
             'status'        => 'open',
             'priority'      => 'normal',
             'wash_required' => true,

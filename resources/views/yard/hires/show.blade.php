@@ -202,6 +202,16 @@
         </div>
     </div>
 
+    <div class="col-12">
+        @include('yard.partials.hire-terms-card', [
+            'agreement' => $hire,
+            'party'     => 'this customer',
+            'action'    => route('yard.hires.terms', $hire),
+            'canEdit'   => auth()->user()->can('yard.hire.create'),
+            'accrualLabel' => 'Rent earned to date',
+        ])
+    </div>
+
 </div>
 
 @endsection

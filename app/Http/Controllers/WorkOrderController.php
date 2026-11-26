@@ -138,7 +138,7 @@ class WorkOrderController extends Controller
                 'component'   => $l->component ?? $l->componentCode?->name ?? '-',
                 'damage'      => $l->damageCode?->name ?? '-',
                 'repair'      => $l->repairCode?->name ?? $l->repair_type ?? '-',
-                'location'    => $l->locationCode?->name ?? '-',
+                'location'    => $l->cedexLocation() ? $l->cedexLocation() . ' · ' . $l->cedexLocationLabel() : '-',
                 'qty'         => $l->qty,
                 'line_amount' => $l->line_amount,
             ]);
@@ -202,11 +202,13 @@ class WorkOrderController extends Controller
                 $workOrder->lines()->create([
                     'estimate_line_item_id' => $line->id,
                     'location_code_id'      => $line->location_code_id,
+                    'location_cedex'        => $line->location_cedex,
                     'component_code_id'     => $line->component_code_id,
                     'damage_code_id'        => $line->damage_code_id,
                     'repair_code_id'        => $line->repair_code_id,
                     'cedex_code'            => $line->cedex_code,
                     'qty'                   => $line->qty ?? 1,
+                    'measure_unit'            => $line->measure_unit,
                     'status'                => 'pending',
                 ]);
             }

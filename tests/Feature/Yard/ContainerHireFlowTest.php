@@ -22,7 +22,11 @@ class ContainerHireFlowTest extends FeatureTestCase
     {
         $this->actingAsSystemAdmin();
 
+        // A yard-owned box: its owner is the Company Settings internal customer.
+        // Only yard-owned and leased-in boxes can be rented out (Rule 6.4).
         $owner     = Customer::factory()->create();
+        \App\Models\CompanySetting::current()->update(['internal_customer_id' => $owner->id]);
+        \Illuminate\Support\Facades\Cache::flush();
         $hirer     = Customer::factory()->create();
         $container = Container::factory()->create([
             'customer_id' => $owner->id,

@@ -40,8 +40,8 @@ class ResetTransactions extends Command
         'gate_movement_photos', 'gate_movements', 'yard_storage', 'yard_jobs',
         'location_adjustments', 'guard_captures', 'container_hires',
         'reefer_plug_sessions', 'reefer_temp_logs',
-        // Surveys / inquiries / damage
-        'inquiry_photos', 'inquiry_checklists', 'damages', 'inquiries',
+        // Surveys / damage
+        'survey_photos', 'survey_checklists', 'damages', 'surveys',
         // Estimates / work orders / repair
         'estimate_approval_actions', 'estimate_line_items', 'estimates',
         'work_order_lines', 'work_orders', 'repair_invoice_lines', 'repair_invoices',
@@ -68,7 +68,7 @@ class ResetTransactions extends Command
     /** table => [path columns] — files are removed before the rows are cleared. */
     private array $filePathColumns = [
         'gate_movement_photos' => ['photo_path'],
-        'inquiry_photos'       => ['photo_path'],
+        'survey_photos'       => ['photo_path'],
         'guard_captures'       => ['container_image_path', 'plate_image_path', 'nic_front_path', 'nic_back_path', 'license_front_path', 'license_back_path'],
     ];
 

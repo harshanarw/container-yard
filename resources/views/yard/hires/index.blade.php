@@ -12,11 +12,11 @@
 <div class="page-header d-flex align-items-center justify-content-between flex-wrap gap-2">
     <div>
         <h4 class="mb-0"><i class="bi bi-arrow-left-right me-2 text-warning"></i>Rent Out</h4>
-        <p class="text-muted mb-0 small">On Hire / Off Hire history for all containers</p>
+        <p class="text-muted mb-0 small">Containers rented out to customers, and their returns</p>
     </div>
     @can('yard.hire.create')
     <a href="{{ route('yard.hires.create') }}" class="btn btn-warning">
-        <i class="bi bi-plus-circle me-1"></i>New On Hire
+        <i class="bi bi-plus-circle me-1"></i>New Rent Out
     </a>
     @endcan
 </div>

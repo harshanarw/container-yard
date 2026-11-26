@@ -1,10 +1,10 @@
 @extends('layouts.app')
 
-@section('title', 'Survey - ' . $inquiry->inquiry_no)
+@section('title', 'Survey - ' . $survey->survey_no)
 
 @section('breadcrumb')
     <li class="breadcrumb-item"><a href="{{ route('surveys.index') }}" class="text-decoration-none">Container Surveys</a></li>
-    <li class="breadcrumb-item active">{{ $inquiry->inquiry_no }}</li>
+    <li class="breadcrumb-item active">{{ $survey->survey_no }}</li>
 @endsection
 
 @push('styles')
@@ -31,7 +31,7 @@
 @section('content')
 
 @php
-    $statusColor = match($inquiry->status) {
+    $statusColor = match($survey->status) {
         'open'          => 'warning',
         'in_progress'   => 'primary',
         'estimate_sent' => 'info',
@@ -39,20 +39,20 @@
         'closed'        => 'dark',
         default         => 'secondary',
     };
-    $statusLabel = match($inquiry->status) {
+    $statusLabel = match($survey->status) {
         'open'          => 'Open',
         'in_progress'   => 'In Progress',
         'estimate_sent' => 'Estimate Sent',
         'approved'      => 'Approved',
         'closed'        => 'Closed',
-        default         => ucfirst($inquiry->status),
+        default         => ucfirst($survey->status),
     };
-    $priorityColor = match($inquiry->priority) {
+    $priorityColor = match($survey->priority) {
         'urgent'   => 'warning',
         'critical' => 'danger',
         default    => 'secondary',
     };
-    $conditionColor = match($inquiry->overall_condition) {
+    $conditionColor = match($survey->overall_condition) {
         'excellent' => 'success',
         'good'      => 'info',
         'fair'      => 'warning',
@@ -67,27 +67,27 @@
     <div>
         <h4 class="mb-1">
             <i class="bi bi-card-checklist me-2 text-primary"></i>
-            {{ $inquiry->inquiry_no }}
+            {{ $survey->survey_no }}
             <span class="badge bg-{{ $statusColor }} ms-2" style="font-size:.7rem;vertical-align:middle;">{{ $statusLabel }}</span>
             <span class="badge bg-{{ $priorityColor }}-subtle text-{{ $priorityColor }} ms-1" style="font-size:.65rem;vertical-align:middle;">
-                {{ ucfirst($inquiry->priority) }}
+                {{ ucfirst($survey->priority) }}
             </span>
         </h4>
         <p class="text-muted mb-0 small">
-            Created {{ $inquiry->created_at->format('d M Y, H:i') }}
-            &nbsp;·&nbsp; Last updated {{ $inquiry->updated_at->diffForHumans() }}
-            &nbsp;·&nbsp; @include('partials.job-badge', ['job' => $inquiry->yardJob, 'mode' => 'inline'])
+            Created {{ $survey->created_at->format('d M Y, H:i') }}
+            &nbsp;·&nbsp; Last updated {{ $survey->updated_at->diffForHumans() }}
+            &nbsp;·&nbsp; @include('partials.job-badge', ['job' => $survey->yardJob, 'mode' => 'inline'])
         </p>
     </div>
     <div class="d-flex gap-2 flex-wrap">
-        @if(!$inquiry->estimate)
-        <a href="{{ route('estimates.create', ['inquiry_id' => $inquiry->id]) }}"
+        @if(!$survey->estimate)
+        <a href="{{ route('estimates.create', ['survey_id' => $survey->id]) }}"
            class="btn btn-warning btn-sm">
             <i class="bi bi-tools me-1"></i>Create Estimate
         </a>
         @endif
         @can('surveys.edit')
-        <a href="{{ route('surveys.edit', $inquiry) }}" class="btn btn-primary btn-sm">
+        <a href="{{ route('surveys.edit', $survey) }}" class="btn btn-primary btn-sm">
             <i class="bi bi-pencil me-1"></i>Edit
         </a>
         @endcan
@@ -108,53 +108,53 @@
                 <i class="bi bi-box-seam me-2 text-primary"></i>Container & Survey Details
             </div>
             <div class="card-body">
-                @include('partials.job-badge', ['job' => $inquiry->yardJob, 'mode' => 'card'])
+                @include('partials.job-badge', ['job' => $survey->yardJob, 'mode' => 'card'])
                 <hr class="my-3">
                 <div class="row g-3 small">
                     <div class="col-sm-6">
                         <div class="text-muted mb-1">Container Number</div>
-                        <div class="font-monospace fw-bold fs-6">{{ $inquiry->container_no }}</div>
+                        <div class="font-monospace fw-bold fs-6">{{ $survey->container_no }}</div>
                     </div>
                     <div class="col-sm-6">
                         <div class="text-muted mb-1">Size / Type</div>
                         <div>
-                            <span class="badge bg-light border text-dark me-1">{{ $inquiry->size }}ft</span>
-                            <span class="badge {{ in_array($inquiry->type_code, ['RF','RH']) ? 'badge-reefer' : 'bg-info-subtle text-info' }}">{{ $inquiry->type_code }}</span>
+                            <span class="badge bg-light border text-dark me-1">{{ $survey->size }}ft</span>
+                            <span class="badge {{ in_array($survey->type_code, ['RF','RH']) ? 'badge-reefer' : 'bg-info-subtle text-info' }}">{{ $survey->type_code }}</span>
                         </div>
                     </div>
                     <div class="col-sm-6">
                         <div class="text-muted mb-1">Customer / Owner</div>
                         <div class="fw-semibold">
-                            @if($inquiry->customer)
-                                <span class="badge bg-dark text-white me-1">{{ $inquiry->customer->code }}</span>
-                                {{ $inquiry->customer->name }}
+                            @if($survey->customer)
+                                <span class="badge bg-dark text-white me-1">{{ $survey->customer->code }}</span>
+                                {{ $survey->customer->name }}
                             @else -
                             @endif
                         </div>
                     </div>
                     <div class="col-sm-6">
                         <div class="text-muted mb-1">Survey Type</div>
-                        <div class="fw-semibold">{{ ucwords(str_replace('_', ' ', $inquiry->inquiry_type)) }}</div>
+                        <div class="fw-semibold">{{ ucwords(str_replace('_', ' ', $survey->survey_type)) }}</div>
                     </div>
                     <div class="col-sm-6">
                         <div class="text-muted mb-1">Assigned Inspector</div>
-                        <div class="fw-semibold">{{ $inquiry->inspector?->name ?? '-' }}</div>
+                        <div class="fw-semibold">{{ $survey->inspector?->name ?? '-' }}</div>
                     </div>
                     <div class="col-sm-6">
                         <div class="text-muted mb-1">Inspection Date</div>
                         <div class="fw-semibold">
-                            {{ $inquiry->inspection_date ? $inquiry->inspection_date->format('d M Y') : '-' }}
+                            {{ $survey->inspection_date ? $survey->inspection_date->format('d M Y') : '-' }}
                         </div>
                     </div>
                     <div class="col-sm-6">
                         <div class="text-muted mb-1">Gate-In Reference</div>
-                        <div class="fw-semibold font-monospace">{{ $inquiry->gate_in_ref ?? '-' }}</div>
+                        @include('surveys._gate_in', ['survey' => $survey])
                     </div>
                     <div class="col-sm-6">
                         <div class="text-muted mb-1">Estimated Repair Cost</div>
                         <div class="fw-semibold">
-                            @if($inquiry->estimated_repair_cost)
-                                LKR {{ number_format($inquiry->estimated_repair_cost, 2) }}
+                            @if($survey->estimated_repair_cost)
+                                LKR {{ number_format($survey->estimated_repair_cost, 2) }}
                             @else -
                             @endif
                         </div>
@@ -168,8 +168,8 @@
             <div class="card-header py-2 fw-semibold small d-flex align-items-center justify-content-between">
                 <span><i class="bi bi-exclamation-triangle me-2 text-warning"></i>Damage Assessment</span>
                 @php
-                    $totalDmg   = $inquiry->damages->count();
-                    $coveredDmg = $inquiry->damages->filter(fn($d) => $d->estimateLineItem !== null)->count();
+                    $totalDmg   = $survey->damages->count();
+                    $coveredDmg = $survey->damages->filter(fn($d) => $d->estimateLineItem !== null)->count();
                 @endphp
                 <div class="d-flex gap-1">
                     <span class="badge bg-warning-subtle text-warning">{{ $totalDmg }} item(s)</span>
@@ -178,7 +178,7 @@
                     @endif
                 </div>
             </div>
-            @if($inquiry->damages->isEmpty())
+            @if($survey->damages->isEmpty())
             <div class="card-body text-center text-muted py-4 small">
                 <i class="bi bi-shield-check fs-3 d-block mb-1 text-success"></i>No damages recorded.
             </div>
@@ -194,21 +194,21 @@
                                 <th>Damage</th>
                                 <th>Repair</th>
                                 <th>Resp.</th>
-                                <th>Severity</th>
-                                <th>Dimensions ({{ $dimUom === 'ft_in' ? 'ft/in' : 'cm' }})</th>
+                                @if(\App\Support\MrSettings::showSeverity())<th>Severity</th>@endif
+                                <th>Quantity</th>
                                 <th>CEDEX</th>
                                 <th>In Estimate</th>
                                 <th>Description</th>
                             </tr>
                         </thead>
                         <tbody>
-                            @foreach($inquiry->damages as $i => $dmg)
+                            @foreach($survey->damages as $i => $dmg)
                             <tr>
                                 <td class="ps-3 text-muted">{{ $i + 1 }}</td>
                                 <td>
-                                    @if($dmg->locationCode)
-                                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace">{{ $dmg->locationCode->code }}</span>
-                                        <span class="ms-1">{{ $dmg->locationCode->name }}</span>
+                                    @if($dmg->cedexLocation())
+                                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace">{{ $dmg->cedexLocation() }}</span>
+                                        <span class="ms-1">{{ $dmg->cedexLocationLabel() }}</span>
                                     @else <span class="text-muted">-</span>
                                     @endif
                                 </td>
@@ -237,6 +237,7 @@
                                     @else <span class="text-muted">-</span>
                                     @endif
                                 </td>
+                                @if(\App\Support\MrSettings::showSeverity())
                                 <td>
                                     @php
                                         $sc = match($dmg->severity ?? 'minor') {
@@ -250,12 +251,9 @@
                                         {{ ucfirst($dmg->severity ?? '-') }}
                                     </span>
                                 </td>
+                                @endif
                                 <td class="font-monospace text-muted">
-                                    @if($dmg->dim_length)
-                                        {{ $dmg->dim_length }}×{{ $dmg->dim_width }}
-                                        <span class="text-muted" style="font-size:.75em"> {{ $dimUom === 'ft_in' ? 'ft/in' : 'cm' }}</span>
-                                    @else -
-                                    @endif
+                                    {{ \App\Support\MeasureUnit::format($dmg->quantity, $dmg->measure_unit) }}
                                 </td>
                                 <td class="font-monospace">
                                     @if($dmg->cedex_code)
@@ -293,9 +291,9 @@
                 <div class="row g-3 small">
                     <div class="col-sm-6">
                         <div class="text-muted mb-1">Overall Condition</div>
-                        @if($inquiry->overall_condition)
+                        @if($survey->overall_condition)
                         <span class="badge bg-{{ $conditionColor }} px-3 py-2" style="font-size:.8rem;">
-                            {{ ucfirst($inquiry->overall_condition) }}
+                            {{ ucfirst($survey->overall_condition) }}
                         </span>
                         @else
                         <span class="text-muted">- Not assessed</span>
@@ -304,26 +302,26 @@
                     <div class="col-sm-6">
                         <div class="text-muted mb-1">Recommended Action</div>
                         <div class="fw-semibold">
-                            {{ $inquiry->recommended_action
-                                ? ucwords(str_replace('_', ' ', $inquiry->recommended_action))
+                            {{ $survey->recommended_action
+                                ? ucwords(str_replace('_', ' ', $survey->recommended_action))
                                 : '-' }}
                         </div>
                     </div>
                     <div class="col-sm-6">
                         <div class="text-muted mb-1">Washing / Cleaning</div>
-                        @if($inquiry->wash_required)
+                        @if($survey->wash_required)
                         <span class="badge bg-info-subtle text-info px-2 py-1" style="font-size:.75rem;">
-                            <i class="bi bi-droplet me-1"></i>{{ ucfirst($inquiry->wash_scope) }}
+                            <i class="bi bi-droplet me-1"></i>{{ ucfirst($survey->wash_scope) }}
                         </span>
-                        <span class="text-muted ms-1">{{ \App\Models\WashingTariff::TYPES[$inquiry->wash_type] ?? ucfirst($inquiry->wash_type ?? 'Standard') }}</span>
+                        <span class="text-muted ms-1">{{ \App\Models\WashingTariff::TYPES[$survey->wash_type] ?? ucfirst($survey->wash_type ?? 'Standard') }}</span>
                         @else
                         <span class="text-muted">- Not required</span>
                         @endif
                     </div>
                     <div class="col-12">
                         <div class="text-muted mb-1">Detailed Findings</div>
-                        @if($inquiry->findings)
-                        <div class="bg-light rounded p-3" style="white-space:pre-wrap;font-size:.85rem;">{{ $inquiry->findings }}</div>
+                        @if($survey->findings)
+                        <div class="bg-light rounded p-3" style="white-space:pre-wrap;font-size:.85rem;">{{ $survey->findings }}</div>
                         @else
                         <span class="text-muted small">- No findings recorded</span>
                         @endif
@@ -334,9 +332,9 @@
 
         {{-- Photos & Documents --}}
         <x-document-manager
-            model-type="App\Models\Inquiry"
-            :model-id="$inquiry->id"
-            :folder="'surveys/' . $inquiry->id"
+            model-type="App\Models\Survey"
+            :model-id="$survey->id"
+            :folder="'surveys/' . $survey->id"
             title="Photos & Documents"
             accept="image/*,application/pdf,.doc,.docx"
             :max-files="20"
@@ -354,22 +352,22 @@
             </div>
             <div class="card-body d-grid gap-2">
                 @can('surveys.edit')
-                <a href="{{ route('surveys.edit', $inquiry) }}" class="btn btn-primary btn-sm">
+                <a href="{{ route('surveys.edit', $survey) }}" class="btn btn-primary btn-sm">
                     <i class="bi bi-pencil me-2"></i>Edit Survey
                 </a>
                 @endcan
-                <a href="{{ route('surveys.pdf', $inquiry) }}" target="_blank" class="btn btn-outline-secondary btn-sm">
+                <a href="{{ route('surveys.pdf', $survey) }}" target="_blank" class="btn btn-outline-secondary btn-sm">
                     <i class="bi bi-printer me-2"></i>Print Survey PDF
                 </a>
-                @if(!$inquiry->estimate)
-                <a href="{{ route('estimates.create', ['inquiry_id' => $inquiry->id]) }}"
+                @if(!$survey->estimate)
+                <a href="{{ route('estimates.create', ['survey_id' => $survey->id]) }}"
                    class="btn btn-warning btn-sm">
                     <i class="bi bi-tools me-2"></i>Create Repair Estimate
                 </a>
                 @else
-                <a href="{{ route('estimates.show', $inquiry->estimate) }}"
+                <a href="{{ route('estimates.show', $survey->estimate) }}"
                    class="btn btn-outline-warning btn-sm">
-                    <i class="bi bi-receipt me-2"></i>View Estimate ({{ $inquiry->estimate->estimate_no }})
+                    <i class="bi bi-receipt me-2"></i>View Estimate ({{ $survey->estimate->estimate_no }})
                 </a>
                 @endif
                 @can('surveys.delete')
@@ -382,7 +380,7 @@
         </div>
 
         {{-- Linked Estimate --}}
-        @if($inquiry->estimate)
+        @if($survey->estimate)
         <div class="card content-card mb-4 border-warning">
             <div class="card-header py-2 fw-semibold small bg-warning-subtle">
                 <i class="bi bi-tools me-2 text-warning"></i>Linked Repair Estimate
@@ -390,28 +388,28 @@
             <div class="card-body small">
                 <div class="d-flex justify-content-between mb-2">
                     <span class="text-muted">Estimate No.</span>
-                    <a href="{{ route('estimates.show', $inquiry->estimate) }}" class="fw-semibold font-monospace text-decoration-none">
-                        {{ $inquiry->estimate->estimate_no }}
+                    <a href="{{ route('estimates.show', $survey->estimate) }}" class="fw-semibold font-monospace text-decoration-none">
+                        {{ $survey->estimate->estimate_no }}
                     </a>
                 </div>
                 <div class="d-flex justify-content-between mb-2">
                     <span class="text-muted">Status</span>
-                    <span class="badge bg-info-subtle text-info">{{ ucfirst($inquiry->estimate->status) }}</span>
+                    <span class="badge bg-info-subtle text-info">{{ ucfirst($survey->estimate->status) }}</span>
                 </div>
                 <div class="d-flex justify-content-between mb-2">
                     <span class="text-muted">Grand Total</span>
-                    <span class="fw-bold">{{ $inquiry->estimate->currency }} {{ number_format($inquiry->estimate->grand_total, 2) }}</span>
+                    <span class="fw-bold">{{ $survey->estimate->currency }} {{ number_format($survey->estimate->grand_total, 2) }}</span>
                 </div>
                 <div class="d-flex justify-content-between">
                     <span class="text-muted">Valid Until</span>
-                    <span>{{ $inquiry->estimate->valid_until?->format('d M Y') }}</span>
+                    <span>{{ $survey->estimate->valid_until?->format('d M Y') }}</span>
                 </div>
             </div>
         </div>
         @endif
 
         {{-- Container Info --}}
-        @if($inquiry->container)
+        @if($survey->container)
         <div class="card content-card mb-4">
             <div class="card-header py-2 fw-semibold small">
                 <i class="bi bi-geo-alt me-2 text-primary"></i>Container in Yard
@@ -421,25 +419,25 @@
                     <li class="list-group-item d-flex justify-content-between">
                         <span class="text-muted">Status</span>
                         <span class="badge bg-success-subtle text-success">
-                            {{ ucwords(str_replace('_', ' ', $inquiry->container->status)) }}
+                            {{ ucwords(str_replace('_', ' ', $survey->container->status)) }}
                         </span>
                     </li>
                     <li class="list-group-item d-flex justify-content-between">
                         <span class="text-muted">Location</span>
                         <span class="font-monospace fw-semibold">
-                            @if($inquiry->container->location_row)
-                                {{ $inquiry->container->location_row }}{{ $inquiry->container->location_bay }}-T{{ $inquiry->container->location_tier }}
+                            @if($survey->container->location_row)
+                                {{ $survey->container->location_row }}{{ $survey->container->location_bay }}-T{{ $survey->container->location_tier }}
                             @else -
                             @endif
                         </span>
                     </li>
                     <li class="list-group-item d-flex justify-content-between">
                         <span class="text-muted">Gate-In Date</span>
-                        <span>{{ $inquiry->container->gate_in_date?->format('d M Y') ?? '-' }}</span>
+                        <span>{{ $survey->container->gate_in_date?->format('d M Y') ?? '-' }}</span>
                     </li>
                     <li class="list-group-item d-flex justify-content-between">
                         <span class="text-muted">Condition</span>
-                        <span>{{ ucwords(str_replace('_', ' ', $inquiry->container->condition)) }}</span>
+                        <span>{{ ucwords(str_replace('_', ' ', $survey->container->condition)) }}</span>
                     </li>
                 </ul>
             </div>
@@ -451,19 +449,19 @@
             <div class="card-header py-2 fw-semibold small d-flex align-items-center justify-content-between">
                 <span><i class="bi bi-check2-square me-2 text-primary"></i>Inspection Checklist</span>
                 @php
-                    $checkedCount = $inquiry->checklists->where('is_checked', true)->count();
-                    $totalCount   = $inquiry->checklists->count();
+                    $checkedCount = $survey->checklists->where('is_checked', true)->count();
+                    $totalCount   = $survey->checklists->count();
                 @endphp
                 <span class="badge {{ $checkedCount === $totalCount && $totalCount > 0 ? 'bg-success' : 'bg-secondary-subtle text-secondary' }}">
                     {{ $checkedCount }}/{{ $totalCount }}
                 </span>
             </div>
             <div class="card-body p-0">
-                @if($inquiry->checklists->isEmpty())
+                @if($survey->checklists->isEmpty())
                 <div class="text-center text-muted py-3 small">No checklist data.</div>
                 @else
                 <ul class="list-group list-group-flush small">
-                    @foreach($inquiry->checklists as $item)
+                    @foreach($survey->checklists as $item)
                     <li class="list-group-item py-2 checklist-item {{ $item->is_checked ? 'checked' : 'unchecked' }}">
                         <i class="bi {{ $item->is_checked ? 'bi-check-circle-fill' : 'bi-circle' }} me-2"></i>
                         {{ ucwords(str_replace(['_', '-'], ' ', $item->checklist_item)) }}
@@ -492,14 +490,14 @@
 <div class="modal fade" id="modalDelete" tabindex="-1">
     <div class="modal-dialog modal-sm">
         <div class="modal-content">
-            <form method="POST" action="{{ route('surveys.destroy', $inquiry) }}">
+            <form method="POST" action="{{ route('surveys.destroy', $survey) }}">
                 @csrf @method('DELETE')
                 <div class="modal-header border-0">
                     <h5 class="modal-title text-danger"><i class="bi bi-exclamation-triangle me-2"></i>Delete Survey</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body text-center py-2">
-                    <p class="mb-0">Delete <strong>{{ $inquiry->inquiry_no }}</strong>?<br>
+                    <p class="mb-0">Delete <strong>{{ $survey->survey_no }}</strong>?<br>
                     <small class="text-muted">All damages, checklists and photos will be removed. This cannot be undone.</small></p>
                 </div>
                 <div class="modal-footer border-0 justify-content-center">
@@ -517,7 +515,7 @@
 @push('scripts')
 <script>
     // ── Lightbox ──────────────────────────────────────────────
-    @php $lbDocs = $inquiry->documents()->where('mime_type', 'like', 'image/%')->latest()->get(); @endphp
+    @php $lbDocs = $survey->documents()->where('mime_type', 'like', 'image/%')->latest()->get(); @endphp
     const photos  = @json($lbDocs->map(fn($d) => route('documents.preview', $d))->values());
     let lbCurrent = 0;
 

@@ -40,10 +40,10 @@
     <div>
         <h4><i class="bi bi-tools me-2 text-primary"></i>New Repair Estimate</h4>
         <p class="text-muted mb-0 small">Generate a repair cost estimate
-            @if($selectedInquiry) from survey <strong>{{ $selectedInquiry->inquiry_no }}</strong> @endif
+            @if($selectedSurvey) from survey <strong>{{ $selectedSurvey->survey_no }}</strong> @endif
         </p>
-        @if($selectedInquiry?->yardJob)
-        <div class="mt-1">@include('partials.job-badge', ['job' => $selectedInquiry->yardJob, 'mode' => 'inline'])</div>
+        @if($selectedSurvey?->yardJob)
+        <div class="mt-1">@include('partials.job-badge', ['job' => $selectedSurvey->yardJob, 'mode' => 'inline'])</div>
         @endif
     </div>
 </div>
@@ -73,22 +73,22 @@
                         <div class="col-md-5">
                             <label class="form-label fw-semibold">Container Number</label>
                             <input type="text" class="form-control font-monospace"
-                                   value="{{ $selectedInquiry->container_no ?? ($selectedContainer->container_no ?? '') }}" readonly>
+                                   value="{{ $selectedSurvey->container_no ?? ($selectedContainer->container_no ?? '') }}" readonly>
                         </div>
                         <div class="col-md-4">
-                            <label class="form-label fw-semibold">Survey / Inquiry Ref.</label>
+                            <label class="form-label fw-semibold">Survey Ref.</label>
                             <input type="text" class="form-control"
-                                   value="{{ $selectedInquiry->inquiry_no ?? '-' }}" readonly>
-                            <input type="hidden" name="inquiry_id" value="{{ $selectedInquiry->id ?? '' }}">
+                                   value="{{ $selectedSurvey->survey_no ?? '-' }}" readonly>
+                            <input type="hidden" name="survey_id" value="{{ $selectedSurvey->id ?? '' }}">
                         </div>
                         <div class="col-md-3">
                             <label class="form-label fw-semibold">Customer</label>
                             <input type="text" class="form-control"
-                                   value="{{ $selectedInquiry->customer->name ?? ($selectedContainer->customer->name ?? '-') }}" readonly>
+                                   value="{{ $selectedSurvey->customer->name ?? ($selectedContainer->customer->name ?? '-') }}" readonly>
                             <input type="hidden" name="customer_id"
-                                   value="{{ $selectedInquiry->customer_id ?? ($selectedContainer->customer_id ?? '') }}">
+                                   value="{{ $selectedSurvey->customer_id ?? ($selectedContainer->customer_id ?? '') }}">
                             <input type="hidden" name="container_id"
-                                   value="{{ $selectedInquiry->container_id ?? ($selectedContainer->id ?? '') }}">
+                                   value="{{ $selectedSurvey->container_id ?? ($selectedContainer->id ?? '') }}">
                         </div>
                         <div class="col-12">
                             <label class="form-label fw-semibold">Equipment Type <span class="text-danger">*</span></label>
@@ -102,7 +102,7 @@
                                             data-size="{{ $eqt->size }}"
                                             data-type="{{ $eqt->type_code }}"
                                             @if(in_array($eqt->type_code, ['RF','RH'])) data-chip-class="s2-code-chip s2-chip-reefer" @endif
-                                            {{ old('equipment_type_id', $selectedInquiry->equipment_type_id ?? ($selectedContainer->equipment_type_id ?? '')) == $eqt->id ? 'selected' : '' }}>
+                                            {{ old('equipment_type_id', $selectedSurvey->equipment_type_id ?? ($selectedContainer->equipment_type_id ?? '')) == $eqt->id ? 'selected' : '' }}>
                                         {{ $eqt->eqt_code }} - {{ $eqt->description }}
                                     </option>
                                     @endforeach
@@ -197,18 +197,18 @@
                 <div class="card-header d-flex justify-content-between align-items-center">
                     <span><i class="bi bi-list-ul me-2 text-primary"></i>Repair Line Items</span>
                     <div class="d-flex gap-2">
-                        @if($selectedInquiry && ($selectedInquiry->damages->isNotEmpty() || $selectedInquiry->wash_required))
+                        @if($selectedSurvey && ($selectedSurvey->damages->isNotEmpty() || $selectedSurvey->wash_required))
                         @php
-                            $dmgN = $selectedInquiry->damages->count();
+                            $dmgN = $selectedSurvey->damages->count();
                             $importLabel = $dmgN > 0
-                                ? 'Import ' . $dmgN . ' Damage' . ($dmgN == 1 ? '' : 's') . ($selectedInquiry->wash_required ? ' + Washing' : '') . ' as Lines'
+                                ? 'Import ' . $dmgN . ' Damage' . ($dmgN == 1 ? '' : 's') . ($selectedSurvey->wash_required ? ' + Washing' : '') . ' as Lines'
                                 : 'Import Washing from Survey';
                         @endphp
                         <button type="button" class="btn btn-sm btn-warning" id="importDamagesBtn"
-                                data-url="{{ route('estimates.import-damages', $selectedInquiry) }}"
+                                data-url="{{ route('estimates.import-damages', $selectedSurvey) }}"
                                 data-count="{{ $dmgN }}"
-                                data-wash="{{ $selectedInquiry->wash_required ? 1 : 0 }}"
-                                title="Pull the survey's repair{{ $selectedInquiry->wash_required ? ' and washing' : '' }} line(s) into this estimate">
+                                data-wash="{{ $selectedSurvey->wash_required ? 1 : 0 }}"
+                                title="Pull the survey's repair{{ $selectedSurvey->wash_required ? ' and washing' : '' }} line(s) into this estimate">
                             <i class="bi bi-download me-1"></i>{{ $importLabel }}
                         </button>
                         @endif
@@ -302,28 +302,28 @@
         <div class="col-lg-4">
 
             {{-- Damage Summary (dynamic) --}}
-            @if($selectedInquiry)
+            @if($selectedSurvey)
             <div class="card content-card mb-3">
                 <div class="card-header bg-warning-subtle d-flex align-items-center justify-content-between">
                     <span><i class="bi bi-exclamation-triangle me-2 text-warning"></i>Survey Damages</span>
-                    <span class="badge bg-warning text-dark">{{ $selectedInquiry->damages->count() }}</span>
+                    <span class="badge bg-warning text-dark">{{ $selectedSurvey->damages->count() }}</span>
                 </div>
-                @if($selectedInquiry->wash_required)
+                @if($selectedSurvey->wash_required)
                 <div class="px-3 py-2 border-bottom bg-info-subtle small d-flex align-items-center gap-1">
                     <i class="bi bi-droplet text-info"></i>
                     <span class="fw-semibold">Washing:</span>
-                    <span class="badge bg-info-subtle text-info border">{{ ucfirst($selectedInquiry->wash_scope) }}</span>
-                    <span class="text-muted">{{ \App\Models\WashingTariff::TYPES[$selectedInquiry->wash_type] ?? ucfirst($selectedInquiry->wash_type ?? 'Standard') }}</span>
+                    <span class="badge bg-info-subtle text-info border">{{ ucfirst($selectedSurvey->wash_scope) }}</span>
+                    <span class="text-muted">{{ \App\Models\WashingTariff::TYPES[$selectedSurvey->wash_type] ?? ucfirst($selectedSurvey->wash_type ?? 'Standard') }}</span>
                 </div>
                 @endif
-                @if($selectedInquiry->damages->isEmpty())
+                @if($selectedSurvey->damages->isEmpty())
                 <div class="card-body text-center text-muted small py-3">
                     <i class="bi bi-shield-check fs-4 d-block mb-1 text-success"></i>No damages recorded on this survey.
                 </div>
                 @else
                 <div class="card-body p-0">
                     <ul class="list-group list-group-flush small">
-                        @foreach($selectedInquiry->damages as $dmg)
+                        @foreach($selectedSurvey->damages as $dmg)
                         @php
                             $sc = match($dmg->severity ?? 'minor') {
                                 'severe'   => 'danger',
@@ -335,7 +335,7 @@
                             <div class="d-flex justify-content-between align-items-start">
                                 <div>
                                     <span class="fw-semibold">
-                                        {{ $dmg->locationCode?->name ?? ucwords(str_replace('_', ' ', $dmg->location ?? '-')) }}
+                                        @if($dmg->cedexLocation())<span class="font-monospace">{{ $dmg->cedexLocation() }}</span> <span class="text-muted">{{ $dmg->cedexLocationLabel() }}</span>@else{{ ucwords(str_replace('_', ' ', $dmg->location ?? '-')) }}@endif
                                     </span>
                                     @if($dmg->componentCode)
                                         <span class="badge bg-primary-subtle text-primary border font-monospace ms-1 source-badge">{{ $dmg->componentCode->code }}</span>
@@ -345,9 +345,11 @@
                                         @if($dmg->repairCode) → {{ $dmg->repairCode->name }} @endif
                                     </div>
                                 </div>
+                                @if(\App\Support\MrSettings::showSeverity())
                                 <span class="badge bg-{{ $sc }}-subtle text-{{ $sc }} ms-2 flex-shrink-0">
                                     {{ ucfirst($dmg->severity ?? '-') }}
                                 </span>
+                                @endif
                             </div>
                             @if($dmg->cedex_code)
                             <div class="mt-1">
@@ -358,17 +360,17 @@
                         @endforeach
                     </ul>
                 </div>
-                @if($selectedInquiry->damages->isNotEmpty() || $selectedInquiry->wash_required)
+                @if($selectedSurvey->damages->isNotEmpty() || $selectedSurvey->wash_required)
                 <div class="card-footer bg-white py-2">
                     <button type="button" class="btn btn-warning btn-sm w-100" id="importDamagesSideBtn"
-                            data-url="{{ route('estimates.import-damages', $selectedInquiry) }}"
-                            data-count="{{ $selectedInquiry->damages->count() }}"
-                            data-wash="{{ $selectedInquiry->wash_required ? 1 : 0 }}">
-                        <i class="bi bi-download me-1"></i>{{ $selectedInquiry->damages->isNotEmpty() ? 'Import All as Lines' : 'Import Washing from Survey' }}
+                            data-url="{{ route('estimates.import-damages', $selectedSurvey) }}"
+                            data-count="{{ $selectedSurvey->damages->count() }}"
+                            data-wash="{{ $selectedSurvey->wash_required ? 1 : 0 }}">
+                        <i class="bi bi-download me-1"></i>{{ $selectedSurvey->damages->isNotEmpty() ? 'Import All as Lines' : 'Import Washing from Survey' }}
                     </button>
-                    @if($selectedInquiry->wash_required)
+                    @if($selectedSurvey->wash_required)
                     <div class="text-muted mt-2" style="font-size:.72rem;">
-                        <i class="bi bi-droplet me-1 text-info"></i>Washing ({{ ucfirst($selectedInquiry->wash_scope) }}) will be added as line item(s).
+                        <i class="bi bi-droplet me-1 text-info"></i>Washing ({{ ucfirst($selectedSurvey->wash_scope) }}) will be added as line item(s).
                     </div>
                     @endif
                 </div>
@@ -393,7 +395,7 @@
                     <div class="mb-3">
                         <label class="form-label fw-semibold small">Send To</label>
                         <textarea name="send_to_email" class="form-control form-control-sm" rows="2"
-                                  placeholder="customer@email.com">{{ old('send_to_email', $selectedInquiry->customer->email ?? '') }}</textarea>
+                                  placeholder="customer@email.com">{{ old('send_to_email', $selectedSurvey->customer->email ?? '') }}</textarea>
                         <div class="form-text">Separate multiple addresses with a comma, semicolon, or new line.</div>
                     </div>
                     <div class="mb-3">
@@ -776,37 +778,9 @@
     })();
 
     // ── Yard dimension UOM (from system settings) ──────────────────────────
-    const YARD_DIM_UOM = '{{ $dimUom ?? "ft_in" }}';
-    const DIM_UOM_LABEL = { ft_in: 'ft', cm: 'cm', m: 'm' }[YARD_DIM_UOM] || 'ft';
-
-    // dimL / dimW units depend on YARD_DIM_UOM:
-    //   ft_in → total decimal inches (e.g. 1 ft 2 in = 14.0)
-    //   cm    → centimetres
-    //   m     → metres
-    function dimsToQty(unitType, dimL, dimW) {
-        dimL = parseFloat(dimL) || 0;
-        dimW = parseFloat(dimW) || 0;
-        if (unitType === 'sqft') {
-            if (YARD_DIM_UOM === 'ft_in') return (dimL * dimW) / 144;   // in² → sqft
-            if (YARD_DIM_UOM === 'cm')    return (dimL * dimW) / 929.0304;
-            if (YARD_DIM_UOM === 'm')     return (dimL * dimW) / 0.09290304;
-            return dimL * dimW;
-        }
-        if (unitType === 'inches') {
-            if (YARD_DIM_UOM === 'ft_in') return dimL;           // already total inches
-            if (YARD_DIM_UOM === 'cm')    return dimL / 2.54;
-            if (YARD_DIM_UOM === 'm')     return dimL / 0.0254;
-            return dimL;
-        }
-        return null; // nos / lift: no conversion
-    }
-
-    // Read the ft+in pair inputs from a Get Rate modal row and return total inches
-    function grReadTotalIn(row, axis) {
-        const ft = parseFloat(row.querySelector(`.gr-ft-${axis}`)?.value) || 0;
-        const inch = parseFloat(row.querySelector(`.gr-in-${axis}`)?.value) || 0;
-        return ft * 12 + inch;
-    }
+    // How a quantity is measured (App\Support\MeasureUnit): nos | lft | inches | sqft.
+    const MEASURE_SHORT = @json(\App\Support\MeasureUnit::SHORT);
+    function measureShort(u) { return MEASURE_SHORT[u || 'nos'] || String(u || '').toUpperCase(); }
 
     // ── Equipment Type badges ──────────────────────────────────────────────
     const eqtSel    = document.getElementById('eqtSelect');
@@ -950,7 +924,10 @@
                 ${buildCodeSelect(`line_items[${i}][component_code_id]`, mrCmpCodeOpts, data.component_code_id ?? '')}
                 <input type="hidden" name="line_items[${i}][damage_id]"          value="${data.damage_id          ?? ''}">
                 <input type="hidden" name="line_items[${i}][mr_tariff_rule_id]"  value="${data.mr_tariff_rule_id  ?? ''}">
+                <input type="hidden" name="line_items[${i}][mr_tariff_item_id]"  value="${data.mr_tariff_item_id  ?? ''}">
+                <input type="hidden" name="line_items[${i}][measure_unit]"       value="${data.measure_unit || 'nos'}">
                 <input type="hidden" name="line_items[${i}][location_code_id]"   value="${data.location_code_id   ?? ''}">
+                <input type="hidden" name="line_items[${i}][location_cedex]"     value="${esc(data.location_cedex ?? '')}">
                 <input type="hidden" name="line_items[${i}][damage_code_id]"     value="${data.damage_code_id     ?? ''}">
                 <input type="hidden" name="line_items[${i}][repair_code_id]"     value="${data.repair_code_id     ?? ''}">
                 <input type="hidden" name="line_items[${i}][material_code_id]"   value="${data.material_code_id   ?? ''}">
@@ -972,6 +949,7 @@
             </td>
             <td>
                 <input type="text" name="line_items[${i}][component]" class="form-control form-control-sm comp-desc" placeholder="Description" value="${esc(data.component ?? '')}">
+                ${data._unit_note ? `<div class="text-warning small mt-1 unit-note"><i class="bi bi-exclamation-triangle me-1"></i>${esc(data._unit_note)}</div>` : ''}
             </td>
             <td>
                 <select name="line_items[${i}][repair_type]" class="form-select form-select-sm">
@@ -979,7 +957,10 @@
                 </select>
             </td>
             <td>
-                <input type="number" name="line_items[${i}][qty]"        class="form-control form-control-sm qty"        value="${data.qty       ?? 1}"  min="0.01" step="0.01">
+                <div class="d-flex align-items-center gap-1">
+                    <input type="number" name="line_items[${i}][qty]"        class="form-control form-control-sm qty"        value="${data.qty       ?? 1}"  min="0.01" step="0.01">
+                    <span class="text-muted small measure-lbl" title="Measured in">${measureShort(data.measure_unit)}</span>
+                </div>
             </td>
             <td>
                 <input type="number" name="line_items[${i}][unit_price]" class="form-control form-control-sm unit-price" value="${data.unit_price ?? 0}" min="0"    step="0.01">
@@ -1001,7 +982,7 @@
                 </div>
             </td>
         </tr>
-        <tr class="bd-row${(bdTotal > 0 || parseFloat(data.dim_length) > 0) ? '' : ' d-none'}">
+        <tr class="bd-row${bdTotal > 0 ? '' : ' d-none'}">
             <td colspan="10" class="pt-0 pb-2 ps-4 pe-3">
                 <div class="rounded border bg-light px-3 py-2 bd-panel">
                     <div class="d-flex flex-wrap align-items-end gap-3 small">
@@ -1029,20 +1010,6 @@
                         <div>
                             <div class="text-muted" style="font-size:.7rem;white-space:nowrap;">Ancillary Amt</div>
                             <input type="number" class="form-control form-control-sm bd-ancillary-amt" value="${bdAncAmt.toFixed(2)}" min="0" step="0.01" style="width:90px">
-                        </div>
-                        <div class="vr mx-1"></div>
-                        <div>
-                            <div class="text-muted" style="font-size:.7rem;white-space:nowrap;">Dims L &times; W [${DIM_UOM_LABEL}]</div>
-                            <div class="d-flex align-items-center gap-1">
-                                <input type="number" name="line_items[${i}][dim_length]"
-                                       class="form-control form-control-sm bd-dim-l"
-                                       value="${data.dim_length ?? ''}" min="0" step="0.1" style="width:60px" placeholder="L">
-                                <span class="text-muted" style="font-size:.85rem;">&times;</span>
-                                <input type="number" name="line_items[${i}][dim_width]"
-                                       class="form-control form-control-sm bd-dim-w"
-                                       value="${data.dim_width ?? ''}" min="0" step="0.1" style="width:60px" placeholder="W">
-                                <input type="hidden" name="line_items[${i}][dim_uom]" value="${data.dim_uom || YARD_DIM_UOM}">
-                            </div>
                         </div>
                         <div class="ms-auto text-end">
                             <div class="text-muted" style="font-size:.7rem;white-space:nowrap;">Total ÷ Qty → Unit Price</div>
@@ -1219,21 +1186,6 @@
         const bdRow = e.target.closest('.bd-row');
         if (bdRow) {
             syncBreakdown(bdRow, e.target);
-            if (e.target.classList.contains('bd-dim-l') || e.target.classList.contains('bd-dim-w')) {
-                const mainRow  = bdRow.previousElementSibling;
-                const unitType = mainRow?.dataset.unitType;
-                const dimL     = parseFloat(bdRow.querySelector('.bd-dim-l')?.value) || 0;
-                const dimW     = parseFloat(bdRow.querySelector('.bd-dim-w')?.value) || 0;
-                const computed = dimsToQty(unitType, dimL, dimW);
-                if (computed !== null && computed > 0) {
-                    const qtyInput = mainRow?.querySelector('.qty');
-                    if (qtyInput) {
-                        qtyInput.value = computed.toFixed(4);
-                        const total = parseFloat(bdRow.querySelector('.bd-total')?.textContent) || 0;
-                        mainRow.querySelector('.unit-price').value = (computed > 0 ? total / computed : total).toFixed(4);
-                    }
-                }
-            }
         } else if (e.target.classList.contains('qty')) {
             const mainRow = e.target.closest('.estimate-line');
             const sibBd   = mainRow?.nextElementSibling;
@@ -1491,56 +1443,14 @@
                 .catch(() => { resultBody.innerHTML = '<tr><td colspan="8" class="text-danger text-center py-3">Failed to load items.</td></tr>'; });
         }
 
+        // Quantity in the tariff item's own unit (App\Support\MeasureUnit):
+        // whole pieces, half inches, hundredths of a foot or square foot.
         function dimQtyCell(unitType) {
-            if (unitType === 'sqft') {
-                if (YARD_DIM_UOM === 'ft_in') {
-                    return `<div class="d-flex flex-column gap-1" style="min-width:148px;" onclick="event.stopPropagation()">
-                        <div class="d-flex align-items-center gap-1">
-                            <input type="number" class="form-control form-control-sm dim-no-spin gr-ft-l" placeholder="0" min="0" step="1" style="width:40px" title="Length feet">
-                            <span class="dim-unit-lbl">ft</span>
-                            <input type="number" class="form-control form-control-sm dim-no-spin gr-in-l" placeholder="0" min="0" max="11.75" step="0.25" style="width:40px" title="Length inches">
-                            <span class="dim-unit-lbl">in</span>
-                            <span class="dim-axis-lbl">L</span>
-                        </div>
-                        <div class="d-flex align-items-center gap-1">
-                            <input type="number" class="form-control form-control-sm dim-no-spin gr-ft-w" placeholder="0" min="0" step="1" style="width:40px" title="Width feet">
-                            <span class="dim-unit-lbl">ft</span>
-                            <input type="number" class="form-control form-control-sm dim-no-spin gr-in-w" placeholder="0" min="0" max="11.75" step="0.25" style="width:40px" title="Width inches">
-                            <span class="dim-unit-lbl">in</span>
-                            <span class="dim-axis-lbl">W</span>
-                        </div>
-                        <input type="hidden" class="gr-qty" value="">
-                        <div class="text-primary" style="font-size:.72rem;white-space:nowrap;" data-dim-display>-&nbsp;sqft</div>
-                    </div>`;
-                }
-                return `<div class="d-flex align-items-center gap-1 flex-wrap" onclick="event.stopPropagation()">
-                    <input type="number" class="form-control form-control-sm gr-dim-l" placeholder="L" min="0.01" step="0.01" style="width:52px" title="Length (${DIM_UOM_LABEL})">
-                    <span class="text-muted small">×</span>
-                    <input type="number" class="form-control form-control-sm gr-dim-w" placeholder="W" min="0.01" step="0.01" style="width:52px" title="Width (${DIM_UOM_LABEL})">
-                    <span class="text-muted" style="font-size:.72rem;">${DIM_UOM_LABEL}</span>
-                    <input type="hidden" class="gr-qty" value="1">
-                    <div class="text-primary" style="font-size:.72rem;white-space:nowrap;" data-dim-display>-&nbsp;sqft</div>
-                </div>`;
-            }
-            if (unitType === 'inches') {
-                if (YARD_DIM_UOM === 'ft_in') {
-                    return `<div class="d-flex align-items-center gap-1" onclick="event.stopPropagation()">
-                        <input type="number" class="form-control form-control-sm dim-no-spin gr-ft-l" placeholder="0" min="0" step="1" style="width:40px" title="Length feet">
-                        <span class="dim-unit-lbl">ft</span>
-                        <input type="number" class="form-control form-control-sm dim-no-spin gr-in-l" placeholder="0" min="0" max="11.75" step="0.25" style="width:40px" title="Length inches">
-                        <span class="dim-unit-lbl">in</span>
-                        <input type="hidden" class="gr-qty" value="">
-                        <div class="text-primary" style="font-size:.72rem;white-space:nowrap;" data-dim-display>-&nbsp;in</div>
-                    </div>`;
-                }
-                return `<div class="d-flex align-items-center gap-1" onclick="event.stopPropagation()">
-                    <input type="number" class="form-control form-control-sm gr-dim-l" placeholder="Length" min="0.01" step="0.01" style="width:68px" title="Length (${DIM_UOM_LABEL})">
-                    <span class="text-muted" style="font-size:.72rem;">${DIM_UOM_LABEL}</span>
-                    <input type="hidden" class="gr-qty" value="1">
-                    <div class="text-primary" style="font-size:.72rem;white-space:nowrap;" data-dim-display>-&nbsp;in</div>
-                </div>`;
-            }
-            return `<input type="number" class="form-control form-control-sm gr-qty" value="1" min="0.01" step="0.01" style="width:70px" onclick="event.stopPropagation()">`;
+            const step = unitType === 'nos' || unitType === 'lift' ? '1' : (unitType === 'inches' ? '0.5' : '0.01');
+            return `<div class="d-flex align-items-center gap-1" onclick="event.stopPropagation()">
+                <input type="number" class="form-control form-control-sm gr-qty" value="1" min="${step}" step="${step}" style="width:70px">
+                <span class="text-muted small">${measureShort(unitType)}</span>
+            </div>`;
         }
 
         function renderItems(items) {
@@ -1564,38 +1474,6 @@
                 </tr>`;
             }).join('');
 
-            // Auto-convert dimensions to qty as user types
-            // Re-usable: read dimL and dimW as total inches (ft_in) or raw value (cm/m)
-            function grReadDims(row) {
-                if (YARD_DIM_UOM === 'ft_in') {
-                    return { dimL: grReadTotalIn(row, 'l'), dimW: grReadTotalIn(row, 'w') };
-                }
-                return {
-                    dimL: parseFloat(row.querySelector('.gr-dim-l')?.value) || 0,
-                    dimW: parseFloat(row.querySelector('.gr-dim-w')?.value) || 0,
-                };
-            }
-
-            resultBody.addEventListener('input', function (e) {
-                const inp = e.target;
-                const isDim = ['gr-dim-l','gr-dim-w','gr-ft-l','gr-in-l','gr-ft-w','gr-in-w']
-                              .some(c => inp.classList.contains(c));
-                if (!isDim) return;
-                const row  = inp.closest('tr');
-                const unit = row?.dataset.itemUnit;
-                const { dimL, dimW } = grReadDims(row);
-                const computed = dimsToQty(unit, dimL, dimW);
-                if (computed !== null && computed > 0) {
-                    const qtyHidden = row.querySelector('.gr-qty');
-                    if (qtyHidden) qtyHidden.value = computed.toFixed(4);
-                    const display = row.querySelector('[data-dim-display]');
-                    if (display) {
-                        const suffix = unit === 'sqft' ? ' sqft' : ' in';
-                        display.textContent = computed.toFixed(3) + suffix;
-                    }
-                }
-            });
-
             resultBody.querySelectorAll('.gr-calc-btn').forEach(btn => {
                 btn.addEventListener('click', function () {
                     const row       = this.closest('tr');
@@ -1603,8 +1481,6 @@
                     const qty       = parseFloat(row.querySelector('.gr-qty').value) || 1;
                     const laborRate = parseFloat(row.querySelector('.gr-labor-rate').value) || 0;
                     const custId    = document.querySelector('[name="customer_id"]')?.value || '';
-                    const { dimL, dimW } = grReadDims(row);
-                    const hasDim = dimL > 0;
 
                     const params = new URLSearchParams({ item_id: itemId, qty, labor_rate: laborRate });
                     if (custId) params.set('customer_id', custId);
@@ -1615,9 +1491,6 @@
                             selectedItem = {
                                 id: itemId, desc: row.dataset.itemDesc,
                                 unit: row.dataset.itemUnit, qty, laborRate,
-                                dimL: hasDim ? dimL : null,
-                                dimW: hasDim ? dimW : null,
-                                dimUom: hasDim ? YARD_DIM_UOM : null,
                             };
                             selectedRate = result;
                             const fx = grFxFactor();
@@ -1650,18 +1523,21 @@
         applyBtn.addEventListener('click', function () {
             if (!selectedItem || !selectedRate) return;
             const fx = grFxFactor();
+            // The slab total is for the whole quantity: the line's unit price is
+            // total ÷ qty, so qty × unit price comes back to that total (it used
+            // to store the total as the unit price and charge it qty times over).
+            const qty = selectedItem.qty > 0 ? selectedItem.qty : 1;
             const tr = insertRow({
-                component:       selectedItem.desc,
-                unit_price:      selectedRate.total         * fx,
-                qty:             selectedItem.qty,
-                std_labor_hours: selectedRate.labor_hours,
-                labor_rate:      selectedItem.laborRate      * fx,
-                labor_amount:    selectedRate.labor_amount   * fx,
-                material_amount: selectedRate.material_cost  * fx,
-                dim_length:      selectedItem.dimL ?? '',
-                dim_width:       selectedItem.dimW ?? '',
-                dim_uom:         selectedItem.dimUom ?? '',
-                unit_type:       selectedItem.unit ?? '',
+                component:         selectedItem.desc,
+                mr_tariff_item_id: selectedItem.id,
+                unit_price:        (selectedRate.total * fx / qty).toFixed(4),
+                qty:               qty,
+                measure_unit:      selectedItem.unit || 'nos',
+                std_labor_hours:   selectedRate.labor_hours,
+                labor_rate:        selectedItem.laborRate      * fx,
+                labor_amount:      selectedRate.labor_amount   * fx,
+                material_amount:   selectedRate.material_cost  * fx,
+                unit_type:         selectedItem.unit ?? '',
             });
             recalculate();
             bootstrap.Modal.getInstance(document.getElementById('getRateModal'))?.hide();

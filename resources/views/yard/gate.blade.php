@@ -2465,6 +2465,25 @@ initPhotoUploader({ fileInput: document.getElementById('outPhotoInput'), cameraI
         // Destroy any prior Select2 instance (prevents double-init artifacts)
         if ($(inp).data('select2')) { $(inp).select2('destroy'); }
 
+        // Each dropdown option: container number + equipment code badge + days badge + customer
+        function gateOutResult(item) {
+            if (item.loading) return item.text;
+            const $el = $('<span class="d-flex align-items-center gap-2 py-1">');
+            $('<strong class="font-monospace">').text(item.id || item.text).appendTo($el);
+            if (item.eqt_code) {
+                $('<span class="badge border font-monospace" style="background:#f0f9ff;color:#0369a1;border-color:#bae6fd!important;font-size:.68rem;">').text(item.eqt_code).appendTo($el);
+            }
+            if (item.days !== null && item.days !== undefined) {
+                const daysLabel = item.days + 'd';
+                const urgent = item.days >= 30;
+                $('<span class="badge border" style="font-size:.68rem;' + (urgent ? 'background:#fff7ed;color:#c2410c;border-color:#fed7aa!important;' : 'background:#fefce8;color:#854d0e;border-color:#fde68a!important;') + '">').text(daysLabel).appendTo($el);
+            }
+            if (item.customer) {
+                $('<span class="text-muted ms-auto" style="font-size:.72rem;">').text(item.customer).appendTo($el);
+            }
+            return $el;
+        }
+
         // Initialise Select2 with AJAX source (in-yard containers only)
         $(inp).select2({
             theme: 'bootstrap-5',
@@ -2479,27 +2498,12 @@ initPhotoUploader({ fileInput: document.getElementById('outPhotoInput'), cameraI
                 processResults: data => data,
                 cache: true,
             },
-            // Format each dropdown option: container number + equipment code badge + days badge + customer
-            templateResult: function (item) {
-                if (item.loading) return item.text;
-                const $el = $('<span class="d-flex align-items-center gap-2 py-1">');
-                $('<strong class="font-monospace">').text(item.id || item.text).appendTo($el);
-                if (item.eqt_code) {
-                    $('<span class="badge border font-monospace" style="background:#f0f9ff;color:#0369a1;border-color:#bae6fd!important;font-size:.68rem;">').text(item.eqt_code).appendTo($el);
-                }
-                if (item.days !== null && item.days !== undefined) {
-                    const daysLabel = item.days + 'd';
-                    const urgent = item.days >= 30;
-                    $('<span class="badge border" style="font-size:.68rem;' + (urgent ? 'background:#fff7ed;color:#c2410c;border-color:#fed7aa!important;' : 'background:#fefce8;color:#854d0e;border-color:#fde68a!important;') + '">').text(daysLabel).appendTo($el);
-                }
-                if (item.customer) {
-                    $('<span class="text-muted ms-auto" style="font-size:.72rem;">').text(item.customer).appendTo($el);
-                }
-                return $el;
-            },
-            // When selected, show only the container number (keeps the field clean)
+            templateResult: gateOutResult,
+            // When selected, the same badges as the option, on one line
             templateSelection: function (item) {
-                return item.id || item.text;
+                // An option picked from the search keeps its badges; a preset value is just the number.
+                if (!item.eqt_code && !item.customer && (item.days === null || item.days === undefined)) return item.id || item.text;
+                return gateOutResult(item).removeClass('py-1').addClass('flex-nowrap').css({ overflow: 'hidden', width: '100%', paddingRight: '2.75rem' });
             },
         });
 

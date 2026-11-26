@@ -105,7 +105,7 @@
                         <th>Container No.</th>
                         <th>Job</th>
                         <th>Customer</th>
-                        <th>Inquiry</th>
+                        <th>Survey</th>
                         <th>Issue Date</th>
                         <th>Valid Until</th>
                         <th>Amount</th>
@@ -121,10 +121,10 @@
                         <td>@include('partials.job-badge', ['job' => $estimate->yardJob, 'mode' => 'cell'])</td>
                         <td class="small">{{ $estimate->customer->name ?? '-' }}</td>
                         <td>
-                            @if($estimate->inquiry)
-                                <a href="{{ route('inquiries.show', $estimate->inquiry) }}"
+                            @if($estimate->survey)
+                                <a href="{{ route('surveys.show', $estimate->survey) }}"
                                    class="badge bg-primary-subtle text-primary text-decoration-none">
-                                    {{ $estimate->inquiry->inquiry_no }}
+                                    {{ $estimate->survey->survey_no }}
                                 </a>
                             @else
                                 <span class="text-muted small">-</span>

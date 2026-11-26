@@ -4,12 +4,12 @@ namespace App\Observers;
 
 use Illuminate\Database\Eloquent\Model;
 
-class InquiryObserver extends AuditObserver
+class SurveyObserver extends AuditObserver
 {
     protected function getModule(): string            { return 'surveys'; }
     protected function getReference(Model $m): ?string
     {
-        return $m->inquiry_no ?? $m->container_no ?? null;
+        return $m->survey_no ?? $m->container_no ?? null;
     }
 
     protected function describeCreated(Model $m, ?string $ref): string

@@ -4,11 +4,11 @@ namespace Database\Seeders;
 
 use App\Models\Container;
 use App\Models\Customer;
-use App\Models\Inquiry;
+use App\Models\Survey;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 
-class InquirySeeder extends Seeder
+class SurveySeeder extends Seeder
 {
     public function run(): void
     {
@@ -20,11 +20,11 @@ class InquirySeeder extends Seeder
         $pil = Customer::where('code', 'PIL')->first();
 
         if (!$msk || !$cma || !$pil || !$inspector) {
-            $this->command->warn('InquirySeeder requires UserSeeder, CustomerSeeder, and ContainerSeeder to run first.');
+            $this->command->warn('SurveySeeder requires UserSeeder, CustomerSeeder, and ContainerSeeder to run first.');
             return;
         }
 
-        // Ensure extra containers exist for the sample inquiries
+        // Ensure extra containers exist for the sample surveys
         $extraContainers = [
             ['container_no' => 'HLXU3344556', 'size' => '40', 'type_code' => 'HC', 'customer_id' => $msk->id,
              'condition' => 'sound',        'cargo_status' => 'empty', 'status' => 'in_yard',
@@ -65,14 +65,14 @@ class InquirySeeder extends Seeder
         // damage_type:  dent, hole, crack, rust_corrosion, missing_part, broken, bent, delamination
         // severity:     minor, moderate, severe
 
-        $inquiries = [
+        $surveys = [
             [
-                'inquiry_no'            => 'INQ-0091',
+                'survey_no'            => 'INQ-0091',
                 'container_no'          => 'MSCU7890123',
                 'size'                  => '20',
                 'type_code'             => 'GP',
                 'customer_code'         => 'MSK',
-                'inquiry_type'          => 'damage_survey',
+                'survey_type'          => 'damage_survey',
                 'inspector_id'          => $inspector->id,
                 'inspection_date'       => now()->subDays(2)->toDateString(),
                 'priority'              => 'urgent',
@@ -90,12 +90,12 @@ class InquirySeeder extends Seeder
                 'checklist' => ['exterior_panels_inspected', 'floor_board_condition_checked', 'door_seals_gaskets_checked', 'photos_documented'],
             ],
             [
-                'inquiry_no'            => 'INQ-0090',
+                'survey_no'            => 'INQ-0090',
                 'container_no'          => 'HLXU3344556',
                 'size'                  => '40',
                 'type_code'             => 'HC',
                 'customer_code'         => 'MSK',
-                'inquiry_type'          => 'pre_trip_inspection',
+                'survey_type'          => 'pre_trip_inspection',
                 'inspector_id'          => $supervisor->id,
                 'inspection_date'       => now()->subDays(3)->toDateString(),
                 'priority'              => 'normal',
@@ -111,12 +111,12 @@ class InquirySeeder extends Seeder
                 'checklist' => ['exterior_panels_inspected', 'door_mechanism_tested', 'door_seals_gaskets_checked', 'roof_integrity_verified', 'corner_castings_inspected', 'csc_plate_visible_valid', 'photos_documented'],
             ],
             [
-                'inquiry_no'            => 'INQ-0089',
+                'survey_no'            => 'INQ-0089',
                 'container_no'          => 'CMAU9988776',
                 'size'                  => '40',
                 'type_code'             => 'GP',
                 'customer_code'         => 'CMA',
-                'inquiry_type'          => 'damage_survey',
+                'survey_type'          => 'damage_survey',
                 'inspector_id'          => $inspector->id,
                 'inspection_date'       => now()->subDays(4)->toDateString(),
                 'priority'              => 'urgent',
@@ -136,12 +136,12 @@ class InquirySeeder extends Seeder
                 'checklist' => ['exterior_panels_inspected', 'roof_integrity_verified', 'corner_castings_inspected', 'base_rails_cross_members', 'photos_documented'],
             ],
             [
-                'inquiry_no'            => 'INQ-0088',
+                'survey_no'            => 'INQ-0088',
                 'container_no'          => 'TGHU5551234',
                 'size'                  => '20',
                 'type_code'             => 'RF',
                 'customer_code'         => 'PIL',
-                'inquiry_type'          => 'repair_assessment',
+                'survey_type'          => 'repair_assessment',
                 'inspector_id'          => $inspector->id,
                 'inspection_date'       => now()->subDays(5)->toDateString(),
                 'priority'              => 'critical',
@@ -159,12 +159,12 @@ class InquirySeeder extends Seeder
                 'checklist' => ['exterior_panels_inspected', 'floor_board_condition_checked', 'door_mechanism_tested', 'door_seals_gaskets_checked', 'photos_documented'],
             ],
             [
-                'inquiry_no'            => 'INQ-0087',
+                'survey_no'            => 'INQ-0087',
                 'container_no'          => 'PILU3456782',
                 'size'                  => '20',
                 'type_code'             => 'GP',
                 'customer_code'         => 'PIL',
-                'inquiry_type'          => 'damage_survey',
+                'survey_type'          => 'damage_survey',
                 'inspector_id'          => $inspector->id,
                 'inspection_date'       => now()->subDays(6)->toDateString(),
                 'priority'              => 'normal',
@@ -180,12 +180,12 @@ class InquirySeeder extends Seeder
                 'checklist' => ['exterior_panels_inspected', 'floor_board_condition_checked', 'base_rails_cross_members', 'forklift_pockets_checked', 'photos_documented'],
             ],
             [
-                'inquiry_no'            => 'INQ-0086',
+                'survey_no'            => 'INQ-0086',
                 'container_no'          => 'MSKU2223344',
                 'size'                  => '40',
                 'type_code'             => 'HC',
                 'customer_code'         => 'MSK',
-                'inquiry_type'          => 'pre_trip_inspection',
+                'survey_type'          => 'pre_trip_inspection',
                 'inspector_id'          => $supervisor->id,
                 'inspection_date'       => now()->subDays(7)->toDateString(),
                 'priority'              => 'normal',
@@ -198,12 +198,12 @@ class InquirySeeder extends Seeder
                 'checklist' => ['exterior_panels_inspected', 'floor_board_condition_checked', 'door_mechanism_tested', 'door_seals_gaskets_checked', 'roof_integrity_verified', 'corner_castings_inspected', 'base_rails_cross_members', 'forklift_pockets_checked', 'csc_plate_visible_valid', 'photos_documented'],
             ],
             [
-                'inquiry_no'            => 'INQ-0085',
+                'survey_no'            => 'INQ-0085',
                 'container_no'          => 'PILU4567893',
                 'size'                  => '20',
                 'type_code'             => 'GP',
                 'customer_code'         => 'PIL',
-                'inquiry_type'          => 'condition_survey',
+                'survey_type'          => 'condition_survey',
                 'inspector_id'          => $inspector->id,
                 'inspection_date'       => now()->subDays(8)->toDateString(),
                 'priority'              => 'normal',
@@ -216,12 +216,12 @@ class InquirySeeder extends Seeder
                 'checklist' => ['exterior_panels_inspected', 'floor_board_condition_checked', 'door_mechanism_tested', 'door_seals_gaskets_checked', 'roof_integrity_verified', 'corner_castings_inspected', 'base_rails_cross_members', 'forklift_pockets_checked', 'csc_plate_visible_valid', 'photos_documented'],
             ],
             [
-                'inquiry_no'            => 'INQ-0084',
+                'survey_no'            => 'INQ-0084',
                 'container_no'          => 'CMAU5678904',
                 'size'                  => '40',
                 'type_code'             => 'GP',
                 'customer_code'         => 'CMA',
-                'inquiry_type'          => 'damage_survey',
+                'survey_type'          => 'damage_survey',
                 'inspector_id'          => $inspector->id,
                 'inspection_date'       => now()->subDays(10)->toDateString(),
                 'priority'              => 'normal',
@@ -254,21 +254,21 @@ class InquirySeeder extends Seeder
             'PIL' => $pil->id,
         ];
 
-        foreach ($inquiries as $data) {
-            if (Inquiry::where('inquiry_no', $data['inquiry_no'])->exists()) {
+        foreach ($surveys as $data) {
+            if (Survey::where('survey_no', $data['survey_no'])->exists()) {
                 continue;
             }
 
             $container = Container::where('container_no', $data['container_no'])->firstOrFail();
 
-            $inquiry = Inquiry::create([
-                'inquiry_no'            => $data['inquiry_no'],
+            $survey = Survey::create([
+                'survey_no'            => $data['survey_no'],
                 'container_id'          => $container->id,
                 'container_no'          => $data['container_no'],
                 'size'                  => $data['size'],
                 'type_code'             => $data['type_code'],
                 'customer_id'           => $customerMap[$data['customer_code']],
-                'inquiry_type'          => $data['inquiry_type'],
+                'survey_type'          => $data['survey_type'],
                 'inspector_id'          => $data['inspector_id'],
                 'inspection_date'       => $data['inspection_date'],
                 'priority'              => $data['priority'],
@@ -280,11 +280,11 @@ class InquirySeeder extends Seeder
             ]);
 
             foreach ($data['damages'] as $damage) {
-                $inquiry->damages()->create($damage);
+                $survey->damages()->create($damage);
             }
 
             foreach ($allChecklistItems as $item) {
-                $inquiry->checklists()->create([
+                $survey->checklists()->create([
                     'checklist_item' => $item,
                     'is_checked'     => in_array($item, $data['checklist']),
                 ]);

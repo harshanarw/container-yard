@@ -21,7 +21,7 @@ class RepairInvoiceSeeder extends Seeder
      */
     public function run(): void
     {
-        $estimates = Estimate::with('lineItems', 'customer', 'inquiry.container')
+        $estimates = Estimate::with('lineItems', 'customer', 'survey.container')
             ->where('status', 'approved')
             ->get();
 
@@ -37,7 +37,7 @@ class RepairInvoiceSeeder extends Seeder
         $created = 0;
 
         foreach ($estimates as $estimate) {
-            if (!$estimate->inquiry || !$estimate->inquiry->container || $estimate->lineItems->isEmpty()) {
+            if (!$estimate->survey || !$estimate->survey->container || $estimate->lineItems->isEmpty()) {
                 continue;
             }
 
@@ -73,6 +73,7 @@ class RepairInvoiceSeeder extends Seeder
                     'cedex_code'             => $line->cedex_code,
                     'description'            => $line->component ?? "Repair work item",
                     'qty'                    => $line->qty ?? 1,
+                    'measure_unit'             => $line->measure_unit,
                     'unit_price'             => $lineAmount, // Use total as unit price for simplicity
                     'tax_percentage'         => 18.00,
                     'line_amount'            => $lineAmount,
@@ -88,8 +89,8 @@ class RepairInvoiceSeeder extends Seeder
                 'invoice_no'      => $invoiceNo,
                 'estimate_id'     => $estimate->id,
                 'work_order_id'   => null,
-                'container_id'    => $estimate->inquiry->container_id,
-                'container_no'    => $estimate->inquiry->container->container_no,
+                'container_id'    => $estimate->survey->container_id,
+                'container_no'    => $estimate->survey->container->container_no,
                 'customer_id'     => $estimate->customer_id,
                 'invoice_date'    => $invoiceDate->toDateString(),
                 'due_date'        => $invoiceDate->addDays(30)->toDateString(),
@@ -101,7 +102,7 @@ class RepairInvoiceSeeder extends Seeder
                 'grand_total'     => $grandTotal,
                 'amount_paid'     => 0,
                 'balance_due'     => $grandTotal,
-                'notes'           => "Repair invoice for {$estimate->inquiry->container->container_no}",
+                'notes'           => "Repair invoice for {$estimate->survey->container->container_no}",
                 'created_by'      => $billingClerk->id,
                 'issued_by'       => null,
                 'issued_at'       => null,

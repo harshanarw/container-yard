@@ -20,7 +20,7 @@ return new class extends Migration
     public function down(): void
     {
         Schema::table('gate_movements', function (Blueprint $table) {
-            $table->dropForeignIdFor(\App\Models\Inquiry::class, 'survey_id');
+            $table->dropForeign(['survey_id']);
             $table->dropColumn('survey_id');
         });
     }

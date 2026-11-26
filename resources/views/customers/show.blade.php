@@ -59,8 +59,8 @@ $statusColor = $customer->status === 'active' ? 'success' : ($customer->status =
     </div>
     <div class="col-sm-3">
         <div class="card stat-card text-center py-3">
-            <div class="fs-4 fw-bold text-info">{{ $customer->inquiries_count }}</div>
-            <div class="text-muted small">Inquiries</div>
+            <div class="fs-4 fw-bold text-info">{{ $customer->surveys_count }}</div>
+            <div class="text-muted small">Surveys</div>
         </div>
     </div>
     <div class="col-sm-3">

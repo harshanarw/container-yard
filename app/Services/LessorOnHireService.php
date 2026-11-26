@@ -600,8 +600,9 @@ class LessorOnHireService
     /**
      * The last day of this visit's storage on a live invoice (draft, issued or
      * paid), from either the storage or the storage & handling invoices.
+     * Shared with the Rent Out screen (ContainerHireService::inspect).
      */
-    private function storageInvoicedThrough(Container $container, GateMovement $arrival): ?Carbon
+    public function storageInvoicedThrough(Container $container, GateMovement $arrival): ?Carbon
     {
         $from = $arrival->gate_in_time?->toDateString();
         $live = fn ($q) => $q->whereIn('status', ['draft', 'issued', 'paid']);

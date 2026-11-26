@@ -9,12 +9,20 @@ class MrCode extends Model
 {
     protected $table = 'mr_codes';
 
-    protected $fillable = ['type', 'code', 'name', 'description', 'is_active', 'sort_order'];
+    protected $fillable = ['type', 'code', 'name', 'description', 'is_active', 'is_iicl', 'iicl_revision', 'sort_order'];
 
     protected $casts = [
-        'is_active'  => 'boolean',
-        'sort_order' => 'integer',
+        'is_active'     => 'boolean',
+        'is_iicl'       => 'boolean',
+        'iicl_revision' => 'date',
+        'sort_order'    => 'integer',
     ];
+
+    /** The equipment this code applies to (IICL families), with per-family wording. */
+    public function families()
+    {
+        return $this->hasMany(MrCodeFamily::class);
+    }
 
     // Type constants
     const TYPE_LOCATION       = 'location';

@@ -65,12 +65,13 @@ class UpdateEstimateRequest extends FormRequest
             'line_items.*.component'       => ['required', 'string', 'max:255'],
             'line_items.*.repair_type'     => ['required', 'in:replace,repair,weld,straighten,clean_and_treat,paint'],
             'line_items.*.qty'             => ['required', 'numeric', 'min:0.01'],
+            'line_items.*.measure_unit'    => ['nullable', 'in:nos,lft,inches,sqft,lift'],
+            'line_items.*.mr_tariff_item_id' => ['nullable', 'exists:mr_tariff_items,id'],
+            // ISO 9897 location copied from the survey damage (RB23).
+            'line_items.*.location_cedex'  => ['nullable', 'string', 'size:4', 'regex:/^[A-Z][A-Z][0-9X][0-9XN]$/'],
             'line_items.*.unit_price'      => ['required', 'numeric', 'min:0'],
             'line_items.*.tax_percentage'  => ['nullable', 'numeric', 'min:0', 'max:100'],
 
-            'line_items.*.dim_length'      => ['nullable', 'numeric', 'min:0'],
-            'line_items.*.dim_width'       => ['nullable', 'numeric', 'min:0'],
-            'line_items.*.dim_uom'         => ['nullable', 'in:ft_in,cm,m'],
 
             'line_items.*.washing_tariff_id' => ['nullable', 'exists:washing_tariffs,id'],
             'line_items.*.wash_scope'        => ['nullable', 'in:internal,external'],

@@ -60,14 +60,23 @@ class UpdateSurveyRequest extends FormRequest
             'damages'                          => ['nullable', 'array'],
             'damages.*.id'                     => ['nullable', 'exists:damages,id'],
             'damages.*.location_code_id'       => ['nullable', 'exists:mr_codes,id'],
+            // ISO 9897 location (RB23), checked against the survey's box length.
+            'damages.*.location_cedex'         => $this->locationRule($this->route('survey')?->size),
             'damages.*.component_code_id'      => ['nullable', 'exists:mr_codes,id'],
             'damages.*.damage_code_id'         => ['nullable', 'exists:mr_codes,id'],
             'damages.*.repair_code_id'         => ['nullable', 'exists:mr_codes,id'],
             'damages.*.responsibility_code_id' => ['nullable', 'exists:mr_codes,id'],
-            'damages.*.severity'               => ['required', 'in:minor,moderate,severe'],
-            'damages.*.dim_length'             => ['nullable', 'numeric', 'min:0'],
-            'damages.*.dim_width'              => ['nullable', 'numeric', 'min:0'],
-            'damages.*.quantity'               => ['nullable', 'numeric', 'min:0'],
+            // Required while the yard grades damages (M&R Settings); else saved blank.
+            'damages.*.severity'               => [\App\Support\MrSettings::showSeverity() ? 'required' : 'nullable', 'in:minor,moderate,severe'],
+            // How the damage is measured and how much (App\Support\MeasureUnit):
+            // whole pieces, whole or half inches, any positive feet or square feet.
+            'damages.*.measure_unit'           => ['nullable', 'in:' . implode(',', \App\Support\MeasureUnit::codes())],
+            'damages.*.quantity'               => ['nullable', 'numeric', function (string $attribute, $value, \Closure $fail) {
+                $unit = $this->input(str_replace('.quantity', '.measure_unit', $attribute));
+                if ($error = \App\Support\MeasureUnit::quantityError($unit, $value)) {
+                    $fail($error);
+                }
+            }],
             'damages.*.description'            => ['nullable', 'string'],
 
             'checklist'             => ['nullable', 'array'],

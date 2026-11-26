@@ -26,12 +26,12 @@ class EstimateIssuedMail extends Mailable
     ) {
         $this->company = CompanySetting::current();
 
-        if ($this->estimate->attach_photos && $this->estimate->inquiry_id) {
-            $inquiry = $this->estimate->inquiry;
-            if ($inquiry) {
+        if ($this->estimate->attach_photos && $this->estimate->survey_id) {
+            $survey = $this->estimate->survey;
+            if ($survey) {
                 $this->photoCount =
-                    $inquiry->documents()->where('mime_type', 'like', 'image/%')->count()
-                    + $inquiry->photos()->count();
+                    $survey->documents()->where('mime_type', 'like', 'image/%')->count()
+                    + $survey->photos()->count();
             }
         }
     }

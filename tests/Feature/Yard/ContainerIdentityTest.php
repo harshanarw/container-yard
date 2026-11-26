@@ -4,7 +4,7 @@ namespace Tests\Feature\Yard;
 
 use App\Models\Container;
 use App\Models\GateMovement;
-use App\Models\Inquiry;
+use App\Models\Survey;
 use App\Services\ContainerInquiryService;
 use App\Services\ContainerMrStatusService;
 use App\Support\ContainerNumbers;
@@ -27,7 +27,7 @@ class ContainerIdentityTest extends FeatureTestCase
     private const OLD = 'OLDU1234565';
     private const NEW = 'NEWU7654321';
 
-    /** Arrival and an inquiry under the old number; master renumbered; departure under the new. */
+    /** Arrival and a survey under the old number; master renumbered; departure under the new. */
     private function renumberedVisit(): array
     {
         $box = Container::factory()->create(['container_no' => self::OLD, 'status' => 'in_yard']);
@@ -39,10 +39,10 @@ class ContainerIdentityTest extends FeatureTestCase
             'gate_in_time' => now()->subDays(10), 'created_by' => auth()->id(),
         ]);
 
-        $inquiry = Inquiry::create([
-            'inquiry_no' => 'INQ-ID-0001', 'container_id' => $box->id, 'container_no' => self::OLD,
+        $survey = Survey::create([
+            'survey_no' => 'INQ-ID-0001', 'container_id' => $box->id, 'container_no' => self::OLD,
             'size' => $box->size, 'type_code' => 'GP', 'customer_id' => $box->customer_id,
-            'inquiry_type' => 'condition_survey', 'created_by' => auth()->id(),
+            'survey_type' => 'condition_survey', 'created_by' => auth()->id(),
         ]);
 
         // The number changes on the master. Done directly, as the Container
@@ -60,10 +60,10 @@ class ContainerIdentityTest extends FeatureTestCase
         // Precondition: the two ends really carry different numbers.
         $this->assertNotSame($arrival->container_no, $departure->container_no);
 
-        return [$box, $arrival, $departure, $inquiry];
+        return [$box, $arrival, $departure, $survey];
     }
 
-    public function test_inquiry_history_reads_a_renumbered_box_as_one_visit(): void
+    public function test_container_inquiry_history_reads_a_renumbered_box_as_one_visit(): void
     {
         $this->actingAsSystemAdmin();
         [, $arrival, $departure] = $this->renumberedVisit();
@@ -79,7 +79,7 @@ class ContainerIdentityTest extends FeatureTestCase
         $this->assertSame($departure->id, $cycle['gate_out']?->id, 'The departure under the new number should close the visit.');
     }
 
-    public function test_the_inquiry_list_pairs_the_departure_with_the_arrival(): void
+    public function test_the_container_inquiry_list_pairs_the_departure_with_the_arrival(): void
     {
         $this->actingAsSystemAdmin();
         [, $arrival, $departure] = $this->renumberedVisit();
@@ -102,12 +102,12 @@ class ContainerIdentityTest extends FeatureTestCase
     public function test_records_made_under_the_former_number_stay_with_the_box(): void
     {
         $this->actingAsSystemAdmin();
-        [$box, , , $inquiry] = $this->renumberedVisit();
+        [$box, , , $survey] = $this->renumberedVisit();
 
-        $found = ContainerNumbers::whereBelongsTo(Inquiry::query(), $box)->pluck('id');
+        $found = ContainerNumbers::whereBelongsTo(Survey::query(), $box)->pluck('id');
 
-        $this->assertSame(self::OLD, $inquiry->container_no); // precondition: made under the old number
-        $this->assertTrue($found->contains($inquiry->id));
+        $this->assertSame(self::OLD, $survey->container_no); // precondition: made under the old number
+        $this->assertTrue($found->contains($survey->id));
     }
 
     public function test_a_row_with_no_container_id_still_matches_by_the_current_number(): void

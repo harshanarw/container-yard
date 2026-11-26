@@ -9,7 +9,7 @@ use App\Models\CompanySetting;
 use App\Models\Document;
 use App\Models\EstimateApprovalAction;
 use App\Models\EstimateLineItem;
-use App\Models\Inquiry;
+use App\Models\Survey;
 use App\Models\InternalNotificationEmail;
 use App\Models\PortalToken;
 use App\Services\ConfiguredMailer;
@@ -218,7 +218,7 @@ class PortalEstimateController extends Controller
             abort(404, 'Estimate not found.');
         }
 
-        $estimate->load(['container', 'customer', 'inquiry', 'lineItems.componentCode',
+        $estimate->load(['container', 'customer', 'survey', 'lineItems.componentCode',
                          'lineItems.chargeCode', 'lineItems.taxCode', 'createdBy']);
 
         return view('estimates.pdf', compact('estimate'));
@@ -313,15 +313,15 @@ class PortalEstimateController extends Controller
         }
 
         $company = CompanySetting::current();
-        $inquiry = $estimate->inquiry;
+        $survey = $estimate->survey;
 
         // New document-manager photos (polymorphic Document records)
-        $documents    = $inquiry
-            ? $inquiry->documents()->where('mime_type', 'like', 'image/%')->latest()->get()
+        $documents    = $survey
+            ? $survey->documents()->where('mime_type', 'like', 'image/%')->latest()->get()
             : collect();
 
-        // Legacy InquiryPhoto records
-        $legacyPhotos = $inquiry ? $inquiry->photos : collect();
+        // Legacy SurveyPhoto records
+        $legacyPhotos = $survey ? $survey->photos : collect();
 
         $totalCount = $documents->count() + $legacyPhotos->count();
 
@@ -333,12 +333,12 @@ class PortalEstimateController extends Controller
     {
         $portalToken = $this->resolveToken($token);
         $estimate    = $portalToken->tokenable;
-        $inquiry     = $estimate?->inquiry;
+        $survey     = $estimate?->survey;
 
-        abort_unless($inquiry, 404);
+        abort_unless($survey, 404);
         abort_unless(
-            $document->documentable_type === Inquiry::class
-            && $document->documentable_id === $inquiry->id
+            $document->documentable_type === Survey::class
+            && $document->documentable_id === $survey->id
             && $document->isImage(),
             403
         );
@@ -350,12 +350,12 @@ class PortalEstimateController extends Controller
     {
         $portalToken = $this->resolveToken($token);
         $estimate    = $portalToken->tokenable;
-        $inquiry     = $estimate?->inquiry;
+        $survey     = $estimate?->survey;
 
-        abort_unless($inquiry, 404);
+        abort_unless($survey, 404);
         abort_unless(
-            $document->documentable_type === Inquiry::class
-            && $document->documentable_id === $inquiry->id
+            $document->documentable_type === Survey::class
+            && $document->documentable_id === $survey->id
             && $document->isImage(),
             403
         );
@@ -367,12 +367,12 @@ class PortalEstimateController extends Controller
     {
         $portalToken = $this->resolveToken($token);
         $estimate    = $portalToken->tokenable;
-        $inquiry     = $estimate?->inquiry;
+        $survey     = $estimate?->survey;
 
-        abort_unless($inquiry, 404);
+        abort_unless($survey, 404);
 
-        $documents    = $inquiry->documents()->where('mime_type', 'like', 'image/%')->get();
-        $legacyPhotos = $inquiry->photos;
+        $documents    = $survey->documents()->where('mime_type', 'like', 'image/%')->get();
+        $legacyPhotos = $survey->photos;
 
         abort_if($documents->isEmpty() && $legacyPhotos->isEmpty(), 404, 'No photos available.');
 
@@ -388,7 +388,7 @@ class PortalEstimateController extends Controller
         if (class_exists('ZipArchive')) {
             // ZIP (preferred when extension is available)
             $archivePath  = $tempDir . '/' . $baseName . '.zip';
-            $downloadName = 'survey-photos-' . $estimate->estimate_no . '-' . $inquiry->inquiry_no . '.zip';
+            $downloadName = 'survey-photos-' . $estimate->estimate_no . '-' . $survey->survey_no . '.zip';
 
             $zip = new \ZipArchive();
             abort_unless($zip->open($archivePath, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) === true, 500);
@@ -429,7 +429,7 @@ class PortalEstimateController extends Controller
             // Fallback: tar.gz (no php-zip extension required)
             $tarPath      = $tempDir . '/' . $baseName . '.tar';
             $archivePath  = $tarPath . '.gz';
-            $downloadName = 'survey-photos-' . $estimate->estimate_no . '-' . $inquiry->inquiry_no . '.tar.gz';
+            $downloadName = 'survey-photos-' . $estimate->estimate_no . '-' . $survey->survey_no . '.tar.gz';
 
             $phar = new \PharData($tarPath);
 

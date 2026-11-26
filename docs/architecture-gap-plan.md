@@ -153,7 +153,7 @@ customer type. The consignee is a shipment detail.
 | G6.2 | **A master on its own claims to be in the yard**: `status` defaults to `in_yard`. | Schema default. Probe R6b. | Medium |
 | G6.3 | **`category` (owned / leased) is a label only** — no business logic reads it. All 1,930 rows are `consignee`. | No reference outside the model and views. | Medium |
 | G6.4 | **No asset details** for yard-owned boxes (purchase date, cost, supplier, asset no., disposal). | No such columns. | Medium |
-| G6.5 | **A yard-owned box never gated in cannot be rented** — a rental needs an open stay or a lease. | `ContainerHireService::guardOnHire`. Probe R6c. | High |
+| G6.5 | **A yard-owned box never gated in cannot be rented** — a rental needs an open stay or a lease. Since 25 Nov the Rent Out screen says so ("no open stay") and only offers yard-owned (owner = internal customer) and leased-in boxes. | `ContainerHireService::inspect`. Probe R6c. | High |
 | G6.6 | **A box arriving already on hire from a lessor has no screen.** `LessorOnHireService::onHire()` (gate-in + lease job) exists, but the screen only calls `onHireInYard()`. | `LessorOnHireController.php:65`. | Medium |
 | G6.7 | **Internal use** (the yard as party: storing its own boxes, internal rental) — hire plan Phase 7, not built; tied to G3.4. | Hire plan. | Medium |
 
@@ -681,6 +681,8 @@ Main job CCD-CT-00012   Customer: ABC Traders                    (gate-in type C
 | 1 | 1 — seal / gate-out from visit, seal-change reason (D9) | small–medium | live complaint, CODECO errors |
 | 2 | 8a — identity by id **(built 24 Nov)** | small–medium | no behaviour change; closes today's split from G7.1 |
 | 3 | 2 — job life cycle, gate-out sub-job warning (D5), open-sub-jobs dashboard (D3), sub-job numbering (D7/D20) **(2a built 24 Nov)** | medium | every later phase needs a trustworthy job tree |
+| 3b | Hire terms on leases and rentals (Rules 6.5 – 6.7): currency, rate tiers, part-month rule, P&L in base currency with the original beside it; per-diem retired **(built 25 Nov)** | small–medium | Container Hire Charges could price nothing: no screen wrote the tiers |
+| 3c | Rent Out offers only yard-owned and leased-in boxes (Rule 6.4); laden refused; customer required; visit panel as On-Hire In **(built 25 Nov)** | small | a line's own box could be let without a lease |
 | 4 | 8b — owner and custody | small–medium | renumbering needs a known owner (only 3 of 1,930 linked today); needs the prefix list entered (D18) |
 | 5 | 8c–8g — renumbering flow | medium | needs 8a, 8b and the sub-job life cycle; its charge is already job-costed (general invoice lines carry `yard_job_id`) |
 | 6 | 6 — job costing | medium | cheap once jobs close; makes Rule 5 visible |

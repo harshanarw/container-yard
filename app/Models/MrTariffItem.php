@@ -11,7 +11,7 @@ class MrTariffItem extends Model
         'weld', 'remove', 'paint', 'resecure', 'free',
     ];
 
-    const UNIT_TYPES = ['nos', 'lift', 'sqft', 'inches'];
+    const UNIT_TYPES = ['nos', 'lft', 'inches', 'sqft', 'lift'];
 
     protected $fillable = [
         'mr_tariff_header_id',

@@ -3,19 +3,20 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use App\Models\Concerns\HasCedexLocation;
 use Illuminate\Database\Eloquent\Model;
 
 class Damage extends Model
 {
-    use HasFactory;
+    use HasFactory, HasCedexLocation;
 
     protected $fillable = [
-        'inquiry_id',
-        'location_code_id', 'component_code_id', 'damage_code_id',
+        'survey_id',
+        'location_code_id', 'location_cedex', 'component_code_id', 'damage_code_id',
         'repair_code_id', 'material_code_id', 'responsibility_code_id',
         'location', 'damage_type', 'severity',
         'dimensions', 'dim_length', 'dim_width', 'dim_depth', 'dim_area', 'dim_uom',
-        'quantity', 'cedex_code', 'description',
+        'quantity', 'measure_unit', 'cedex_code', 'description',
         'repair_cost', 'repaired',
     ];
 
@@ -29,9 +30,9 @@ class Damage extends Model
         'quantity'    => 'decimal:2',
     ];
 
-    public function inquiry()
+    public function survey()
     {
-        return $this->belongsTo(Inquiry::class);
+        return $this->belongsTo(Survey::class);
     }
 
     public function locationCode()
@@ -69,11 +70,17 @@ class Damage extends Model
         return $this->hasOne(EstimateLineItem::class, 'damage_id');
     }
 
-    /** Generate CEDEX-compatible code string from the selected codes. */
+    /**
+     * Generate CEDEX-compatible code string from the selected codes.
+     *
+     * The location is the four-character ISO 9897 code (location_cedex,
+     * e.g. RB23); a damage recorded with only its face is written as the
+     * whole face, D -> DXXX (HasCedexLocation).
+     */
     public function buildCedexCode(): string
     {
         return implode('/', array_filter([
-            optional($this->locationCode)->code,
+            $this->cedexLocation(),
             optional($this->componentCode)->code,
             optional($this->damageCode)->code,
             optional($this->repairCode)->code,

@@ -403,7 +403,7 @@
                     <ul class="list-group list-group-flush small">
                         <li class="list-group-item d-flex justify-content-between">
                             <span class="text-muted">Inspections</span>
-                            <span class="fw-semibold">{{ $user->inspectedInquiries()->count() }}</span>
+                            <span class="fw-semibold">{{ $user->inspectedSurveys()->count() }}</span>
                         </li>
                         <li class="list-group-item d-flex justify-content-between">
                             <span class="text-muted">Estimates Created</span>

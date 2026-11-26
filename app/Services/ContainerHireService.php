@@ -103,8 +103,10 @@ class ContainerHireService
             //    than floating beside it.
             $lease   = LessorOnHire::where('container_id', $container->id)
                 ->where('status', 'active')->first();
+            // The stay's main job, never an earlier rental the latest gate-in
+            // (a hire return) happens to carry; inspect() shows the same one.
             $stayJob = $lease?->yardJob
-                ?? app(ContainerCustodyService::class)->visitJob($container);
+                ?? app(ContainerCustodyService::class)->visitJob($container)?->rootJob();
 
             $job = $this->openReletJob($container, $stayJob, $data, $onHireDate, $userId);
 
@@ -361,62 +363,192 @@ class ContainerHireService
         });
     }
 
+    // ── What may be rented out (Rule 6.4) ─────────────────────────────────────
+
+    /** Statuses a box can be rented out from: on the ground, not in repair. */
+    public const RENTABLE_STATUSES = ['in_yard', 'available'];
+
+    /**
+     * The party ids that mean "the yard owns this box": the Company Settings
+     * internal customer, and the managed `SELF` placeholder if one exists.
+     * Read without creating anything. Until Phase 7 gives the master an
+     * ownership field (G6.1), the master's owner is the only mark of it.
+     *
+     * @return int[]
+     */
+    public static function yardOwnerIds(): array
+    {
+        return array_values(array_unique(array_filter([
+            InternalPartyService::configuredId(),
+            \App\Models\Customer::where('code', InternalPartyService::CODE)->value('id'),
+        ])));
+    }
+
+    /**
+     * Everything the Rent Out screen shows when a container is picked, and
+     * the checks the save repeats.
+     *
+     * Only a box the yard may let can be rented out: one it holds under an
+     * active On-Hire In, or one it owns (the master's owner is the yard's own
+     * party). A shipping line's box on an ordinary stay is not the yard's to
+     * let. Blockers stop the rental; warnings are shown and the clerk may go on.
+     */
+    public function inspect(Container $container): array
+    {
+        $container->loadMissing('customer');
+
+        $lease = LessorOnHire::with(['yardJob.customer', 'lessor'])
+            ->where('container_id', $container->id)->where('status', 'active')->first();
+        $yardOwned = in_array((int) $container->customer_id, static::yardOwnerIds(), true);
+
+        $custody    = app(ContainerCustodyService::class);
+        $visitState = \App\Support\ContainerVisitState::for($container);
+        $lifecycle  = app(JobLifecycleService::class);
+
+        // The job the rental hangs under: the lease's, else the stay's main job.
+        $parent = $lease?->yardJob ?? $custody->visitJob($container)?->rootJob();
+        $parent?->loadMissing(['jobType', 'customer']);
+
+        $storage = YardStorage::where('container_id', $container->id)
+            ->whereNull('gate_out_date')
+            ->whereIn('hire_type', ['normal', 'resumed'])
+            ->orderBy('gate_in_date')
+            ->first();
+
+        $blockers = [];
+        $warnings = [];
+
+        if (! in_array($container->status, self::RENTABLE_STATUSES, true)) {
+            $blockers[] = "Container {$container->container_no} is not available in the yard (status: {$container->status}).";
+        }
+        if ($rental = ContainerHire::with('yardJob')->where('container_id', $container->id)->where('status', 'active')->first()) {
+            $blockers[] = 'It is already rented out (' . ($rental->yardJob?->job_no ?? 'rental #' . $rental->id) . '). Off-hire it first.';
+        }
+        if (! $lease && ! $yardOwned) {
+            $blockers[] = 'It belongs to ' . ($container->customer?->name ?? 'another party')
+                . ' and is not on hire to the yard. Only yard-owned boxes and boxes taken in on an On-Hire In can be rented out.';
+        }
+        if ($visitState->isLaden()) {
+            $blockers[] = 'The box is laden on this visit. A rental goes out empty: the cargo must be unloaded or transferred first.';
+        }
+        if ($yardOwned && ! $lease && ! $storage) {
+            $blockers[] = 'This yard-owned box has no open stay. Record its gate-in first.';
+        }
+        if ($parent && ! in_array($parent->status, [YardJob::STATUS_OPEN, YardJob::STATUS_IN_PROGRESS], true)) {
+            $blockers[] = "Its job {$parent->job_no} is " . strtolower(YardJob::statusLabel($parent->status))
+                . '. A rental can only start inside an open job.';
+        }
+        if ($parent && ($open = $lifecycle->openDescendants($parent))->isNotEmpty()) {
+            $blockers[] = "Job {$parent->job_no} has sub jobs still open: " . $lifecycle->describe($open) . '. Close them first.';
+        }
+
+        // Hire states ("On hire") say who holds the box, not its condition.
+        $hireStates = [\App\Support\MrStatusCatalogue::ON_HIRE, \App\Support\MrStatusCatalogue::LEASED_IN];
+        if ($container->mr_status && ! in_array($container->mr_status, $hireStates, true)
+            && ! ($container->export_ready && ! $container->mrStatusHasExpired())) {
+            $warnings[] = 'M&R: ' . \App\Support\MrStatusCatalogue::label($container->mr_status, $container->mr_lane)
+                . '. The box is not marked export ready; check its condition before letting it go.';
+        }
+        if (! $parent && ($lease || $yardOwned)) {
+            $warnings[] = 'No job found for this box. The rental will be a job of its own, not a sub job.';
+        }
+
+        // Earliest on-hire day. Under a lease: the lease's start, and not inside
+        // an earlier rental of it. Yard-owned: the stay's start, after any
+        // storage already invoiced.
+        $invoicedThrough = null;
+        if ($lease) {
+            $lastOff = ContainerHire::where('lessor_on_hire_id', $lease->id)
+                ->where('status', 'completed')->max('off_hire_date');
+            $earliest = collect([$lease->on_hire_date, $lastOff ? Carbon::parse($lastOff) : null])
+                ->filter()->max();
+        } else {
+            $arrival = $custody->latestGateIn($container);
+            $invoicedThrough = $arrival ? app(LessorOnHireService::class)->storageInvoicedThrough($container, $arrival) : null;
+            $earliest = collect([$storage?->gate_in_date, $invoicedThrough?->copy()->addDay()])->filter()->max();
+        }
+
+        $type = YardJobType::where('job_type_code', 'CONTAINER_RELET')->first();
+
+        return [
+            'container' => [
+                'id'           => $container->id,
+                'container_no' => $container->container_no,
+                'size_type'    => trim($container->size . "' " . $container->type_code),
+                'condition'    => $container->condition ? ucfirst(str_replace('_', ' ', $container->condition)) : null,
+                'cargo_status' => ucfirst($visitState->cargoStatus),
+                'mr_status'    => $container->mr_status
+                    ? \App\Support\MrStatusCatalogue::label($container->mr_status, $container->mr_lane)
+                    : null,
+                'owner'        => $container->customer?->name,
+            ],
+            'source' => $lease ? 'lease' : ($yardOwned ? 'yard_owned' : null),
+            'lease'  => $lease ? [
+                'job_no'       => $lease->yardJob?->job_no,
+                'lessor'       => $lease->lessor?->name,
+                'on_hire_date' => $lease->on_hire_date?->format('d M Y'),
+                'url'          => route('yard.lessor-hires.show', $lease),
+            ] : null,
+            'parent_job' => $parent ? [
+                'job_no' => $parent->job_no,
+                'type'   => $parent->jobType?->job_type_name ?? $parent->job_type_code,
+                'status' => YardJob::statusLabel($parent->status),
+                'badge'  => YardJob::statusBadgeClass($parent->status),
+                'url'    => route('yard.jobs.show', $parent),
+            ] : null,
+            'sub_jobs' => $parent ? $parent->descendants()->load(['jobType', 'customer'])->map(fn (YardJob $j) => [
+                'job_no' => $j->job_no,
+                'type'   => $j->jobType?->job_type_name ?? $j->job_type_code,
+                'party'  => $j->customer?->name,
+                'status' => YardJob::statusLabel($j->status),
+                'badge'  => YardJob::statusBadgeClass($j->status),
+                'url'    => route('yard.jobs.show', $j),
+            ])->values()->all() : [],
+            'storage' => (! $lease && $storage) ? [
+                'since'     => $storage->billing_gate_in_date?->format('d M Y'),
+                'customer'  => $storage->customer?->name,
+            ] : null,
+            'invoiced_through' => $invoicedThrough?->format('d M Y'),
+            'earliest_on_hire' => $earliest ? Carbon::parse($earliest)->toDateString() : null,
+            'next_job_no'      => $type ? YardJob::generateJobNo($type, $parent)['job_no'] : null,
+            'blockers'         => $blockers,
+            'warnings'         => $warnings,
+        ];
+    }
+
+    /**
+     * Why this on-hire date cannot be used, or null when it can. A future date
+     * is refused by the screen's validation; backdating is allowed.
+     */
+    public function onHireDateError(array $inspection, Carbon $onHireDate): ?string
+    {
+        $earliest = $inspection['earliest_on_hire'];
+
+        if ($earliest && $onHireDate->copy()->startOfDay()->lt(Carbon::parse($earliest))) {
+            $from = Carbon::parse($earliest)->format('d M Y');
+
+            return match (true) {
+                $inspection['source'] === 'lease' => "The on-hire date cannot be before {$from}: the lease starts then, or an earlier rental of it ran until then.",
+                (bool) $inspection['invoiced_through'] => "The on-hire date must be after {$inspection['invoiced_through']}, the last day of storage already invoiced.",
+                default => "The on-hire date cannot be before the box's gate-in ({$from}).",
+            };
+        }
+
+        return null;
+    }
+
     // ── Guards ────────────────────────────────────────────────────────────────
 
     private function guardOnHire(Container $container, Carbon $onHireDate): void
     {
-        if (!in_array($container->status, ['in_yard', 'available'], true)) {
-            throw new \RuntimeException(
-                'Only containers currently in the yard (in-yard or available) can be put on hire.'
-            );
+        $inspection = $this->inspect($container);
+
+        if ($inspection['blockers']) {
+            throw new \RuntimeException(implode(' ', $inspection['blockers']));
         }
 
-        if ($container->activeHire()->exists()) {
-            throw new \RuntimeException(
-                'This container already has an active hire. Complete or cancel it first.'
-            );
-        }
-
-        // A lease-in has already suspended the line's storage and left a
-        // zero-rated `lease_in` row in its place, so a letting made under one
-        // has no billable stay to split -- and needs none. Storage stays
-        // suspended for the whole lease whether the box is out with a renter or
-        // on the ground.
-        $lease = LessorOnHire::where('container_id', $container->id)
-            ->where('status', 'active')->first();
-
-        // Without a lease there must be an open stay to split. A letting that
-        // cannot find the stay it is interrupting would leave the original
-        // customer billed for storage while somebody else has the container.
-        $hasOpenStorage = YardStorage::where('container_id', $container->id)
-            ->whereNull('gate_out_date')
-            ->whereIn('hire_type', ['normal', 'resumed'])
-            ->exists();
-
-        if (! $hasOpenStorage && ! $lease) {
-            throw new \RuntimeException(
-                'No open storage record found for this container. '
-                . 'Ensure the container has been gated in before initiating a hire.'
-            );
-        }
-
-        // On-hire date may equal the gate-in date (same-day hire) but not
-        // precede it. Under a lease the comparison is against the lease's own
-        // start: the `normal` row it replaced is closed, so asking that row for
-        // the earliest gate-in would find nothing and skip the check.
-        $earliestGateIn = $hasOpenStorage
-            ? YardStorage::where('container_id', $container->id)
-                ->whereNull('gate_out_date')
-                ->whereIn('hire_type', ['normal', 'resumed'])
-                ->min('gate_in_date')
-            : $lease?->on_hire_date?->toDateString();
-
-        if ($earliestGateIn && $onHireDate->lt(Carbon::parse($earliestGateIn))) {
-            throw new \RuntimeException(
-                'On-hire date cannot be before the container\'s gate-in date ('
-                . Carbon::parse($earliestGateIn)->format('d M Y') . '). '
-                . 'Same-day hire (on the gate-in date) is allowed - the original customer then accrues no storage.'
-            );
+        if ($error = $this->onHireDateError($inspection, $onHireDate)) {
+            throw new \RuntimeException($error);
         }
     }
 

@@ -350,7 +350,7 @@ $statusColors = [
                 @foreach($workOrder->lines as $i => $line)
                 <tr class="{{ $line->qc_status === 'failed' ? 'table-danger' : ($line->qc_status === 'passed' ? 'table-success bg-opacity-25' : '') }}">
                     <td class="text-muted small">{{ $i + 1 }}</td>
-                    <td class="small">{{ $line->locationCode?->code ?? '-' }}</td>
+                    <td class="small font-monospace" title="{{ $line->cedexLocationLabel() }}">{{ $line->cedexLocation() ?? '-' }}</td>
                     <td class="small fw-semibold">{{ $line->componentCode?->code ?? '-' }}</td>
                     <td class="small">{{ $line->damageCode?->code ?? '-' }}</td>
                     <td class="small">{{ $line->repairCode?->code ?? '-' }}</td>
@@ -430,7 +430,7 @@ $statusColors = [
                         @foreach($workOrder->lines as $i => $line)
                         <tr class="qc-line-row" id="qc-row-{{ $line->id }}">
                             <td class="text-muted">{{ $i + 1 }}</td>
-                            <td class="small">{{ $line->locationCode?->code ?? '-' }}</td>
+                            <td class="small font-monospace" title="{{ $line->cedexLocationLabel() }}">{{ $line->cedexLocation() ?? '-' }}</td>
                             <td class="small fw-semibold">
                                 {{ $line->componentCode?->code ?? '-' }}
                                 @if($line->componentCode?->name)

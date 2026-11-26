@@ -5,7 +5,7 @@ namespace Database\Seeders;
 use App\Models\Container;
 use App\Models\Customer;
 use App\Models\Estimate;
-use App\Models\Inquiry;
+use App\Models\Survey;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 
@@ -95,8 +95,8 @@ class EstimateSeeder extends Seeder
             );
         }
 
-        // ── Resolve inquiries (by inquiry_no) ──────────────────────────────
-        $inq = fn (string $no) => Inquiry::where('inquiry_no', $no)->first();
+        // ── Resolve surveys (by survey_no) ──────────────────────────────
+        $inq = fn (string $no) => Survey::where('survey_no', $no)->first();
 
         // ── Estimate definitions (matching the original dummy data) ─────────
         // Amounts use 8% tax throughout.
@@ -109,7 +109,7 @@ class EstimateSeeder extends Seeder
                 'customer_id'    => $cma->id,
                 'size'           => '40',
                 'type_code'      => 'GP',
-                'inquiry_no'     => 'INQ-0089',
+                'survey_no'     => 'INQ-0089',
                 'estimate_date'  => '2026-02-26',
                 'valid_until'    => '2026-03-27',
                 'currency'       => 'LKR',
@@ -137,7 +137,7 @@ class EstimateSeeder extends Seeder
                 'customer_id'    => $pil->id,
                 'size'           => '20',
                 'type_code'      => 'RF',
-                'inquiry_no'     => 'INQ-0088',
+                'survey_no'     => 'INQ-0088',
                 'estimate_date'  => '2026-02-25',
                 'valid_until'    => '2026-03-26',
                 'currency'       => 'LKR',
@@ -164,7 +164,7 @@ class EstimateSeeder extends Seeder
                 'customer_id'    => $msk->id,
                 'size'           => '20',
                 'type_code'      => 'GP',
-                'inquiry_no'     => 'INQ-0091',
+                'survey_no'     => 'INQ-0091',
                 'estimate_date'  => '2026-02-24',
                 'valid_until'    => '2026-03-25',
                 'currency'       => 'LKR',
@@ -194,7 +194,7 @@ class EstimateSeeder extends Seeder
                 'customer_id'    => $msk->id,
                 'size'           => '40',
                 'type_code'      => 'HC',
-                'inquiry_no'     => 'INQ-0086',
+                'survey_no'     => 'INQ-0086',
                 'estimate_date'  => '2026-02-23',
                 'valid_until'    => '2026-03-24',
                 'currency'       => 'LKR',
@@ -213,14 +213,14 @@ class EstimateSeeder extends Seeder
                 ],
             ],
 
-            // RE-0040 — Evergreen | EVGU7654321 | no matching inquiry | Approved | LKR 648.00
+            // RE-0040 — Evergreen | EVGU7654321 | no matching survey | Approved | LKR 648.00
             [
                 'estimate_no'    => 'RE-0040',
                 'container_no'   => 'EVGU7654321',
                 'customer_id'    => $evg->id,
                 'size'           => '40',
                 'type_code'      => 'GP',
-                'inquiry_no'     => null,
+                'survey_no'     => null,
                 'estimate_date'  => '2026-02-22',
                 'valid_until'    => '2026-03-23',
                 'currency'       => 'LKR',
@@ -242,14 +242,14 @@ class EstimateSeeder extends Seeder
                 ],
             ],
 
-            // RE-0039 — ZIM | ZIMU5432109 | no matching inquiry | Completed | LKR 1,620.00
+            // RE-0039 — ZIM | ZIMU5432109 | no matching survey | Completed | LKR 1,620.00
             [
                 'estimate_no'    => 'RE-0039',
                 'container_no'   => 'ZIMU5432109',
                 'customer_id'    => $zim->id,
                 'size'           => '40',
                 'type_code'      => 'GP',
-                'inquiry_no'     => null,
+                'survey_no'     => null,
                 'estimate_date'  => '2026-02-20',
                 'valid_until'    => '2026-03-21',
                 'currency'       => 'LKR',
@@ -271,14 +271,14 @@ class EstimateSeeder extends Seeder
                 ],
             ],
 
-            // RE-0038 — Hapag-Lloyd | HLXU3334455 | no inquiry | Rejected | LKR 756.00
+            // RE-0038 — Hapag-Lloyd | HLXU3334455 | no survey | Rejected | LKR 756.00
             [
                 'estimate_no'    => 'RE-0038',
                 'container_no'   => 'HLXU3334455',
                 'customer_id'    => $hlx->id,
                 'size'           => '20',
                 'type_code'      => 'GP',
-                'inquiry_no'     => null,
+                'survey_no'     => null,
                 'estimate_date'  => '2026-02-18',
                 'valid_until'    => '2026-03-19',
                 'currency'       => 'LKR',
@@ -307,11 +307,11 @@ class EstimateSeeder extends Seeder
             }
 
             $container = Container::where('container_no', $data['container_no'])->firstOrFail();
-            $inquiry   = $data['inquiry_no'] ? $inq($data['inquiry_no']) : null;
+            $survey   = $data['survey_no'] ? $inq($data['survey_no']) : null;
 
             $estimate = Estimate::create([
                 'estimate_no'     => $data['estimate_no'],
-                'inquiry_id'      => $inquiry?->id,
+                'survey_id'      => $survey?->id,
                 'container_id'    => $container->id,
                 'container_no'    => $data['container_no'],
                 'customer_id'     => $data['customer_id'],

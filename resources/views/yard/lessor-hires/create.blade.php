@@ -63,21 +63,29 @@
                 <label class="form-label fw-semibold">Expected Off-Hire <span class="text-muted fw-normal">(optional)</span></label>
                 <input type="date" name="expected_off_hire_date" class="form-control" value="{{ old('expected_off_hire_date') }}">
             </div>
-            <div class="col-md-3">
+            <div class="col-md-6">
                 <label class="form-label fw-semibold">Hire Reference</label>
                 <input type="text" name="hire_reference" class="form-control" maxlength="100" value="{{ old('hire_reference') }}">
-            </div>
-            <div class="col-md-3">
-                <label class="form-label fw-semibold">Per-Diem Rate <span class="text-muted fw-normal">(optional)</span></label>
-                <input type="number" step="0.01" min="0" name="per_diem_rate" class="form-control" value="{{ old('per_diem_rate') }}" placeholder="For future accrual">
             </div>
             <div class="col-12">
                 <label class="form-label fw-semibold">Notes</label>
                 <textarea name="notes" class="form-control" rows="2">{{ old('notes') }}</textarea>
             </div>
+
+            {{-- The lessor's terms (Rule 6.5). Optional now: often agreed later. --}}
+            <div class="col-12">
+                <div class="card border-secondary-subtle">
+                    <div class="card-header py-2 small fw-semibold"><i class="bi bi-cash-coin me-1 text-primary"></i>Hire Terms with the lessor
+                        <span class="text-muted fw-normal">(optional now; can be added later from the lease)</span></div>
+                    <div class="card-body">
+                        @include('yard.partials.hire-terms-fields', ['agreement' => null, 'party' => 'the lessor'])
+                    </div>
+                </div>
+            </div>
+
             <div class="col-12">
                 <div class="alert alert-info small mb-3">
-                    <i class="bi bi-info-circle me-1"></i>On save a job opens for this on-hire. Enter the lessor's fee as a <strong>supplier invoice or payment voucher</strong> and pick this job in its <em>Job (costing)</em> field - the cost then appears on the job's P&amp;L.
+                    <i class="bi bi-info-circle me-1"></i>On save a job opens for this on-hire. Its cost builds up daily on the job's P&amp;L from these terms until the lessor's invoice is raised under <em>Finance → Payables → Container Hire Charges</em>, which prices from the same terms.
                 </div>
                 <button type="submit" id="leaseSubmit" class="btn btn-primary px-4"><i class="bi bi-check-circle me-1"></i>Open On-Hire</button>
                 <a href="{{ route('yard.lessor-hires.index') }}" class="btn btn-outline-secondary">Cancel</a>
@@ -226,7 +234,7 @@
             placeholder: 'Type to search containers in yard…',
             allowClear: true,
             templateResult: containerResult,
-            templateSelection: item => (item.element && item.element.dataset.no) || item.text,
+            templateSelection: item => { const $e = containerResult(item); return typeof $e === 'string' || !$e ? $e : $e.removeClass('py-1 flex-wrap').addClass('flex-nowrap').css({ overflow: 'hidden', width: '100%', paddingRight: '2.75rem' }); },  // The picked box keeps its option's badges, on one line.
             // Match on the container number only, like the Gate Out search.
             matcher: function (params, data) {
                 const term = $.trim(params.term || '').toUpperCase();

@@ -49,7 +49,7 @@ class RepairInvoiceController extends Controller
 
     public function create()
     {
-        $approvedEstimates = \App\Models\Estimate::with('inquiry.container', 'customer')
+        $approvedEstimates = \App\Models\Estimate::with('survey.container', 'customer')
             ->where('status', 'approved')
             ->whereDoesntHave('repairInvoices')
             ->orderByDesc('created_at')
@@ -67,7 +67,7 @@ class RepairInvoiceController extends Controller
             'notes'       => 'nullable|string|max:500',
         ]);
 
-        $estimate = \App\Models\Estimate::with('inquiry.container', 'customer', 'lineItems.taxCode')->findOrFail($validated['estimate_id']);
+        $estimate = \App\Models\Estimate::with('survey.container', 'customer', 'lineItems.taxCode')->findOrFail($validated['estimate_id']);
 
         if ($estimate->status !== 'approved') {
             return back()->withErrors(['estimate_id' => 'Only approved estimates can generate repair invoices.'])->withInput();
@@ -125,6 +125,7 @@ class RepairInvoiceController extends Controller
                 'container_no'          => $estimate->container_no,
                 'repair_category_id'    => $line->repair_category_id,
                 'location_code_id'      => $line->location_code_id,
+                'location_cedex'        => $line->location_cedex,
                 'component_code_id'     => $line->component_code_id,
                 'damage_code_id'        => $line->damage_code_id,
                 'repair_code_id'        => $line->repair_code_id,
@@ -135,6 +136,7 @@ class RepairInvoiceController extends Controller
                 'cedex_code'            => $line->cedex_code,
                 'description'           => $line->component ?? 'Repair work item',
                 'qty'                   => $line->qty ?? 1,
+                'measure_unit'            => $line->measure_unit,
                 'unit_price'            => $lineAmount,
                 'tax_percentage'        => $t1Rate + $t2Rate,
                 'line_amount'           => $lineAmount,

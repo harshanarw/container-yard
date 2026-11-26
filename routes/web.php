@@ -18,7 +18,6 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\EquipmentTypeController;
 use App\Http\Controllers\EstimateController;
-use App\Http\Controllers\InquiryController;
 use App\Http\Controllers\SurveyController;
 use App\Http\Controllers\WorkOrderController;
 use App\Http\Controllers\RepairInvoiceController;
@@ -149,21 +148,28 @@ Route::middleware(['auth'])->group(function () {
     Route::post('container-bookings/{containerBooking}/cancel', [\App\Http\Controllers\ContainerBookingController::class, 'cancel'])->name('container-bookings.cancel');
     Route::delete('container-bookings/{containerBooking}', [\App\Http\Controllers\ContainerBookingController::class, 'destroy'])->name('container-bookings.destroy');
 
-    // Container Surveys (formerly Inquiries)
+    // Container Surveys (once called Inquiries; renamed in 000325)
+    // Before the resource, or "measure-hint" would be read as a survey id.
+    Route::get('surveys/measure-hint', [SurveyController::class, 'measureHint'])->name('surveys.measure-hint');
+    Route::get('surveys/lookup',       [SurveyController::class, 'lookup'])->name('surveys.lookup');
+    // M&R code pickers on the damage rows: search, IICL combination check, quick entry (Phase 4).
+    Route::get('surveys/codes/catalog', [\App\Http\Controllers\MrCodePickerController::class, 'catalog'])->name('surveys.codes.catalog');
+    Route::get('surveys/codes/rules',   [\App\Http\Controllers\MrCodePickerController::class, 'rules'])->name('surveys.codes.rules');
+    Route::get('surveys/codes/search', [\App\Http\Controllers\MrCodePickerController::class, 'search'])->name('surveys.codes.search');
+    Route::get('surveys/codes/check',  [\App\Http\Controllers\MrCodePickerController::class, 'check'])->name('surveys.codes.check');
+    Route::get('surveys/codes/quick',  [\App\Http\Controllers\MrCodePickerController::class, 'quick'])->name('surveys.codes.quick');
     Route::resource('surveys', SurveyController::class);
     Route::delete('surveys/{survey}/photos/{photo}', [SurveyController::class, 'destroyPhoto'])->name('surveys.photos.destroy');
     Route::get('surveys/{survey}/pdf',             [SurveyController::class, 'pdf'])->name('surveys.pdf');
 
     // Container Inquiries (legacy — kept for backward compatibility with estimates)
-    Route::resource('inquiries', InquiryController::class);
-    Route::delete('inquiries/{inquiry}/photos/{photo}', [InquiryController::class, 'destroyPhoto'])->name('inquiries.photos.destroy');
 
     // Repair Estimates
     Route::get('estimates/resolve-charge-code', [EstimateController::class, 'resolveChargeCode'])->name('estimates.resolve-charge-code');
     Route::get('estimates/exchange-rate',        [EstimateController::class, 'exchangeRateLookup'])->name('estimates.exchange-rate');
     Route::get('estimates/washing-lookup',       [EstimateController::class, 'washingLookup'])->name('estimates.washing-lookup');
     Route::resource('estimates', EstimateController::class);
-    Route::get('estimates/import-damages/{inquiry}',   [EstimateController::class, 'importDamages'])->name('estimates.import-damages');
+    Route::get('estimates/import-damages/{survey}',   [EstimateController::class, 'importDamages'])->name('estimates.import-damages');
     Route::post('estimates/{estimate}/send',           [EstimateController::class, 'send'])->name('estimates.send');
     Route::post('estimates/{estimate}/send-reminder',  [EstimateController::class, 'sendReminder'])->name('estimates.send-reminder');
     Route::patch('estimates/{estimate}/revoke-token',  [EstimateController::class, 'revokeToken'])->name('estimates.revoke-token');
@@ -245,12 +251,17 @@ Route::middleware(['auth'])->group(function () {
     Route::prefix('yard/hires')->name('yard.hires.')->group(function () {
         Route::get('/',                              [ContainerHireController::class, 'index'])->name('index');
         Route::get('/create',                        [ContainerHireController::class, 'create'])->name('create');
+        Route::get('/lookup',                        [ContainerHireController::class, 'lookup'])->name('lookup');
         Route::post('/',                             [ContainerHireController::class, 'store'])->name('store');
         Route::get('/{hire}',                        [ContainerHireController::class, 'show'])->name('show');
         Route::get('/{hire}/off-hire',               [ContainerHireController::class, 'offHireForm'])->name('off-hire');
         Route::post('/{hire}/off-hire',              [ContainerHireController::class, 'processOffHire'])->name('off-hire.process');
         Route::post('/{hire}/cancel',                [ContainerHireController::class, 'cancel'])->name('cancel');
+        Route::put('/{hire}/terms',                  [ContainerHireController::class, 'updateTerms'])->name('terms');
     });
+
+    // Hire terms preview: what N days cost on the terms being typed (both directions)
+    Route::post('yard/hire-terms/preview', [\App\Http\Controllers\HireTermsController::class, 'preview'])->name('yard.hire-terms.preview');
 
     // Cargo Rental / Container Substitution ("cross-stuffing")
     Route::prefix('yard/cargo-transfers')->name('yard.cargo-transfers.')->group(function () {
@@ -269,6 +280,7 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/lookup',              [\App\Http\Controllers\LessorOnHireController::class, 'lookup'])->name('lookup');
         Route::get('/{lessorHire}',        [\App\Http\Controllers\LessorOnHireController::class, 'show'])->name('show');
         Route::post('/{lessorHire}/off-hire', [\App\Http\Controllers\LessorOnHireController::class, 'offHire'])->name('off-hire');
+        Route::put('/{lessorHire}/terms',     [\App\Http\Controllers\LessorOnHireController::class, 'updateTerms'])->name('terms');
     });
 
     // Yard Jobs
@@ -996,6 +1008,10 @@ Route::middleware(['auth'])->group(function () {
     Route::prefix('settings')->name('settings.')->group(function () {
         Route::get('/',  [SettingController::class, 'index'])->name('index');
         Route::post('/', [SettingController::class, 'update'])->name('update');
+
+        // M&R Settings (App\Support\MrSettings)
+        Route::get('mr',  [\App\Http\Controllers\MrSettingController::class, 'index'])->name('mr.index');
+        Route::post('mr', [\App\Http\Controllers\MrSettingController::class, 'update'])->name('mr.update');
 
         // Email Configuration
         Route::prefix('email-config')->name('email-config.')->group(function () {

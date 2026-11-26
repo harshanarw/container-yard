@@ -66,6 +66,7 @@ class ReletSubJobTest extends FeatureTestCase
 
     public function test_a_re_let_opens_its_own_job(): void
     {
+        $this->lease();
         $hire = $this->reLet();
 
         $this->assertNotNull($hire->yard_job_id, 'The revenue needs somewhere to sit.');
@@ -79,6 +80,7 @@ class ReletSubJobTest extends FeatureTestCase
      */
     public function test_the_re_let_job_is_receivable_from_the_renter(): void
     {
+        $this->lease();
         $job = $this->reLet()->yardJob;
 
         $this->assertTrue($job->isReceivable());
@@ -99,9 +101,16 @@ class ReletSubJobTest extends FeatureTestCase
         $this->assertTrue($hire->isUnderLease());
     }
 
-    /** Without a lease the letting still sits inside the visit, not beside it. */
+    /**
+     * Without a lease the letting still sits inside the visit, not beside it.
+     * Only a yard-owned box can be let without one (Rule 6.4), so the owner
+     * here is the yard's own party.
+     */
     public function test_a_re_let_with_no_lease_is_parented_to_the_stay(): void
     {
+        \App\Models\CompanySetting::current()->update(['internal_customer_id' => $this->line->id]);
+        \Illuminate\Support\Facades\Cache::flush();
+
         $stay = $this->stayJob();
         $hire = $this->reLet();
 
@@ -168,6 +177,7 @@ class ReletSubJobTest extends FeatureTestCase
      */
     public function test_the_renting_party_is_reachable_from_a_movement(): void
     {
+        $this->lease();
         $hire = $this->reLet();
 
         $movement = GateMovement::create([
@@ -200,6 +210,11 @@ class ReletSubJobTest extends FeatureTestCase
      */
     public function test_an_internal_re_let_records_the_hire_without_a_job(): void
     {
+        // Under a lease: a line's box on its stay is not the yard's to let.
+        // (The Rent Out screen now requires a customer; the service still
+        // accepts none, for lettings recorded before that.)
+        $this->lease();
+
         $hire = app(ContainerHireService::class)->onHire(
             $this->container->fresh(),
             ['on_hire_date' => '2026-09-25', 'hire_customer_id' => null],

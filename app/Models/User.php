@@ -62,9 +62,9 @@ class User extends Authenticatable
     }
 
     // Relationships
-    public function inspectedInquiries()
+    public function inspectedSurveys()
     {
-        return $this->hasMany(Inquiry::class, 'inspector_id');
+        return $this->hasMany(Survey::class, 'inspector_id');
     }
 
     public function createdEstimates()

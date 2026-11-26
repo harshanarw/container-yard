@@ -241,8 +241,8 @@
             <div class="{{ $hasStorage ? 'col-6' : 'col-6 col-md-3' }}">
                 <div class="card stat-card stat-card-mini h-100 kpi-animate" style="animation-delay:.44s">
                     <div class="card-body py-3">
-                        <div class="text-muted small">Open Inquiries</div>
-                        <div class="fs-5 fw-bold text-warning count-up" data-target="{{ $stats['open_inquiries'] }}">0</div>
+                        <div class="text-muted small">Open Surveys</div>
+                        <div class="fs-5 fw-bold text-warning count-up" data-target="{{ $stats['open_surveys'] }}">0</div>
                     </div>
                 </div>
             </div>
@@ -511,33 +511,33 @@
 <!-- ── Row: Pending Items ── -->
 <div class="row g-3">
 
-    <!-- Open Inquiries -->
+    <!-- Open Surveys -->
     <div class="col-lg-6">
         <div class="card content-card">
             <div class="card-header d-flex justify-content-between align-items-center">
-                <span><i class="bi bi-card-checklist me-2 text-warning"></i>Open Inquiries</span>
-                <a href="{{ route('inquiries.index') }}" class="btn btn-outline-warning btn-sm">View All</a>
+                <span><i class="bi bi-card-checklist me-2 text-warning"></i>Open Surveys</span>
+                <a href="{{ route('surveys.index') }}" class="btn btn-outline-warning btn-sm">View All</a>
             </div>
             <div class="card-body p-0">
-                @if($recentInquiries->isEmpty())
+                @if($recentSurveys->isEmpty())
                     <div class="text-center text-muted py-4 small">
                         <i class="bi bi-check-circle fs-2 d-block mb-2 text-success opacity-50"></i>
-                        No open inquiries - all clear!
+                        No open surveys - all clear!
                     </div>
                 @else
                 <div class="list-group list-group-flush">
-                    @foreach($recentInquiries as $inq)
-                    <a href="{{ route('inquiries.show', $inq) }}" class="list-group-item list-group-item-action px-3 py-2">
+                    @foreach($recentSurveys as $inq)
+                    <a href="{{ route('surveys.show', $inq) }}" class="list-group-item list-group-item-action px-3 py-2">
                         <div class="d-flex justify-content-between align-items-start">
                             <div>
                                 <span class="badge bg-secondary-subtle text-secondary me-1" style="font-size:.68rem;">
-                                    {{ $inq->inquiry_no }}
+                                    {{ $inq->survey_no }}
                                 </span>
                                 <span class="small fw-semibold font-monospace">{{ $inq->container_no }}</span>
                                 <div class="text-muted" style="font-size:.72rem;">
                                     {{ $inq->customer?->name ?? '-' }}
-                                    @if($inq->inquiry_type)
-                                        &mdash; {{ ucwords(str_replace('_', ' ', $inq->inquiry_type)) }}
+                                    @if($inq->survey_type)
+                                        &mdash; {{ ucwords(str_replace('_', ' ', $inq->survey_type)) }}
                                     @endif
                                 </div>
                             </div>

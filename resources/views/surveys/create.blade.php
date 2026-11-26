@@ -1,4 +1,6 @@
 @extends('layouts.app')
+{{-- M&R Settings: damage severity on/off (block form; the one-line form clashes with later PHP blocks in this view). --}}
+@php $mrSev = \App\Support\MrSettings::showSeverity(); @endphp
 
 @section('title', 'New Container Survey')
 
@@ -19,6 +21,7 @@
     .dim-no-spin { -moz-appearance: textfield; appearance: textfield; }
     .dim-unit-lbl { font-size: .72rem; color: #6c757d; }
     .dim-axis-lbl { font-size: .72rem; font-weight: 700; color: #0d6efd; min-width: 10px; }
+    @include('surveys._codes_css')
 </style>
 @endpush
 
@@ -61,90 +64,44 @@
                 <div class="card-body">
                     <div class="row g-3">
 
-                        {{-- ── Container selector ── --}}
-                        <div class="col-md-6">
-                            <label class="form-label fw-semibold">Container (in yard) <span class="text-danger">*</span></label>
-                            <select name="container_id" id="containerSelect" class="form-select select2" required>
-                                <option value="">- Select Container -</option>
-                                @foreach($containers as $c)
-                                <option value="{{ $c->id }}"
-                                        data-customer-id="{{ $c->visit_customer_id }}"
-                                        data-customer-name="{{ $c->visit_customer_name }}"
-                                        data-gate-ref="{{ $c->gate_movement_ref }}"
-                                        data-gate-date="{{ $c->gate_movement_date }}"
-                                        data-eqt-code="{{ $c->equipmentType?->eqt_code }}"
-                                        data-eqt-name="{{ $c->equipmentType?->description }}"
-                                        data-eqt-size="{{ $c->size }}"
-                                        data-eqt-type="{{ $c->type_code }}"
-                                        data-job-no="{{ $c->linked_job_no }}"
-                                        data-job-short="{{ $c->linked_job_short }}"
-                                        data-job-type="{{ $c->linked_job_type }}"
-                                        {{ (old('container_id') ?? $selectedContainer?->id) == $c->id ? 'selected' : '' }}>
-                                    {{ $c->container_no }}
-                                    @if($c->visit_customer_name) - {{ $c->visit_customer_name }} @endif
-                                    @if($c->gate_movement_date) [GI: {{ $c->gate_movement_date }}] @endif
-                                </option>
+                        {{-- ── Gate-in picker: a survey inspects one gate-in movement ── --}}
+                        <div class="col-12">
+                            <label class="form-label fw-semibold">Container / gate-in <span class="text-danger">*</span></label>
+                            <select name="gate_movement_id" id="movementSelect" class="form-select" required>
+                                <option value="">- Select container -</option>
+                                @foreach($movements as $m)
+                                <option value="{{ $m->id }}" @selected((string) $selectedMovementId === (string) $m->id)
+                                        data-no="{{ $m->container->container_no }}"
+                                        data-eqt="{{ $m->option_eqt }}"
+                                        data-days="{{ $m->option_days }}"
+                                        data-mr="{{ $m->option_mr }}"
+                                        data-date="{{ $m->option_date }}"
+                                        data-job="{{ $m->option_job }}"
+                                        data-purpose="{{ $m->option_purpose }}"
+                                        data-sub="{{ $m->option_sub ? '1' : '' }}"
+                                        data-party="{{ $m->option_party }}"
+                                        data-earlier="{{ $m->option_earlier ? '1' : '' }}"
+                                        data-until="{{ $m->option_until }}"
+                                        data-surveys="{{ $m->option_surveys }}">{{ $m->container->container_no }} · {{ $m->option_date }}@if($m->option_job) · {{ $m->option_job }}@endif @if($m->option_purpose)({{ $m->option_purpose }})@endif · {{ $m->option_party }}</option>
                                 @endforeach
                             </select>
-                            {{-- Hidden inputs — values set by JS from the selected container --}}
-                            <input type="hidden" name="customer_id" id="customerIdHidden"
-                                   value="{{ old('customer_id', $selectedVisitCustomerId) }}">
-                            <input type="hidden" name="gate_in_ref" id="gateRefHidden"
-                                   value="{{ old('gate_in_ref') }}">
+                            <input type="hidden" name="customer_id" id="customerIdHidden" value="">
+                            <div class="form-text">Each in-yard box with its current gate-in, and any earlier gate-in of the same visit not yet surveyed (a box rented out and returned). Search by container, job number or party.</div>
                         </div>
 
-                        {{-- ── Container info panel (read-only, auto-filled) ── --}}
-                        <div class="col-md-6">
-                            <label class="form-label fw-semibold text-muted">Container Details</label>
-                            <div class="border rounded p-3 bg-light" style="min-height:72px">
-                                <div id="containerInfoEmpty" class="text-muted small d-flex align-items-center" style="min-height:32px">
-                                    <i class="bi bi-arrow-left-circle me-2"></i>Select a container to view its details
-                                </div>
-                                <div id="containerInfoFilled" class="d-none small">
-                                    <div class="d-flex align-items-baseline gap-2 mb-1">
-                                        <span class="text-muted" style="min-width:72px">Equipment</span>
-                                        <span>
-                                            <span id="eqtCodeDisplay" class="fw-semibold font-monospace"></span>
-                                            <span id="eqtNameDisplay" class="text-muted ms-1"></span>
-                                            <span id="eqtSizeBadge" class="badge bg-light border text-dark text-nowrap ms-1 d-none"></span>
-                                            <span id="eqtTypeBadge" class="badge bg-info-subtle text-info text-nowrap ms-1 d-none"></span>
-                                        </span>
-                                    </div>
-                                    <div class="d-flex align-items-baseline gap-2 mb-1">
-                                        <span class="text-muted" style="min-width:72px">Customer</span>
-                                        <span id="customerDisplay" class="fw-semibold"></span>
-                                    </div>
-                                    <div class="d-flex align-items-baseline gap-2 mb-1">
-                                        <span class="text-muted" style="min-width:72px">Gate-In</span>
-                                        <span>
-                                            <span id="containerGateDate" class="fw-semibold"></span>
-                                            <span class="text-muted mx-1">·</span>
-                                            <span id="containerGateRef" class="font-monospace fw-semibold"></span>
-                                        </span>
-                                    </div>
-                                    <div class="d-flex align-items-baseline gap-2">
-                                        <span class="text-muted" style="min-width:72px">Job</span>
-                                        <span>
-                                            <span id="jobShortBadge" class="badge bg-primary-subtle text-primary border font-monospace d-none"></span>
-                                            <span id="jobNoDisplay" class="font-monospace fw-semibold"></span>
-                                            <span id="jobTypeDisplay" class="text-muted ms-1"></span>
-                                            <span id="jobNoneDisplay" class="text-muted d-none">No linked job</span>
-                                        </span>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
+                        {{-- The movement, its job (main or sub job) and party: filled when a box is picked. --}}
+                        <div class="col-12 d-none" id="surveyVisitPanel"></div>
 
                         {{-- ── Survey-specific fields ── --}}
                         <div class="col-md-3">
                             <label class="form-label fw-semibold">Survey Type <span class="text-danger">*</span></label>
-                            <select name="inquiry_type" class="form-select" required>
+                            <select name="survey_type" class="form-select" required>
                                 <option value="">- Select Type -</option>
-                                <option value="damage_survey"           {{ old('inquiry_type') === 'damage_survey'           ? 'selected' : '' }}>Damage Survey</option>
-                                <option value="pre_trip_inspection"     {{ old('inquiry_type') === 'pre_trip_inspection'     ? 'selected' : '' }}>Pre-trip Inspection</option>
-                                <option value="repair_assessment"       {{ old('inquiry_type') === 'repair_assessment'       ? 'selected' : '' }}>Repair Assessment</option>
-                                <option value="condition_survey"        {{ old('inquiry_type') === 'condition_survey'        ? 'selected' : '' }}>Condition Survey</option>
-                                <option value="pre_delivery_inspection" {{ old('inquiry_type') === 'pre_delivery_inspection' ? 'selected' : '' }}>Pre-delivery Inspection</option>
+                                <option value="damage_survey"           {{ old('survey_type') === 'damage_survey'           ? 'selected' : '' }}>Damage Survey</option>
+                                <option value="pre_trip_inspection"     {{ old('survey_type') === 'pre_trip_inspection'     ? 'selected' : '' }}>Pre-trip Inspection</option>
+                                <option value="repair_assessment"       {{ old('survey_type') === 'repair_assessment'       ? 'selected' : '' }}>Repair Assessment</option>
+                                <option value="condition_survey"        {{ old('survey_type') === 'condition_survey'        ? 'selected' : '' }}>Condition Survey</option>
+                                <option value="pre_delivery_inspection" {{ old('survey_type') === 'pre_delivery_inspection' ? 'selected' : '' }}>Pre-delivery Inspection</option>
                             </select>
                         </div>
                         <div class="col-md-3">
@@ -189,18 +146,26 @@
                         </button>
                     </div>
                 </div>
+                <div class="px-3 py-2 border-bottom bg-light-subtle">
+                    <div class="input-group input-group-sm" style="max-width:520px;">
+                        <span class="input-group-text" title="Location (optional), component, damage, repair, then quantity and measure"><i class="bi bi-lightning-charge me-1"></i>Quick entry</span>
+                        <input type="text" id="mrQuickLine" class="form-control font-monospace text-uppercase" placeholder="RB23 PAA DT GS 2 lft" autocomplete="off">
+                        <button type="button" class="btn btn-outline-primary" id="mrQuickAdd">Add</button>
+                    </div>
+                    <div id="mrQuickMsg" class="small mt-1 text-muted">Type a location (optional), the component, damage and repair codes, then the quantity and measure; Enter adds the row.</div>
+                </div>
                 <div class="card-body p-0">
                     <div class="table-responsive">
                         <table class="table table-sm align-middle mb-0" id="damageTable">
                             <thead class="table-light">
                                 <tr>
-                                    <th class="ps-3" style="min-width:120px">Location</th>
+                                    <th class="ps-3" style="min-width:120px" title="ISO 9897: face, row, section from the door end (e.g. RB23). Type it or pick it on the box.">Location</th>
                                     <th style="min-width:110px">Component</th>
                                     <th style="min-width:110px">Damage</th>
                                     <th style="min-width:110px">Repair</th>
                                     <th style="min-width:80px">Resp.</th>
-                                    <th style="min-width:90px">Severity</th>
-                                    <th style="min-width:130px">Dim. L / W ({{ $dimUom === 'ft_in' ? 'ft/in' : 'cm' }})</th>
+                                    <th style="min-width:90px" class="{{ $mrSev ? '' : 'd-none' }}">Severity</th>
+                                    <th style="min-width:110px" title="How the damage is measured">Measure</th>
                                     <th style="min-width:60px">Qty</th>
                                     <th>Description</th>
                                     <th style="width:40px"></th>
@@ -209,81 +174,39 @@
                             <tbody id="damageRows">
                                 <tr class="damage-row">
                                     <td class="ps-3">
-                                        <select name="damages[0][location_code_id]" class="form-select form-select-sm s2 s2-code">
-                                            <option value="">-</option>
-                                            @foreach($mrLocationCodes as $c)
-                                                <option value="{{ $c->id }}" data-code="{{ $c->code }}" data-name="{{ $c->name }}">{{ $c->code }} {{ $c->name }}</option>
-                                            @endforeach
-                                        </select>
+                                        @include('surveys._location_cell', ['index' => 0, 'value' => null])
                                     </td>
                                     <td>
-                                        <select name="damages[0][component_code_id]" class="form-select form-select-sm s2 s2-code">
-                                            <option value="">-</option>
-                                            @foreach($mrComponentCodes as $c)
-                                                <option value="{{ $c->id }}" data-code="{{ $c->code }}" data-name="{{ $c->name }}">{{ $c->code }} {{ $c->name }}</option>
-                                            @endforeach
-                                        </select>
+                                        <select name="damages[0][component_code_id]" class="form-select form-select-sm" data-mr-type="component"><option value="">-</option></select>
                                     </td>
                                     <td>
-                                        <select name="damages[0][damage_code_id]" class="form-select form-select-sm s2 s2-code">
-                                            <option value="">-</option>
-                                            @foreach($mrDamageCodes as $c)
-                                                <option value="{{ $c->id }}" data-code="{{ $c->code }}" data-name="{{ $c->name }}">{{ $c->code }} {{ $c->name }}</option>
-                                            @endforeach
-                                        </select>
+                                        <select name="damages[0][damage_code_id]" class="form-select form-select-sm" data-mr-type="damage"><option value="">-</option></select>
                                     </td>
                                     <td>
-                                        <select name="damages[0][repair_code_id]" class="form-select form-select-sm s2 s2-code">
-                                            <option value="">-</option>
-                                            @foreach($mrRepairCodes as $c)
-                                                <option value="{{ $c->id }}" data-code="{{ $c->code }}" data-name="{{ $c->name }}">{{ $c->code }} {{ $c->name }}</option>
-                                            @endforeach
-                                        </select>
+                                        <select name="damages[0][repair_code_id]" class="form-select form-select-sm" data-mr-type="repair"><option value="">-</option></select>
                                     </td>
                                     <td>
-                                        <select name="damages[0][responsibility_code_id]" class="form-select form-select-sm s2 s2-code">
+                                        <select name="damages[0][responsibility_code_id]" class="form-select form-select-sm" data-mr-static="responsibility">
                                             <option value="">-</option>
                                             @foreach($mrResponsibilityCodes as $c)
                                                 <option value="{{ $c->id }}" data-code="{{ $c->code }}" data-name="{{ $c->name }}">{{ $c->code }} {{ $c->name }}</option>
                                             @endforeach
                                         </select>
                                     </td>
-                                    <td>
-                                        <select name="damages[0][severity]" class="form-select form-select-sm">
+                                    <td class="{{ $mrSev ? '' : 'd-none' }}">
+                                        @if($mrSev)
+                                        <select name="damages[0][severity]" class="form-select form-select-sm" data-mr-static="severity">
                                             <option value="minor">Minor</option>
                                             <option value="moderate">Moderate</option>
                                             <option value="severe">Severe</option>
                                         </select>
-                                    </td>
-                                    <td>
-                                        @if($dimUom === 'ft_in')
-                                        <div class="dim-cell d-flex flex-column gap-1" style="min-width:145px;">
-                                            <div class="d-flex align-items-center gap-1">
-                                                <input type="number" class="form-control form-control-sm dim-no-spin dim-ft-l" placeholder="0" min="0" step="1" style="width:42px" title="Length feet">
-                                                <span class="dim-unit-lbl">ft</span>
-                                                <input type="number" class="form-control form-control-sm dim-no-spin dim-in-l" placeholder="0" min="0" max="11.75" step="0.25" style="width:42px" title="Length inches">
-                                                <span class="dim-unit-lbl">in</span>
-                                                <span class="dim-axis-lbl">L</span>
-                                                <input type="hidden" name="damages[0][dim_length]" class="dim-hidden-l">
-                                            </div>
-                                            <div class="d-flex align-items-center gap-1">
-                                                <input type="number" class="form-control form-control-sm dim-no-spin dim-ft-w" placeholder="0" min="0" step="1" style="width:42px" title="Width feet">
-                                                <span class="dim-unit-lbl">ft</span>
-                                                <input type="number" class="form-control form-control-sm dim-no-spin dim-in-w" placeholder="0" min="0" max="11.75" step="0.25" style="width:42px" title="Width inches">
-                                                <span class="dim-unit-lbl">in</span>
-                                                <span class="dim-axis-lbl">W</span>
-                                                <input type="hidden" name="damages[0][dim_width]" class="dim-hidden-w">
-                                            </div>
-                                        </div>
-                                        @else
-                                        <div class="d-flex gap-1">
-                                            <input type="number" name="damages[0][dim_length]" class="form-control form-control-sm" placeholder="L" step="0.1" min="0" style="width:58px">
-                                            <input type="number" name="damages[0][dim_width]"  class="form-control form-control-sm" placeholder="W" step="0.1" min="0" style="width:58px">
-                                        </div>
                                         @endif
                                     </td>
                                     <td>
-                                        <input type="number" name="damages[0][quantity]" class="form-control form-control-sm" value="1" step="0.01" min="0.01" style="width:64px">
+                                        @include('surveys._measure_cell', ['index' => 0, 'selected' => null])
+                                    </td>
+                                    <td>
+                                        <input type="number" name="damages[0][quantity]" class="form-control form-control-sm measure-qty" value="1" step="1" min="1" style="width:70px">
                                     </td>
                                     <td>
                                         <input type="text" name="damages[0][description]" class="form-control form-control-sm" placeholder="Details…">
@@ -419,7 +342,7 @@
         <!-- Right Sidebar -->
         <div class="col-lg-4">
 
-            <!-- Inquiry Checklist -->
+            <!-- Survey Checklist -->
             <div class="card content-card mb-3">
                 <div class="card-header">
                     <i class="bi bi-check2-square me-2 text-primary"></i>Inspection Checklist
@@ -474,8 +397,12 @@
             <div class="modal-body p-0">
                 <div class="p-3 border-bottom bg-light">
                     <div class="row g-2 align-items-end">
-                        <div class="col-md-4">
+                        <div class="col-md-3">
                             <input type="text" id="ruleSearchQ" class="form-control form-control-sm" placeholder="Search rule name…">
+                        </div>
+                        <div class="col-md-2">
+                            <input type="text" id="ruleCedex" class="form-control form-control-sm font-monospace text-uppercase" placeholder="CEDEX: FLB BN RP"
+                                   title="Codes by position: [location] component damage repair; * for any. e.g. FLB BN, * BN RP, B FLB" autocomplete="off">
                         </div>
                         <div class="col-md-2">
                             <select id="ruleFilterLoc" class="form-select form-select-sm select2-modal s2-code" data-s2-sel="name">
@@ -486,26 +413,23 @@
                             </select>
                         </div>
                         <div class="col-md-2">
-                            <select id="ruleFilterCmp" class="form-select form-select-sm select2-modal s2-code" data-s2-sel="name">
-                                <option value="">All Components</option>
-                                @foreach($mrComponentCodes as $c)
-                                <option value="{{ $c->id }}" data-code="{{ $c->code }}" data-name="{{ $c->name }}">{{ $c->code }} {{ $c->name }}</option>
-                                @endforeach
-                            </select>
+                            <select id="ruleFilterCmp" class="form-select form-select-sm"><option value="">All Components</option></select>
                         </div>
                         <div class="col-md-2">
-                            <select id="ruleFilterDmg" class="form-select form-select-sm select2-modal s2-code" data-s2-sel="name">
-                                <option value="">All Damage Types</option>
-                                @foreach($mrDamageCodes as $c)
-                                <option value="{{ $c->id }}" data-code="{{ $c->code }}" data-name="{{ $c->name }}">{{ $c->code }} {{ $c->name }}</option>
-                                @endforeach
-                            </select>
+                            <select id="ruleFilterDmg" class="form-select form-select-sm"><option value="">All Damage Types</option></select>
                         </div>
-                        <div class="col-md-2">
+                        <div class="col-md-1">
                             <button type="button" class="btn btn-outline-secondary btn-sm w-100" id="clearRuleFilters">
-                                <i class="bi bi-x-circle me-1"></i>Clear Filters
+                                <i class="bi bi-x-circle" title="Clear filters"></i><span class="d-md-none ms-1">Clear Filters</span>
                             </button>
                         </div>
+                    </div>
+                </div>
+                <div class="px-3 py-2 border-bottom small d-flex align-items-center gap-3 flex-wrap">
+                    <span id="ruleFamilyNote" class="text-muted"></span>
+                    <div class="form-check form-switch ms-auto mb-0">
+                        <input class="form-check-input" type="checkbox" id="ruleShowAll">
+                        <label class="form-check-label" for="ruleShowAll">Include rules outside this box's IICL codes</label>
                     </div>
                 </div>
                 <div class="table-responsive" style="max-height:420px;overflow-y:auto;">
@@ -520,7 +444,7 @@
                                 <th style="width:130px">Component</th>
                                 <th style="width:130px">Damage</th>
                                 <th style="width:130px">Repair</th>
-                                <th style="width:85px">Severity</th>
+                                @if($mrSev)<th style="width:85px">Severity</th>@endif
                             </tr>
                         </thead>
                         <tbody id="ruleModalBody">
@@ -542,150 +466,152 @@
 
 @push('scripts')
 <script>
-    const DIM_UOM = '{{ $dimUom }}';
+    @include('surveys._measure_js', ['customerId' => null])
+    @include('surveys._location_js', ['size' => null])
+    @include('surveys._codes_js', ['containerId' => null])
 
-    // Washing: reveal scope/type only when washing is required.
-    (function () {
-        const chk = document.getElementById('washRequired');
-        const box = document.getElementById('washFields');
-        if (chk && box) {
-            chk.addEventListener('change', () => { box.style.display = chk.checked ? '' : 'none'; });
-        }
-    })();
-
-    // Convert ft+in sub-inputs → total decimal inches in hidden field
-    function syncDimHidden(cell) {
-        const ftL  = parseFloat(cell.querySelector('.dim-ft-l')?.value) || 0;
-        const inL  = parseFloat(cell.querySelector('.dim-in-l')?.value) || 0;
-        const ftW  = parseFloat(cell.querySelector('.dim-ft-w')?.value) || 0;
-        const inW  = parseFloat(cell.querySelector('.dim-in-w')?.value) || 0;
-        const hidL = cell.querySelector('.dim-hidden-l');
-        const hidW = cell.querySelector('.dim-hidden-w');
-        if (hidL) hidL.value = ftL * 12 + inL || '';
-        if (hidW) hidW.value = ftW * 12 + inW || '';
-    }
-
-    // Wire up ft/in inputs inside a newly-added row
-    function initDimInputs(row) {
-        row.querySelectorAll('.dim-cell').forEach(cell => {
-            cell.querySelectorAll('input[type=number]').forEach(inp => {
-                inp.addEventListener('input', () => syncDimHidden(cell));
-            });
-        });
-    }
-
-    // Build the dim cell HTML for JS-injected rows
-    function buildDimCell(i) {
-        if (DIM_UOM === 'ft_in') {
-            return `<div class="dim-cell d-flex flex-column gap-1" style="min-width:145px;">
-                <div class="d-flex align-items-center gap-1">
-                    <input type="number" class="form-control form-control-sm dim-no-spin dim-ft-l" placeholder="0" min="0" step="1" style="width:42px" title="Length feet">
-                    <span class="dim-unit-lbl">ft</span>
-                    <input type="number" class="form-control form-control-sm dim-no-spin dim-in-l" placeholder="0" min="0" max="11.75" step="0.25" style="width:42px" title="Length inches">
-                    <span class="dim-unit-lbl">in</span>
-                    <span class="dim-axis-lbl">L</span>
-                    <input type="hidden" name="damages[${i}][dim_length]" class="dim-hidden-l">
-                </div>
-                <div class="d-flex align-items-center gap-1">
-                    <input type="number" class="form-control form-control-sm dim-no-spin dim-ft-w" placeholder="0" min="0" step="1" style="width:42px" title="Width feet">
-                    <span class="dim-unit-lbl">ft</span>
-                    <input type="number" class="form-control form-control-sm dim-no-spin dim-in-w" placeholder="0" min="0" max="11.75" step="0.25" style="width:42px" title="Width inches">
-                    <span class="dim-unit-lbl">in</span>
-                    <span class="dim-axis-lbl">W</span>
-                    <input type="hidden" name="damages[${i}][dim_width]" class="dim-hidden-w">
-                </div>
-            </div>`;
-        }
-        return `<div class="d-flex gap-1">
-            <input type="number" name="damages[${i}][dim_length]" class="form-control form-control-sm" placeholder="L" step="0.1" min="0" style="width:58px">
-            <input type="number" name="damages[${i}][dim_width]"  class="form-control form-control-sm" placeholder="W" step="0.1" min="0" style="width:58px">
-        </div>`;
-    }
-
-    // ── Container selection → auto-fill Customer, Gate-In Ref, Equipment Type display ──
+    // ── Gate-in picker → the survey's movement, job and party (SurveyVisitService) ──
     $(function () {
-        var containerSel   = document.getElementById('containerSelect');
-        if (!containerSel) return;
+        const sel   = document.getElementById('movementSelect');
+        if (!sel) return;
+        const panel = document.getElementById('surveyVisitPanel');
+        const lookupUrl = @json(route('surveys.lookup'));
+        const submitBtns = document.querySelectorAll('form button[type="submit"]');
+        const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+        const cell = (label, value) => value ? `<div class="col-sm-6 col-lg-3"><div class="text-muted" style="font-size:.72rem;">${label}</div><div class="small fw-semibold">${value}</div></div>` : '';
+        const jobLink = j => `<a href="${esc(j.url)}" target="_blank" class="font-monospace">${esc(j.job_no)}</a> <span class="badge ${esc(j.badge)}" style="font-size:.65rem;">${esc(j.status)}</span><div class="text-muted fw-normal" style="font-size:.7rem;">${esc(j.purpose)}${j.party ? ' · ' + esc(j.party) : ''}</div>`;
 
-        var infoEmpty    = document.getElementById('containerInfoEmpty');
-        var infoFilled   = document.getElementById('containerInfoFilled');
-        var eqtCodeSpan  = document.getElementById('eqtCodeDisplay');
-        var eqtNameSpan  = document.getElementById('eqtNameDisplay');
-        var eqtSizeBadge = document.getElementById('eqtSizeBadge');
-        var eqtTypeBadge = document.getElementById('eqtTypeBadge');
-        var custDisplay  = document.getElementById('customerDisplay');
-        var gateDateSpan = document.getElementById('containerGateDate');
-        var gateRefSpan  = document.getElementById('containerGateRef');
-        var custHidden   = document.getElementById('customerIdHidden');
-        var gateRefHid   = document.getElementById('gateRefHidden');
+        function render(d) {
+            const m = d.movement, c = d.container;
+            let html = '<div class="card border-primary-subtle"><div class="card-body py-3">';
+            if (d.is_sub_job) {
+                html += `<div class="alert alert-info small py-2 mb-3" id="surveySubJobNote"><i class="bi bi-diagram-3 me-1"></i>This survey is for the <strong>sub job ${esc(d.job.job_no)}</strong> (${esc(d.job.purpose)}), not the original gate-in job${d.main_job ? ' <strong>' + esc(d.main_job.job_no) + '</strong>' : ''}.</div>`;
+            }
+            html += '<div class="row g-2">';
+            html += cell('Container', esc(c.container_no) + ' · ' + esc(c.eqt || c.size_type));
+            html += cell('Cargo / condition', esc(c.cargo_status) + (c.condition ? ' · ' + esc(c.condition) : ''));
+            html += cell('M&amp;R status', esc(c.mr_status));
+            html += cell('Gate-in', esc(m.gate_in) + ` <span class="text-muted font-monospace fw-normal" style="font-size:.7rem;">${esc(m.ref)}</span>`);
+            html += cell('Days in yard', esc(m.days));
+            html += cell('Survey for job', d.job ? jobLink(d.job) : '<span class="text-muted fw-normal">no job</span>');
+            if (d.main_job) html += cell('Main job', jobLink(d.main_job));
+            html += cell('Survey customer', d.party ? esc(d.party.name) + (d.party_note ? `<div class="text-muted fw-normal" style="font-size:.7rem;">${esc(d.party_note)}</div>` : '') : '');
+            html += '</div>';
+            if (d.surveys.length) {
+                // Already surveyed: open it, or carry on editing it, instead of starting again.
+                html += '<div class="small mt-3 pt-2 border-top" id="surveyExisting"><div class="fw-semibold mb-1"><i class="bi bi-clipboard-check me-1"></i>This gate-in already has:</div>'
+                    + d.surveys.map(s => `<div class="d-flex align-items-center gap-2 flex-wrap mb-1">
+                        <span class="font-monospace fw-semibold">${esc(s.survey_no)}</span>
+                        <span>${esc(s.type_label)}</span>
+                        <span class="badge bg-light text-dark border text-capitalize">${esc(s.status)}</span>
+                        ${s.date ? `<span class="text-muted">${esc(s.date)}</span>` : ''}
+                        <a href="${esc(s.url)}" target="_blank" class="btn btn-outline-secondary btn-sm py-0 ms-auto"><i class="bi bi-box-arrow-up-right me-1"></i>Open</a>
+                        ${s.edit_url ? `<a href="${esc(s.edit_url)}" class="btn btn-primary btn-sm py-0"><i class="bi bi-pencil me-1"></i>Continue editing</a>` : ''}
+                    </div>`).join('')
+                    + '<div class="text-muted" style="font-size:.72rem;">Create another only if a different inspection is needed.</div></div>';
+            }
+            if (d.blockers.length) {
+                html += '<div class="alert alert-danger small mt-3 mb-0" id="surveyBlockers"><strong><i class="bi bi-x-octagon me-1"></i>This box cannot be surveyed:</strong><ul class="mb-0 ps-3">'
+                    + d.blockers.map(b => '<li>' + esc(b) + '</li>').join('') + '</ul></div>';
+            }
+            if (d.warnings.length) {
+                html += '<div class="alert alert-warning small mt-3 mb-0" id="surveyWarnings"><i class="bi bi-exclamation-triangle me-1"></i>' + d.warnings.map(esc).join('<br>') + '</div>';
+            }
+            html += '</div></div>';
+            panel.innerHTML = html;
+            panel.classList.remove('d-none');
+            submitBtns.forEach(b => b.disabled = d.blockers.length > 0);
 
-        function fillFromContainer(opt) {
-            if (!opt || !opt.value) {
-                if (infoEmpty)  infoEmpty.classList.remove('d-none');
-                if (infoFilled) infoFilled.classList.add('d-none');
-                if (custHidden) custHidden.value = '';
-                if (gateRefHid) gateRefHid.value = '';
-                return;
+            // Locations are checked against this box's length (5 sections on a 20', 10 on a 40').
+            window.cedexBoxSize = c.size || null;
+            CedexLoc.refresh();
+            // Codes come from this box's IICL family (its equipment type).
+            window.mrBoxId = c.id || null;
+            McPick.preload();
+            McPick.recheckAll();
+
+            // The tariff suggestion reads the survey's customer: the renter on a rental return.
+            const cust = document.getElementById('customerIdHidden');
+            if (cust) cust.value = d.party ? d.party.id : '';
+
+            // Inspection date: from the gate-in to today, or for an earlier
+            // gate-in to the day the box left again (the save checks it too).
+            const $date = $('[name="inspection_date"]');
+            const until = d.latest_date ? new Date(d.latest_date + 'T00:00:00') : new Date();
+            if ($date.data('datepicker')) {
+                $date.datepicker('setStartDate', d.earliest_date ? new Date(d.earliest_date + 'T00:00:00') : false);
+                $date.datepicker('setEndDate', until);
+            }
+            if (d.latest_date && $date.val() > d.latest_date) {
+                $date.val(d.latest_date).trigger('change');
             }
 
-            // Hidden form values
-            if (custHidden) custHidden.value = opt.dataset.customerId || '';
-            if (gateRefHid) gateRefHid.value = opt.dataset.gateRef   || '';
-
-            // Equipment type
-            var eqtCode = opt.dataset.eqtCode || '';
-            var eqtSize = opt.dataset.eqtSize || '';
-            var eqtType = opt.dataset.eqtType || '';
-            if (eqtCodeSpan) eqtCodeSpan.textContent = eqtCode;
-            if (eqtNameSpan) eqtNameSpan.textContent = opt.dataset.eqtName ? '- ' + opt.dataset.eqtName : '';
-            if (eqtSizeBadge) {
-                eqtSizeBadge.textContent = eqtSize ? eqtSize + "'" : '';
-                eqtSizeBadge.classList.toggle('d-none', !eqtSize);
-            }
-            if (eqtTypeBadge) {
-                var isReefer = eqtType === 'RF' || eqtType === 'RH';
-                eqtTypeBadge.textContent = eqtType;
-                eqtTypeBadge.className   = 'badge text-nowrap ms-1' + (isReefer ? ' badge-reefer' : ' bg-info-subtle text-info');
-                eqtTypeBadge.classList.toggle('d-none', !eqtType);
-            }
-
-            // Customer and Gate-In
-            if (custDisplay)  custDisplay.textContent  = opt.dataset.customerName || '-';
-            if (gateDateSpan) gateDateSpan.textContent = opt.dataset.gateDate     || '-';
-            if (gateRefSpan)  gateRefSpan.textContent  = opt.dataset.gateRef      || '-';
-
-            // Linked yard job (previews what the survey will inherit on save)
-            var jobNo    = opt.dataset.jobNo    || '';
-            var jobShort = opt.dataset.jobShort || '';
-            var jobType  = opt.dataset.jobType  || '';
-            var jobShortEl = document.getElementById('jobShortBadge');
-            var jobNoEl    = document.getElementById('jobNoDisplay');
-            var jobTypeEl  = document.getElementById('jobTypeDisplay');
-            var jobNoneEl  = document.getElementById('jobNoneDisplay');
-            if (jobShortEl) {
-                jobShortEl.textContent = jobShort;
-                jobShortEl.classList.toggle('d-none', !jobShort);
-            }
-            if (jobNoEl)   jobNoEl.textContent   = jobNo;
-            if (jobTypeEl) jobTypeEl.textContent = jobType ? '· ' + jobType : '';
-            if (jobNoneEl) jobNoneEl.classList.toggle('d-none', !!jobNo);
-
-            if (infoEmpty)  infoEmpty.classList.add('d-none');
-            if (infoFilled) infoFilled.classList.remove('d-none');
+            existing = d.surveys;
+            sameTypeNote();
         }
 
-        $(containerSel).on('select2:select', function (e) {
-            var opt = $(containerSel).find('option[value="' + e.params.data.id + '"]')[0];
-            fillFromContainer(opt);
-        });
-
-        $(containerSel).on('select2:clear', function () {
-            fillFromContainer(null);
-        });
-
-        if (containerSel.value) {
-            fillFromContainer(containerSel.options[containerSel.selectedIndex]);
+        // A survey of the chosen type already on this gate-in: offer to continue it.
+        let existing = [];
+        function sameTypeNote() {
+            const type = document.querySelector('[name="survey_type"]')?.value;
+            let note = document.getElementById('surveySameType');
+            const same = type ? existing.find(s => s.type === type) : null;
+            if (!same) { note?.remove(); return; }
+            if (!note) {
+                note = document.createElement('div');
+                note.id = 'surveySameType';
+                note.className = 'alert alert-warning small py-2 mt-2 mb-0';
+                panel.querySelector('.card-body')?.appendChild(note);
+            }
+            note.innerHTML = `<i class="bi bi-exclamation-triangle me-1"></i>${esc(same.survey_no)} is already a ${esc(same.type_label)} of this gate-in (${esc(same.status)}). `
+                + (same.edit_url ? `<a href="${esc(same.edit_url)}" class="fw-semibold">Continue ${esc(same.survey_no)} instead?</a>` : `<a href="${esc(same.url)}" target="_blank" class="fw-semibold">Open ${esc(same.survey_no)}</a>`);
         }
+        $(document).on('change', '[name="survey_type"]', sameTypeNote);
+
+        function lookup() {
+            if (!sel.value) { panel.classList.add('d-none'); panel.innerHTML = ''; submitBtns.forEach(b => b.disabled = false); return; }
+            panel.classList.remove('d-none');
+            panel.innerHTML = '<div class="text-muted small"><span class="spinner-border spinner-border-sm me-1"></span>Looking up the gate-in...</div>';
+            fetch(lookupUrl + '?gate_movement_id=' + encodeURIComponent(sel.value), { headers: { 'Accept': 'application/json' } })
+                .then(r => r.ok ? r.json() : Promise.reject(r.status))
+                .then(render)
+                .catch(() => { panel.innerHTML = '<div class="alert alert-danger small mb-0">Could not look up this gate-in. Try again.</div>'; });
+        }
+
+        // Option: number + equipment + days + date + job (sub job marked) + party.
+        function optionResult(item) {
+            if (!item.id || !item.element) return item.text;
+            const d = item.element.dataset;
+            const $el = $('<span class="d-flex align-items-center gap-2 py-1 flex-wrap">');
+            $('<strong class="font-monospace">').text(d.no).appendTo($el);
+            if (d.eqt) $('<span class="badge border font-monospace" style="background:#f0f9ff;color:#0369a1;border-color:#bae6fd!important;font-size:.68rem;">').text(d.eqt).appendTo($el);
+            if (d.days !== '') $('<span class="badge border" style="font-size:.68rem;background:#fefce8;color:#854d0e;border-color:#fde68a!important;">').text(d.days + 'd').appendTo($el);
+            $('<span class="text-muted" style="font-size:.72rem;">').text('in ' + d.date).appendTo($el);
+            if (d.job) $('<span class="badge border font-monospace" style="font-size:.68rem;' + (d.sub ? 'background:#eef2ff;color:#4338ca;border-color:#c7d2fe!important;' : 'background:#f8fafc;color:#334155;') + '">').text(d.job + (d.sub ? ' (sub job)' : '')).appendTo($el);
+            if (d.purpose) $('<span class="text-muted" style="font-size:.72rem;">').text(d.purpose).appendTo($el);
+            if (d.mr) $('<span class="badge border" style="font-size:.68rem;background:#f5f3ff;color:#6d28d9;border-color:#ddd6fe!important;">').text(d.mr).appendTo($el);
+            if (d.earlier) $('<span class="badge border" style="font-size:.68rem;background:#fff7ed;color:#c2410c;border-color:#fed7aa!important;">').text('Earlier gate-in' + (d.until ? ' · before ' + d.until : '')).appendTo($el);
+            if (d.surveys) $('<span class="badge border" style="font-size:.68rem;background:#ecfdf5;color:#047857;border-color:#a7f3d0!important;">').text('Surveyed ' + d.surveys).appendTo($el);
+            if (d.party) $('<span class="text-muted ms-auto" style="font-size:.72rem;">').text(d.party).appendTo($el);
+            return $el;
+        }
+
+        $(sel).select2({
+            theme: 'bootstrap-5', width: '100%', allowClear: true,
+            placeholder: 'Type a container, job number or party…',
+            templateResult: optionResult,
+            templateSelection: item => { const $e = optionResult(item); return typeof $e === 'string' || !$e ? $e : $e.removeClass('py-1 flex-wrap').addClass('flex-nowrap').css({ overflow: 'hidden', width: '100%', paddingRight: '2.75rem' }); },  // The picked box keeps its option's badges, on one line.
+            // Container number, job number (a sub job's carries its main job's) or party.
+            matcher: function (params, data) {
+                const term = $.trim(params.term || '').toUpperCase();
+                if (!term) return data;
+                const d = data.element && data.element.dataset;
+                if (!d || !d.no) return null;
+                return [d.no, d.job, d.party].some(v => v && v.toUpperCase().indexOf(term) > -1) ? data : null;
+            },
+        });
+        $(sel).on('change', lookup);
+        if (sel.value) lookup();
     });
 
     // ── Damage rows ───────────────────────────────────────────────────────────
@@ -708,10 +634,11 @@
 
     function initRowSelects(tr) {
         $(tr).find('select.s2').each(function () { window.initS2Code($(this), { width: '100%' }); });
+        McPick.init(tr);
     }
 
     // Wire up ft/in inputs on the initial static row
-    document.querySelectorAll('#damageRows .damage-row').forEach(row => initDimInputs(row));
+    document.querySelectorAll('#damageRows .damage-row').forEach(row => initMeasureInputs(row));
 
     let damageRowIndex = 1;
 
@@ -721,26 +648,28 @@
         const row   = document.createElement('tr');
         row.className = 'damage-row';
         row.innerHTML = `
-            <td class="ps-3">${buildSel('damages['+i+'][location_code_id]',      mrLocOpts)}</td>
-            <td>${buildSel('damages['+i+'][component_code_id]',  mrCmpOpts)}</td>
-            <td>${buildSel('damages['+i+'][damage_code_id]',     mrDmgOpts)}</td>
-            <td>${buildSel('damages['+i+'][repair_code_id]',     mrRepOpts)}</td>
-            <td>${buildSel('damages['+i+'][responsibility_code_id]', mrResOpts, true)}</td>
-            <td>
-                <select name="damages[${i}][severity]" class="form-select form-select-sm">
+            <td class="ps-3">${CedexLoc.cell('damages['+i+'][location_cedex]', '')}</td>
+            <td>${McPick.sel('damages['+i+'][component_code_id]', 'component')}</td>
+            <td>${McPick.sel('damages['+i+'][damage_code_id]', 'damage')}</td>
+            <td>${McPick.sel('damages['+i+'][repair_code_id]', 'repair')}</td>
+            <td>${McPick.staticSel('damages['+i+'][responsibility_code_id]', mrResOpts, 'responsibility')}</td>
+            <td class="{{ $mrSev ? '' : 'd-none' }}">
+                @if($mrSev)
+                <select name="damages[${i}][severity]" class="form-select form-select-sm" data-mr-static="severity">
                     <option value="minor">Minor</option>
                     <option value="moderate">Moderate</option>
                     <option value="severe">Severe</option>
                 </select>
+                @endif
             </td>
-            <td>${buildDimCell(i)}</td>
-            <td><input type="number" name="damages[${i}][quantity]" class="form-control form-control-sm" value="1" step="0.01" min="0.01" style="width:64px"></td>
+            <td>${buildMeasureCell(i)}</td>
+            <td>${buildQtyCell(i)}</td>
             <td><input type="text"   name="damages[${i}][description]" class="form-control form-control-sm" placeholder="Details…"></td>
             <td class="pe-2"><button type="button" class="btn btn-sm btn-outline-danger remove-row"><i class="bi bi-trash"></i></button></td>
         `;
         tbody.appendChild(row);
         initRowSelects(row);
-        initDimInputs(row);
+        initMeasureInputs(row);
     });
 
     document.getElementById('damageRows').addEventListener('click', function (e) {
@@ -767,6 +696,8 @@
         // Init the code-chip Select2 filters once the modal is fully shown
         // (initialising while hidden mis-sizes; guard avoids re-init on reopen).
         $('#pullFromRulesModal').on('shown.bs.modal', function () {
+            McPick.initFilter(document.getElementById('ruleFilterCmp'), 'component');
+            McPick.initFilter(document.getElementById('ruleFilterDmg'), 'damage', document.getElementById('ruleFilterCmp'));
             $(this).find('.select2-modal').each(function () {
                 if (!$(this).hasClass('select2-hidden-accessible')) {
                     window.initS2Code($(this), { width: '100%' });
@@ -774,17 +705,21 @@
             });
         });
 
+        // Filtered in the browser from the rules loaded once (McPick.filterRules):
+        // no request per keystroke.
         function fetchRules() {
-            const params = new URLSearchParams({
+            const params = {
                 q:                  document.getElementById('ruleSearchQ').value,
                 location_code_id:   document.getElementById('ruleFilterLoc').value,
                 component_code_id:  document.getElementById('ruleFilterCmp').value,
                 damage_code_id:     document.getElementById('ruleFilterDmg').value,
-            });
-            bodyEl.innerHTML = '<tr><td colspan="7" class="text-center py-4 text-muted"><span class="spinner-border spinner-border-sm me-1"></span>Loading…</td></tr>';
-            fetch('/masters/damage-assessment-rules/search?' + params, { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } })
-                .then(r => r.json())
-                .then(data => renderRules(data.rules || []))
+                cedex:              document.getElementById('ruleCedex').value,
+                container_id:       window.mrBoxId || '',
+                show_all:           document.getElementById('ruleShowAll').checked ? 1 : 0,
+            };
+            if (!bodyEl.querySelector('tr.rule-row')) bodyEl.innerHTML = '<tr><td colspan="7" class="text-center py-4 text-muted"><span class="spinner-border spinner-border-sm me-1"></span>Loading…</td></tr>';
+            McPick.filterRules(params)
+                .then(data => { renderRules(data.rules || []); familyNote(data); })
                 .catch(() => { bodyEl.innerHTML = '<tr><td colspan="7" class="text-center py-3 text-danger">Failed to load rules.</td></tr>'; });
         }
 
@@ -795,16 +730,29 @@
             }
             const sevClass = s => s === 'severe' ? 'bg-danger' : s === 'moderate' ? 'bg-warning text-dark' : 'bg-light text-dark border';
             bodyEl.innerHTML = rules.map(r => `
-                <tr class="rule-row">
+                <tr class="rule-row${r.fits === false ? ' opacity-75' : ''}">
                     <td class="ps-3"><input type="checkbox" class="form-check-input rule-chk" value="${r.id}" data-rule='${JSON.stringify(r).replace(/'/g, "&#39;")}'></td>
-                    <td class="small fw-semibold">${escHtml(r.name)}</td>
+                    <td class="small fw-semibold">${escHtml(r.name)}${r.fits === false ? ' <span class="badge bg-warning-subtle text-warning-emphasis border" title="IICL does not list this combination for this box">Not IICL for this box</span>' : ''}</td>
                     <td class="small">${r.location_code ? `<span class="badge bg-secondary-subtle text-secondary border font-monospace">${escHtml(r.location_code)}</span>` : '<span class="text-muted fst-italic">Any</span>'}</td>
                     <td class="small"><span class="badge bg-primary-subtle text-primary border font-monospace">${escHtml(r.component_code)}</span> <span class="text-muted">${escHtml(r.component_name)}</span></td>
                     <td class="small"><span class="badge bg-warning-subtle text-warning-emphasis border font-monospace">${escHtml(r.damage_code)}</span> <span class="text-muted">${escHtml(r.damage_name)}</span></td>
                     <td class="small"><span class="badge bg-info-subtle text-info-emphasis border font-monospace">${escHtml(r.repair_code)}</span> <span class="text-muted">${escHtml(r.repair_name)}</span></td>
-                    <td class="small">${r.default_severity ? `<span class="badge ${sevClass(r.default_severity)}">${r.default_severity.charAt(0).toUpperCase() + r.default_severity.slice(1)}</span>` : '<span class="text-muted">-</span>'}</td>
+                    ${@json($mrSev) ? `<td class="small">${r.default_severity ? `<span class="badge ${sevClass(r.default_severity)}">${r.default_severity.charAt(0).toUpperCase() + r.default_severity.slice(1)}</span>` : '<span class="text-muted">-</span>'}</td>` : ''}
                 </tr>`).join('');
             updateCount();
+        }
+
+        // "Rules for Dry van: 1,749" and how many were left out.
+        function familyNote(data) {
+            const el = document.getElementById('ruleFamilyNote');
+            if (!el) return;
+            const n = (data.total || 0).toLocaleString();
+            const cedexNote = data.cedex_error ? ` <span class="text-danger">· CEDEX: ${escHtml(data.cedex_error)}</span>` : '';
+            el.innerHTML = data.family
+                ? `Rules for <strong>${escHtml(data.family)}</strong>: ${n}` + (data.shown < data.total ? ` (first ${data.shown} shown; search or filter to narrow)` : '')
+                  + (data.hidden ? ` <span class="text-warning-emphasis">· ${data.hidden.toLocaleString()} more outside this box's IICL codes</span>` : '')
+                : `All rules: ${n}` + (window.mrBoxId ? '' : ' <span class="text-muted">(pick the container first to see only the rules for its equipment)</span>');
+            el.innerHTML += cedexNote;
         }
 
         function escHtml(s) { return s ? String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;') : ''; }
@@ -819,21 +767,23 @@
         }
 
         // Filter events
-        ['ruleSearchQ'].forEach(id => {
+        ['ruleSearchQ', 'ruleCedex'].forEach(id => {
             document.getElementById(id).addEventListener('input', function () {
                 clearTimeout(debounceT);
-                debounceT = setTimeout(fetchRules, 280);
+                debounceT = setTimeout(fetchRules, 60);
             });
         });
         // Rule filters are select2 — bind via jQuery so select2 changes fire.
         ['ruleFilterLoc', 'ruleFilterCmp', 'ruleFilterDmg'].forEach(id => {
             $('#' + id).on('change', fetchRules);
         });
+        document.getElementById('ruleShowAll').addEventListener('change', fetchRules);
 
         // Clear filters (clear the select2 widgets via change.select2 so the
         // display resets without each firing its own fetch; fetchRules runs once).
         document.getElementById('clearRuleFilters').addEventListener('click', function () {
             document.getElementById('ruleSearchQ').value = '';
+            document.getElementById('ruleCedex').value = '';
             $('#ruleFilterLoc, #ruleFilterCmp, #ruleFilterDmg').val('').trigger('change.select2');
             fetchRules();
         });
@@ -860,16 +810,10 @@
                                .map(chk => JSON.parse(chk.dataset.rule.replace(/&#39;/g, "'")));
             if (!rules.length) return;
 
-            // If the first damage row is completely blank, fill it instead of appending
-            const firstRow = document.querySelector('#damageRows .damage-row');
-            let startIdx = 0;
-            if (firstRow && isRowBlank(firstRow)) {
-                fillExistingRow(firstRow, rules[0]);
-                startIdx = 1;
-            }
-            for (let i = startIdx; i < rules.length; i++) {
-                addRuleAsRow(rules[i]);
-            }
+            // Rows with no codes yet (blank, or only a location typed) are filled
+            // first, in order; the rest of the rules become new rows.
+            const open = Array.from(document.querySelectorAll('#damageRows .damage-row')).filter(isRowBlank);
+            rules.forEach((r, i) => open[i] ? fillExistingRow(open[i], r) : addRuleAsRow(r));
 
             modal.hide();
             // Reset state
@@ -888,13 +832,13 @@
 
         function fillExistingRow(row, r) {
             const sevSel = row.querySelector('select[name*="[severity]"]');
-            if (sevSel && r.default_severity) sevSel.value = r.default_severity;
+            if (sevSel && r.default_severity) $(sevSel).val(r.default_severity).trigger('change');   // the chip follows
             const descInput = row.querySelector('input[name*="[description]"]');
-            if (descInput) descInput.value = r.description || '';
-            if (r.location_code_id) { const s = row.querySelector('select[name*="[location_code_id]"]'); if (s) { s.value = r.location_code_id; $(s).trigger('change'); } }
-            const cs = row.querySelector('select[name*="[component_code_id]"]'); if (cs) { cs.value = r.component_code_id; $(cs).trigger('change'); }
-            const ds = row.querySelector('select[name*="[damage_code_id]"]');    if (ds) { ds.value = r.damage_code_id;    $(ds).trigger('change'); }
-            const rs = row.querySelector('select[name*="[repair_code_id]"]');    if (rs) { rs.value = r.repair_code_id;    $(rs).trigger('change'); }
+            if (descInput && !descInput.value) descInput.value = r.description || '';
+            if (r.location_code) { const s = row.querySelector('input[name*="[location_cedex]"]'); if (s && !s.value) { s.value = CedexLoc.forFace(r.location_code); s.dispatchEvent(new Event('input', { bubbles: true })); } }
+            McPick.set(row.querySelector('select[name*="[component_code_id]"]'), r.component_code_id, r.component_code, r.component_name);
+            McPick.set(row.querySelector('select[name*="[damage_code_id]"]'), r.damage_code_id, r.damage_code, r.damage_name);
+            McPick.set(row.querySelector('select[name*="[repair_code_id]"]'), r.repair_code_id, r.repair_code, r.repair_name);
             row.style.transition = 'background-color 0.6s';
             row.style.backgroundColor = '#d1fae5';
             setTimeout(() => { row.style.backgroundColor = ''; }, 1400);
@@ -908,24 +852,24 @@
                 `<option value="${s}"${r.default_severity === s ? ' selected' : ''}>${s.charAt(0).toUpperCase()+s.slice(1)}</option>`
             ).join('');
             row.innerHTML = `
-                <td class="ps-3">${buildSel('damages['+i+'][location_code_id]', mrLocOpts)}</td>
-                <td>${buildSel('damages['+i+'][component_code_id]', mrCmpOpts)}</td>
-                <td>${buildSel('damages['+i+'][damage_code_id]', mrDmgOpts)}</td>
-                <td>${buildSel('damages['+i+'][repair_code_id]', mrRepOpts)}</td>
-                <td>${buildSel('damages['+i+'][responsibility_code_id]', mrResOpts, true)}</td>
-                <td><select name="damages[${i}][severity]" class="form-select form-select-sm">${sevOpts}</select></td>
-                <td>${buildDimCell(i)}</td>
-                <td><input type="number" name="damages[${i}][quantity]" class="form-control form-control-sm" value="1" step="0.01" min="0.01" style="width:64px"></td>
+                <td class="ps-3">${CedexLoc.cell('damages['+i+'][location_cedex]', '')}</td>
+                <td>${McPick.sel('damages['+i+'][component_code_id]', 'component')}</td>
+                <td>${McPick.sel('damages['+i+'][damage_code_id]', 'damage')}</td>
+                <td>${McPick.sel('damages['+i+'][repair_code_id]', 'repair')}</td>
+                <td>${McPick.staticSel('damages['+i+'][responsibility_code_id]', mrResOpts, 'responsibility')}</td>
+                <td class="{{ $mrSev ? '' : 'd-none' }}">@if($mrSev)<select name="damages[${i}][severity]" class="form-select form-select-sm" data-mr-static="severity">${sevOpts}</select>@endif</td>
+                <td>${buildMeasureCell(i)}</td>
+                <td>${buildQtyCell(i)}</td>
                 <td><input type="text" name="damages[${i}][description]" class="form-control form-control-sm" placeholder="Details…" value="${escHtml(r.description || '')}"></td>
                 <td class="pe-2"><button type="button" class="btn btn-sm btn-outline-danger remove-row"><i class="bi bi-trash"></i></button></td>`;
             document.getElementById('damageRows').appendChild(row);
             initRowSelects(row);
-            initDimInputs(row);
+            initMeasureInputs(row);
             // Pre-select codes via Select2
-            if (r.location_code_id) { const s = row.querySelector(`[name="damages[${i}][location_code_id]"]`); s.value = r.location_code_id; $(s).trigger('change'); }
-            const cs = row.querySelector(`[name="damages[${i}][component_code_id]"]`); cs.value = r.component_code_id; $(cs).trigger('change');
-            const ds = row.querySelector(`[name="damages[${i}][damage_code_id]"]`);    ds.value = r.damage_code_id;    $(ds).trigger('change');
-            const rs = row.querySelector(`[name="damages[${i}][repair_code_id]"]`);    rs.value = r.repair_code_id;    $(rs).trigger('change');
+            if (r.location_code) { const s = row.querySelector(`[name="damages[${i}][location_cedex]"]`); s.value = CedexLoc.forFace(r.location_code); s.dispatchEvent(new Event('input', { bubbles: true })); }
+            McPick.set(row.querySelector(`[name="damages[${i}][component_code_id]"]`), r.component_code_id, r.component_code, r.component_name);
+            McPick.set(row.querySelector(`[name="damages[${i}][damage_code_id]"]`), r.damage_code_id, r.damage_code, r.damage_name);
+            McPick.set(row.querySelector(`[name="damages[${i}][repair_code_id]"]`), r.repair_code_id, r.repair_code, r.repair_name);
             // Brief highlight to show the row was added from a rule
             row.style.transition = 'background-color 0.6s';
             row.style.backgroundColor = '#d1fae5';

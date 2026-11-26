@@ -68,9 +68,9 @@ class Customer extends Model
         return $this->hasMany(Container::class);
     }
 
-    public function inquiries()
+    public function surveys()
     {
-        return $this->hasMany(Inquiry::class);
+        return $this->hasMany(Survey::class);
     }
 
     public function estimates()

@@ -238,13 +238,24 @@ class LessorOnHireScreenTest extends FeatureTestCase
 
     public function test_an_open_sub_job_blocks_the_lease(): void
     {
-        // A rental straight off the stay (no lease): a sub job still open.
+        // A sub job of the stay still open. (Made directly: a rental straight
+        // off a line's stay is no longer possible, Rule 6.4.)
         $this->storage();
-        app(\App\Services\ContainerHireService::class)->onHire(
-            $this->container->fresh(),
-            ['on_hire_date' => '2026-09-10', 'hire_customer_id' => Customer::factory()->create()->id],
-            auth()->id(),
-        );
+        $stay = $this->stayJob();
+        $type = YardJobType::where('job_type_code', 'CONTAINER_RELET')->firstOrFail();
+        ['job_no' => $no, 'job_seq' => $seq] = YardJob::generateJobNo($type, $stay);
+        YardJob::create([
+            'parent_job_id'   => $stay->id,
+            'job_no'          => $no,
+            'job_seq'         => $seq,
+            'job_type_id'     => $type->id,
+            'job_type_code'   => $type->job_type_code,
+            'type_short_code' => $type->type_short_code,
+            'customer_id'     => Customer::factory()->create()->id,
+            'status'          => 'open',
+            'started_at'      => '2026-09-10',
+            'created_by'      => auth()->id(),
+        ]);
 
         $d = $this->getJson(route('yard.lessor-hires.lookup', ['container_id' => $this->container->id]))->json();
         $this->assertNotEmpty(collect($d['blockers'])->filter(fn ($b) => str_contains($b, 'sub jobs still open')));

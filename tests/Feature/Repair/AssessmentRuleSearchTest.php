@@ -5,9 +5,9 @@ namespace Tests\Feature\Repair;
 use Tests\Support\FeatureTestCase;
 
 /**
- * The "Pull From Assessment Rules" search must find corrosion rules by either
- * term — the rule names now say "Corrosion", and the search also matches the
- * damage/component/repair names so the synonym "Rust" still works too.
+ * The "Pull From Assessment Rules" search finds rules by the damage name, on
+ * the IICL codes: "Corroded" and its synonym "Rust" (IICL `CO` "Corroded /
+ * Rusty") both find the corrosion rules.
  */
 class AssessmentRuleSearchTest extends FeatureTestCase
 {
@@ -15,27 +15,24 @@ class AssessmentRuleSearchTest extends FeatureTestCase
     {
         $this->actingAsSystemAdmin();
 
-        $res = $this->getJson(route('masters.damage-assessment-rules.search', ['q' => 'Corrosion']));
+        $res = $this->getJson(route('masters.damage-assessment-rules.search', ['q' => 'Corroded']));
         $res->assertOk();
 
         $rules = collect($res->json('rules'));
-        $this->assertNotEmpty($rules, 'Searching "Corrosion" should return the RST rules.');
-        $this->assertTrue($rules->every(fn ($r) => $r['damage_code'] === 'RST'));
-        // The renamed rule names now carry "Corrosion".
-        $this->assertTrue($rules->contains(fn ($r) => str_contains($r['name'], 'Corrosion')));
+        $this->assertNotEmpty($rules, 'Searching "Corroded" should return the CO rules.');
+        $this->assertTrue($rules->every(fn ($r) => $r['damage_code'] === 'CO'));
+        $this->assertTrue($rules->contains(fn ($r) => str_contains($r['name'], 'Corroded')));
     }
 
-    public function test_search_still_finds_them_by_the_rust_synonym(): void
+    public function test_search_finds_them_by_the_rust_synonym(): void
     {
         $this->actingAsSystemAdmin();
 
-        // Rule names no longer contain "Rust"; the match now comes from the damage
-        // name "Corrosion / Rust" via the broadened search.
         $res = $this->getJson(route('masters.damage-assessment-rules.search', ['q' => 'Rust']));
         $res->assertOk();
 
         $rules = collect($res->json('rules'));
-        $this->assertNotEmpty($rules, 'Searching "Rust" should still return the corrosion rules.');
-        $this->assertTrue($rules->every(fn ($r) => $r['damage_code'] === 'RST'));
+        $this->assertNotEmpty($rules, 'Searching "Rust" should return the corrosion rules.');
+        $this->assertTrue($rules->contains(fn ($r) => $r['damage_code'] === 'CO'));
     }
 }

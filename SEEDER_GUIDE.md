@@ -24,13 +24,13 @@ These are executed automatically with `php artisan migrate:fresh --seed` and pop
 14. `CustomerTypeSeeder` - Customer type labels (Shipping Line, Forwarder, etc.)
 15. `CustomerTypeShortCodeSeeder` - Short codes on customer types
 16. `CustomerSeeder` - Sample shipping lines and customers
-17. `ContainerSeeder` - Sample containers (4 base + others via InquirySeeder)
+17. `ContainerSeeder` - Sample containers (4 base + others via SurveySeeder)
 18. `StorageTariffSeeder` - Storage rate tariffs (headers + details)
 19. `TariffCargoStatusSeeder` - Backfill cargo_status on tariff details
 20. `HandlingTariffSeeder` - Handling charges tariffs per customer
 21. `TariffChargeCodeBackfillSeeder` - Link charge_code_id on tariff rows
 22. `MrTariffSeeder` - M&R repair tariffs (standard + customer-specific)
-23. `InquirySeeder` - Sample inspections/surveys
+23. `SurveySeeder` - Sample inspections/surveys
 24. `EstimateSeeder` - Sample repair estimates
 25. `NormalizeCargoStatusSeeder` - Backfill cargo_status: 'full' → 'laden'
 26. `InvoiceValueBackfillSeeder` - Backfill line_value/total_value on invoices
@@ -38,7 +38,7 @@ These are executed automatically with `php artisan migrate:fresh --seed` and pop
 **What exists after core seeders:**
 - ✅ All master data (countries, customers, equipment types, codes, tariffs)
 - ✅ All users and roles
-- ✅ 4-11 sample containers (depends on InquirySeeder)
+- ✅ 4-11 sample containers (depends on SurveySeeder)
 - ✅ 8 sample inspections/surveys
 - ✅ 6 sample repair estimates
 - ❌ **NO gate movements**
@@ -139,7 +139,7 @@ GateMovement (out) ← GateMovementSeeder (50% of containers)
 
 ### Repair Workflow
 ```
-Inquiry/Survey (from InquirySeeder)
+Survey (from SurveySeeder)
   ↓
 Estimate (from EstimateSeeder)
   ↓
@@ -165,7 +165,7 @@ StorageHandlingInvoice ← StorageHandlingInvoiceSeeder
 |-------|---------|-------|
 | users | 8 | Admin + 7 staff |
 | customers | 10 | Shipping lines, forwarders |
-| containers | 11 | 4 from ContainerSeeder + 7 extra from InquirySeeder |
+| containers | 11 | 4 from ContainerSeeder + 7 extra from SurveySeeder |
 | inquiries | 8 | Surveys, inspections |
 | estimates | 6 | Repair estimates (various statuses) |
 | gate_movements | 0 | **NOT SEEDED** |

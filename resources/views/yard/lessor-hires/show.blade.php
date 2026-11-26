@@ -34,11 +34,19 @@
                     <div class="col-6"><span class="text-muted d-block">On-Hire Date</span>{{ $hire->on_hire_date?->format('d M Y') }}</div>
                     <div class="col-6"><span class="text-muted d-block">Off-Hire Date</span>{{ $hire->off_hire_date?->format('d M Y') ?? '-' }}</div>
                     <div class="col-6"><span class="text-muted d-block">Reference</span>{{ $hire->hire_reference ?: '-' }}</div>
-                    <div class="col-6"><span class="text-muted d-block">Per-Diem Rate</span>{{ $hire->per_diem_rate ? number_format($hire->per_diem_rate, 2) : '-' }}</div>
+                    <div class="col-6"><span class="text-muted d-block">Expected Off-Hire</span>{{ $hire->expected_off_hire_date?->format('d M Y') ?? '-' }}</div>
                 </div>
                 @if($hire->notes)<hr class="my-2"><div class="text-muted mb-1">Notes</div><div>{{ $hire->notes }}</div>@endif
             </div>
         </div>
+
+        @include('yard.partials.hire-terms-card', [
+            'agreement' => $hire,
+            'party'     => 'the lessor',
+            'action'    => route('yard.lessor-hires.terms', $hire),
+            'canEdit'   => auth()->user()->can('yard.lessor-hire.create'),
+            'accrualLabel' => 'Cost to date, not yet invoiced',
+        ])
 
         @if($hire->isActive())
         @can('yard.lessor-hire.off_hire')

@@ -88,7 +88,7 @@ class UserController extends Controller
 
     public function show(User $user)
     {
-        $user->loadCount(['inspectedInquiries', 'createdEstimates', 'gateMovements']);
+        $user->loadCount(['inspectedSurveys', 'createdEstimates', 'gateMovements']);
 
         return view('users.show', compact('user'));
     }

@@ -26,7 +26,7 @@ class StoreSurveyRequest extends FormRequest
             'method'       => $this->method(),
             'container_id' => $this->container_id,
             'customer_id'  => $this->customer_id,
-            'inquiry_type' => $this->inquiry_type,
+            'survey_type' => $this->survey_type,
             'priority'     => $this->priority,
         ]);
     }
@@ -41,14 +41,28 @@ class StoreSurveyRequest extends FormRequest
         parent::failedValidation($validator);
     }
 
+    /** The surveyed box's size: from the gate-in picked, else the container. */
+    private function boxSize(): ?string
+    {
+        $containerId = $this->filled('gate_movement_id')
+            ? \App\Models\GateMovement::whereKey($this->integer('gate_movement_id'))->value('container_id')
+            : $this->integer('container_id');
+
+        return $containerId ? \App\Models\Container::whereKey($containerId)->value('size') : null;
+    }
+
     public function rules(): array
     {
         return [
-            'container_id'        => ['required', 'exists:containers,id'],
-            'customer_id'         => ['required', 'exists:customers,id'],
-            'inquiry_type'        => ['required', 'in:damage_survey,pre_trip_inspection,repair_assessment,condition_survey,pre_delivery_inspection'],
+            // The gate-in the survey inspects; or the container, whose current
+            // gate-in is then used (links from the yard screens).
+            'gate_movement_id'    => ['nullable', 'exists:gate_movements,id'],
+            'container_id'        => ['required_without:gate_movement_id', 'nullable', 'exists:containers,id'],
+            // Set from the movement's party on save (the renter on a rental return).
+            'customer_id'         => ['nullable', 'exists:customers,id'],
+            'survey_type'        => ['required', 'in:damage_survey,pre_trip_inspection,repair_assessment,condition_survey,pre_delivery_inspection'],
             'inspector_id'        => ['nullable', 'exists:users,id'],
-            'inspection_date'     => ['nullable', 'date'],
+            'inspection_date'     => ['nullable', 'date', 'before_or_equal:today'],
             'gate_in_ref'         => ['nullable', 'string', 'max:50'],
             'priority'            => ['required', 'in:normal,urgent,critical'],
             'overall_condition'   => ['nullable', 'in:excellent,good,fair,poor,condemned'],
@@ -64,14 +78,23 @@ class StoreSurveyRequest extends FormRequest
             // Damages
             'damages'                          => ['nullable', 'array'],
             'damages.*.location_code_id'       => ['nullable', 'exists:mr_codes,id'],
+            // ISO 9897 location (RB23), checked against the box's length.
+            'damages.*.location_cedex'         => $this->locationRule($this->boxSize()),
             'damages.*.component_code_id'      => ['nullable', 'exists:mr_codes,id'],
             'damages.*.damage_code_id'         => ['nullable', 'exists:mr_codes,id'],
             'damages.*.repair_code_id'         => ['nullable', 'exists:mr_codes,id'],
             'damages.*.responsibility_code_id' => ['nullable', 'exists:mr_codes,id'],
-            'damages.*.severity'               => ['required', 'in:minor,moderate,severe'],
-            'damages.*.dim_length'             => ['nullable', 'numeric', 'min:0'],
-            'damages.*.dim_width'              => ['nullable', 'numeric', 'min:0'],
-            'damages.*.quantity'               => ['nullable', 'numeric', 'min:0'],
+            // Required while the yard grades damages (M&R Settings); else saved blank.
+            'damages.*.severity'               => [\App\Support\MrSettings::showSeverity() ? 'required' : 'nullable', 'in:minor,moderate,severe'],
+            // How the damage is measured and how much (App\Support\MeasureUnit):
+            // whole pieces, whole or half inches, any positive feet or square feet.
+            'damages.*.measure_unit'           => ['nullable', 'in:' . implode(',', \App\Support\MeasureUnit::codes())],
+            'damages.*.quantity'               => ['nullable', 'numeric', function (string $attribute, $value, \Closure $fail) {
+                $unit = $this->input(str_replace('.quantity', '.measure_unit', $attribute));
+                if ($error = \App\Support\MeasureUnit::quantityError($unit, $value)) {
+                    $fail($error);
+                }
+            }],
             'damages.*.description'            => ['nullable', 'string'],
 
             // Checklist

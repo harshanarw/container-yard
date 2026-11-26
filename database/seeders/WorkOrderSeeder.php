@@ -14,7 +14,7 @@ class WorkOrderSeeder extends Seeder
 {
     public function run(): void
     {
-        $approvedEstimates = Estimate::with('lineItems', 'inquiry.container', 'customer')
+        $approvedEstimates = Estimate::with('lineItems', 'survey.container', 'customer')
             ->where('status', 'approved')
             ->get();
 
@@ -35,11 +35,11 @@ class WorkOrderSeeder extends Seeder
         $totalWOs   = 0;
 
         foreach ($approvedEstimates as $estimate) {
-            if (!$estimate->inquiry?->container) {
+            if (!$estimate->survey?->container) {
                 continue;
             }
 
-            $container = $estimate->inquiry->container;
+            $container = $estimate->survey->container;
 
             // Resolve and assign repair categories to estimate line items
             foreach ($estimate->lineItems as $line) {
@@ -93,6 +93,7 @@ class WorkOrderSeeder extends Seeder
                         'repair_code_id'         => $line->repair_code_id,
                         'cedex_code'             => $line->cedex_code,
                         'qty'                    => $line->qty ?? 1,
+                        'measure_unit'             => $line->measure_unit,
                         'status'                 => 'pending',
                     ]);
                 }
@@ -132,6 +133,7 @@ class WorkOrderSeeder extends Seeder
                         'repair_code_id'         => $line->repair_code_id,
                         'cedex_code'             => $line->cedex_code,
                         'qty'                    => $line->qty ?? 1,
+                        'measure_unit'             => $line->measure_unit,
                         'status'                 => 'pending',
                     ]);
                 }

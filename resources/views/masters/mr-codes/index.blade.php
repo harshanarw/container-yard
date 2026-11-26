@@ -30,7 +30,9 @@ $storeUrl   = route('masters.mr-codes.store', $type);
         <h4><i class="bi {{ $icon }} me-2 text-primary"></i>{{ $typeLabel }} Codes</h4>
         <p class="text-muted mb-0 small">
             M&amp;R standard codes for <strong>{{ strtolower($typeLabel) }}</strong>.
-            Drag rows to reorder. Short codes are used in CEDEX strings.
+            Short codes are used in CEDEX strings. <span class="badge bg-info-subtle text-info border border-info-subtle">IICL</span>
+            codes come from the IICL Equipment Code Standards (<code>mr-codes:import-iicl</code>);
+            they arrive inactive and are switched on when the old codes are retired.
         </p>
     </div>
     @can('masters.mr-codes.create')
@@ -68,8 +70,54 @@ $allTypes = \App\Models\MrCode::TYPES;
     </div>
 </div>
 
+{{-- Filters: the IICL import brings hundreds of codes. --}}
+<form method="GET" class="card content-card mb-3" id="mrCodeFilters">
+    <div class="card-body py-2">
+        <div class="row g-2 align-items-end">
+            <div class="col-md-3">
+                <label class="form-label small mb-1">Search code or name</label>
+                <input type="text" name="q" value="{{ $filters['q'] }}" class="form-control form-control-sm" placeholder="e.g. DT or Dent">
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small mb-1">Standard</label>
+                <select name="standard" class="form-select form-select-sm">
+                    <option value="">All</option>
+                    <option value="iicl" @selected($filters['standard'] === 'iicl')>IICL</option>
+                    <option value="own" @selected($filters['standard'] === 'own')>Yard's own</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small mb-1">Applies to</label>
+                <select name="family" class="form-select form-select-sm">
+                    <option value="">Any equipment</option>
+                    @foreach(\App\Models\MrCodeFamily::FAMILIES as $fam => $famLabel)
+                        <option value="{{ $fam }}" @selected($filters['family'] === $fam)>{{ $fam }} · {{ $famLabel }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small mb-1">Status</label>
+                <select name="status" class="form-select form-select-sm">
+                    <option value="">All</option>
+                    <option value="active" @selected($filters['status'] === 'active')>Active</option>
+                    <option value="inactive" @selected($filters['status'] === 'inactive')>Inactive</option>
+                </select>
+            </div>
+            <div class="col-md-2 d-flex gap-1">
+                <button class="btn btn-sm btn-primary"><i class="bi bi-funnel me-1"></i>Filter</button>
+                @if($filtered)
+                    <a href="{{ route('masters.mr-codes.index', $type) }}" class="btn btn-sm btn-outline-secondary">Clear</a>
+                @endif
+            </div>
+        </div>
+    </div>
+</form>
+
 <div class="card content-card">
     <div class="card-body p-0">
+        @if($filtered)
+            <div class="small text-muted px-3 pt-2"><i class="bi bi-info-circle me-1"></i>Drag to reorder is available on the unfiltered list.</div>
+        @endif
         <table class="table table-hover align-middle mb-0">
             <thead class="table-light">
                 <tr>
@@ -78,6 +126,8 @@ $allTypes = \App\Models\MrCode::TYPES;
                     <th style="width:90px;">Code</th>
                     <th>Name</th>
                     <th>Description</th>
+                    <th style="width:110px;">Standard</th>
+                    <th style="width:150px;">Applies to</th>
                     <th style="width:90px;" class="text-center">Status</th>
                     <th style="width:100px;" class="text-end pe-3">Actions</th>
                 </tr>
@@ -85,8 +135,8 @@ $allTypes = \App\Models\MrCode::TYPES;
             <tbody id="sortableBody">
             @forelse($items as $item)
                 <tr data-id="{{ $item->id }}" class="{{ $item->is_active ? '' : 'table-secondary text-muted' }}">
-                    <td class="ps-3 drag-handle" style="cursor:grab;" title="Drag to reorder">
-                        <i class="bi bi-grip-vertical text-muted"></i>
+                    <td class="ps-3 {{ $filtered ? '' : 'drag-handle' }}" style="{{ $filtered ? '' : 'cursor:grab;' }}" title="{{ $filtered ? '' : 'Drag to reorder' }}">
+                        @unless($filtered)<i class="bi bi-grip-vertical text-muted"></i>@endunless
                     </td>
                     <td class="small text-muted fw-semibold">{{ $item->sort_order }}</td>
                     <td>
@@ -96,6 +146,20 @@ $allTypes = \App\Models\MrCode::TYPES;
                     </td>
                     <td class="fw-semibold small">{{ $item->name }}</td>
                     <td class="small text-muted">{{ $item->description ?? '-' }}</td>
+                    <td class="small">
+                        @if($item->is_iicl)
+                            <span class="badge bg-info-subtle text-info border border-info-subtle">IICL</span>
+                            <div class="text-muted" style="font-size:.68rem;">{{ $item->iicl_revision?->format('d M Y') }}</div>
+                        @else
+                            <span class="text-muted">Yard's own</span>
+                        @endif
+                    </td>
+                    <td>
+                        @foreach($item->families->sortBy(fn ($f) => array_search($f->family, array_keys(\App\Models\MrCodeFamily::FAMILIES))) as $fam)
+                            <span class="badge bg-light text-dark border font-monospace" style="font-size:.66rem;"
+                                  title="{{ \App\Models\MrCodeFamily::FAMILIES[$fam->family] ?? $fam->family }}{{ $fam->name && $fam->name !== $item->name ? ': ' . $fam->name : '' }}">{{ $fam->family }}@if($fam->name && strcasecmp($fam->name, $item->name) !== 0)*@endif</span>
+                        @endforeach
+                    </td>
                     <td class="text-center">
                         @can('masters.mr-codes.edit')
                         <form method="POST" action="{{ route('masters.mr-codes.toggle', [$type, $item]) }}">
@@ -121,21 +185,27 @@ $allTypes = \App\Models\MrCode::TYPES;
                             </button>
                             @endcan
                             @can('masters.mr-codes.delete')
+                            @unless($item->is_iicl)
                             <button type="button" class="btn btn-sm btn-outline-danger btn-delete"
                                     data-id="{{ $item->id }}"
                                     data-label="{{ $item->code }} – {{ $item->name }}"
                                     title="Delete">
                                 <i class="bi bi-trash"></i>
                             </button>
+                            @endunless
                             @endcan
                         </div>
                     </td>
                 </tr>
             @empty
                 <tr>
-                    <td colspan="7" class="text-center text-muted py-5">
+                    <td colspan="9" class="text-center text-muted py-5">
                         <i class="bi bi-code-square fs-3 d-block mb-2"></i>
-                        No {{ strtolower($typeLabel) }} codes yet. Click <strong>Add Code</strong> to get started.
+                        @if($filtered)
+                            No {{ strtolower($typeLabel) }} codes match these filters.
+                        @else
+                            No {{ strtolower($typeLabel) }} codes yet. Click <strong>Add Code</strong> to get started.
+                        @endif
                     </td>
                 </tr>
             @endforelse
@@ -144,7 +214,8 @@ $allTypes = \App\Models\MrCode::TYPES;
     </div>
     <div class="card-footer bg-white py-2">
         <span class="text-muted small">
-            {{ $items->count() }} code(s) total · {{ $items->where('is_active', true)->count() }} active
+            @if($filtered){{ $items->count() }} shown of @endif{{ (int) $totals->total }} code(s) · {{ (int) $totals->active }} active · {{ (int) $totals->iicl }} IICL
+            · <span class="font-monospace">*</span> = IICL words it differently for that equipment (hover)
         </span>
     </div>
 </div>
@@ -268,7 +339,8 @@ $allTypes = \App\Models\MrCode::TYPES;
 <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.3/Sortable.min.js"></script>
 <script>
 const tbody = document.getElementById('sortableBody');
-if (tbody) {
+// Reordering a filtered list would renumber only the rows shown.
+if (tbody && !@json($filtered)) {
     Sortable.create(tbody, {
         handle: '.drag-handle',
         animation: 150,

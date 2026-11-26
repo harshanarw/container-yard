@@ -5,18 +5,18 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
-class InquiryPhoto extends Model
+class SurveyPhoto extends Model
 {
     use HasFactory;
 
     protected $fillable = [
-        'inquiry_id', 'photo_path', 'uploaded_by',
+        'survey_id', 'photo_path', 'uploaded_by',
     ];
 
     // Relationships
-    public function inquiry()
+    public function survey()
     {
-        return $this->belongsTo(Inquiry::class);
+        return $this->belongsTo(Survey::class);
     }
 
     public function uploadedBy()

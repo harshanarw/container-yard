@@ -11,7 +11,7 @@ use App\Models\EquipmentType;
 use App\Models\GateMovement;
 use App\Models\GateMovementPhoto;
 use App\Models\GuardCapture;
-use App\Models\Inquiry;
+use App\Models\Survey;
 use App\Models\StorageMasterHeader;
 use App\Models\StorageZone;
 use App\Models\YardLocation;
@@ -1805,17 +1805,18 @@ class YardController extends Controller
             ];
         }
 
-        // Survey / Inquiry linked directly to this gate-in movement
-        if ($isIn && $movement->survey_id) {
-            $survey = $movement->survey;
+        // Survey linked directly to this gate-in movement
+        $linkedSurveys = $isIn ? $movement->surveys()->get(['id', 'survey_no']) : collect();
+        if ($linkedSurveys->isNotEmpty()) {
+            $surveyIds = $linkedSurveys->pluck('id');
             $blocks[] = [
                 'icon'    => 'bi-clipboard-check',
-                'message' => 'Survey #' . ($survey?->inquiry_no ?? $movement->survey_id)
-                    . ' is linked to this movement.',
+                'message' => 'Survey ' . $linkedSurveys->map(fn ($s) => $s->survey_no ?: '#' . $s->id)->implode(', ')
+                    . ' ' . ($linkedSurveys->count() === 1 ? 'is' : 'are') . ' linked to this movement.',
             ];
 
-            // Estimates under that survey
-            $estCount = \App\Models\Estimate::where('inquiry_id', $movement->survey_id)->count();
+            // Estimates under those surveys
+            $estCount = \App\Models\Estimate::whereIn('survey_id', $surveyIds)->count();
             if ($estCount > 0) {
                 $blocks[] = [
                     'icon'    => 'bi-file-earmark-text',
@@ -1826,7 +1827,7 @@ class YardController extends Controller
             // Work orders under those estimates
             $woCount = \App\Models\WorkOrder::whereIn(
                 'estimate_id',
-                \App\Models\Estimate::where('inquiry_id', $movement->survey_id)->pluck('id')
+                \App\Models\Estimate::whereIn('survey_id', $surveyIds)->pluck('id')
             )->count();
             if ($woCount > 0) {
                 $blocks[] = [
@@ -3065,13 +3066,13 @@ class YardController extends Controller
     // -------------------------------------------------------------------------
     // Survey Lookup (AJAX) — returns survey data for gate-in auto-fill
     // -------------------------------------------------------------------------
-    public function surveyLookup(Inquiry $survey)
+    public function surveyLookup(Survey $survey)
     {
         $survey->load(['container', 'equipmentType', 'customer']);
 
         return response()->json([
             'id'                => $survey->id,
-            'survey_no'         => $survey->inquiry_no,
+            'survey_no'         => $survey->survey_no,
             'container_no'      => $survey->container_no,
             'equipment_type_id' => $survey->equipment_type_id,
             'eqt_code'          => $survey->equipmentType?->eqt_code,

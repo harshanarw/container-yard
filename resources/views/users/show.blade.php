@@ -100,7 +100,7 @@
                     <li class="list-group-item d-flex justify-content-between align-items-center">
                         <span><i class="bi bi-card-checklist me-2 text-warning"></i>Inspections</span>
                         <span class="badge bg-warning-subtle text-warning rounded-pill fs-6">
-                            {{ $user->inspected_inquiries_count ?? $user->inspectedInquiries()->count() }}
+                            {{ $user->inspected_surveys_count ?? $user->inspectedSurveys()->count() }}
                         </span>
                     </li>
                     <li class="list-group-item d-flex justify-content-between align-items-center">
@@ -162,23 +162,23 @@
             </div>
         </div>
 
-        {{-- Recent Inquiries (if inspector) --}}
+        {{-- Recent Surveys (if inspector) --}}
         @if(in_array($user->role, ['inspector','administrator','yard_supervisor']))
         <div class="card content-card mb-4">
             <div class="card-header py-2 fw-semibold small d-flex justify-content-between">
                 <span><i class="bi bi-card-checklist me-1 text-warning"></i>Recent Inspections</span>
-                <a href="{{ route('inquiries.index', ['inspector_id' => $user->id]) }}" class="small text-primary text-decoration-none">View all</a>
+                <a href="{{ route('surveys.index', ['inspector_id' => $user->id]) }}" class="small text-primary text-decoration-none">View all</a>
             </div>
             <div class="card-body p-0">
-                @php $recentInquiries = $user->inspectedInquiries()->with('container','customer')->latest()->take(5)->get(); @endphp
-                @if($recentInquiries->isEmpty())
+                @php $recentSurveys = $user->inspectedSurveys()->with('container','customer')->latest()->take(5)->get(); @endphp
+                @if($recentSurveys->isEmpty())
                 <div class="text-center text-muted py-4 small">No inspections recorded.</div>
                 @else
                 <div class="table-responsive">
                     <table class="table table-sm align-middle mb-0 small">
                         <thead class="table-light">
                             <tr>
-                                <th class="ps-3">Inquiry No.</th>
+                                <th class="ps-3">Survey No.</th>
                                 <th>Container</th>
                                 <th>Customer</th>
                                 <th>Date</th>
@@ -186,11 +186,11 @@
                             </tr>
                         </thead>
                         <tbody>
-                            @foreach($recentInquiries as $inq)
+                            @foreach($recentSurveys as $inq)
                             <tr>
                                 <td class="ps-3">
-                                    <a href="{{ route('inquiries.show', $inq) }}" class="text-decoration-none font-monospace">
-                                        {{ $inq->inquiry_no }}
+                                    <a href="{{ route('surveys.show', $inq) }}" class="text-decoration-none font-monospace">
+                                        {{ $inq->survey_no }}
                                     </a>
                                 </td>
                                 <td class="font-monospace">{{ $inq->container_no }}</td>

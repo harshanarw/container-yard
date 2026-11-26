@@ -310,9 +310,9 @@ class Container extends Model
             ?: ($this->owner_name ?: $this->owner_code);
     }
 
-    public function inquiries()
+    public function surveys()
     {
-        return $this->hasMany(Inquiry::class);
+        return $this->hasMany(Survey::class);
     }
 
     public function estimates()

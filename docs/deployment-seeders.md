@@ -9,7 +9,7 @@ table and no `seed:status`. So "which seeders are pending?" is not a question th
 framework can answer — it has to come from the change log plus the judgement below.
 
 **`php artisan db:seed` must never be run on a live instance.** `DatabaseSeeder`
-calls `UserSeeder`, `CustomerSeeder`, `ContainerSeeder`, `InquirySeeder` and
+calls `UserSeeder`, `CustomerSeeder`, `ContainerSeeder`, `SurveySeeder` and
 `EstimateSeeder`, which insert sample staff, customers, containers, surveys and
 estimates. On live that is fabricated business data mixed into real records.
 Always run individual seeders with `--class=`.
@@ -41,7 +41,8 @@ nothing duplicate. These carry the master data the app needs to function.
 | `EquipmentTypeVentilationSeeder` | Ventilation defaults on equipment types |
 | `ContainerGradeSeeder`, `YardJobTypeSeeder`, `YardLocationSeeder` | Yard masters |
 | `ChecklistMasterItemSeeder` | Inspection checklist items |
-| `MrCodeSeeder`, `MrCodeChargeMappingSeeder` | M&R codes and charge mapping |
+| `MrCodeSeeder` | M&R codes: ten ISO location faces, the IICL codes from `database/data/iicl`, material, responsibility. **On a database that still holds the old codes, run `mr-codes:align-cedex` instead** (the seeder would add the IICL codes beside them) |
+| `MrCodeChargeMappingSeeder` | M&R code → charge code rules on IICL codes (upsert) |
 | `RepairCategorySeeder` | Repair categories |
 | `ReeferElectricityTariffSeeder`, `WashingTariffSeeder` | Default tariffs |
 | `WorkingHourSeeder`, `HolidaySeeder`, `OtTariffSeeder` | Overtime masters |
@@ -56,7 +57,7 @@ granted by hand. Use `permissions:sync` plus the Roles & Permissions screen.
 
 Idempotent or not, these fabricate business records.
 
-`UserSeeder` · `CustomerSeeder` · `ContainerSeeder` · `InquirySeeder` ·
+`UserSeeder` · `CustomerSeeder` · `ContainerSeeder` · `SurveySeeder` ·
 `EstimateSeeder` · `OptionalDemoDataSeeder` and everything it calls
 (`GateMovementSeeder`, `YardStorageSeeder`, `StorageInvoiceSeeder`,
 `StorageHandlingInvoiceSeeder`, `WorkOrderSeeder`, `RepairInvoiceSeeder`).
@@ -69,7 +70,7 @@ deliberate reset, never as part of a routine deploy.
 | Seeder | What it deletes |
 | --- | --- |
 | `RepairCategoryMappingSeeder` | **All** rows in `repair_category_mappings` |
-| `DamageAssessmentRuleSeeder` | **All** rows in `damage_assessment_rules` |
+| `DamageAssessmentRuleSeeder` | **All** rows in `damage_assessment_rules`; rebuilds one rule per IICL dry-van combination (1,749) |
 | `MrTariffItemSeeder` | All tariff items under the seeded header |
 | `EquipmentTypeSeeder` | Merges duplicate equipment types, repoints FKs, deletes the loser |
 
@@ -778,3 +779,399 @@ php artisan jobs:close-ended-visits --fix     # after reading it
 On the reference copy of live (24 Nov 2026) the report showed 1,680 to
 complete, 1 to mark awaiting, 374 still in the yard, and 9 jobs with no gate-in
 (their gate-in movement was deleted; cancel them by hand on the job screen).
+
+### Hire terms on leases and rentals (Rules 6.5 – 6.7)
+
+Code only: **no migration** (the columns and `hire_rate_tiers` came with
+000313 / 000314), **no seeder, no new permission**. One data step after the
+deploy, report first.
+
+**What changes:**
+
+- **On-Hire In** and **Rent Out** have a *Hire Terms* section: currency, rates in
+  order (monthly or daily, each for a number of months or days, the last
+  open-ended), how a part month is charged, and a price check worked out by
+  the same code that bills. Optional when the agreement is made; a lease or
+  rental without terms shows a warning and can take them later from its own
+  screen. Entering or changing terms uses the existing *Create* permission
+  (`yard.lessor-hire.create` / `yard.hire.create`).
+- **The lessor's terms and each customer's terms are separate** (Rule 6.6). A
+  rental never inherits the lease's rates.
+- **A lease's terms lock** once the lessor has billed against it.
+- **Job P&L**: the lease's cost and the rental's revenue build up daily from
+  their terms, less what has been invoiced, in LKR at the day's exchange rate,
+  with the original amount and rate beside it (e.g. *LKR 37,800.00*, *USD
+  126.00 @ 300.00*). A missing exchange rate is shown, not treated as 1.
+- **Per-Diem Rate** is gone from the lease form. Existing per-diem rates still
+  accrue until converted.
+- **Container Hire Charges** (Finance → Payables) can now price leases, because
+  their tiers can finally be entered.
+
+**After the deploy:**
+
+```bash
+php artisan leases:per-diem-to-tiers          # report: leases with only a per-diem rate
+php artisan leases:per-diem-to-tiers --fix    # one open-ended daily tier each, base currency
+```
+
+**Manual step:** under *Finance → Exchange Rates*, make sure a current rate
+exists for every currency used in hire terms (e.g. USD → LKR).
+
+### Rent Out: only yard-owned and leased-in boxes (Rule 6.4)
+
+Code only: **no migration, no seeder, no new permission.** One manual check
+before the deploy, report only.
+
+**What changes:**
+
+- **Rent Out → New Rent Out** lists only boxes the yard may let: held under an
+  active **On-Hire In**, or **yard-owned** (the Container Master's owner is the
+  Company Settings *Internal customer*). A shipping line's box on an ordinary
+  stay is no longer offered, and the save refuses it.
+- Picking a box shows where it comes from (lease and lessor, or yard-owned), the
+  job the rental will sit under, its sub jobs, storage invoiced-to, and the
+  sub-job number to be created. Blockers disable the Rent Out button.
+- **Refused:** a laden box (a rental goes out empty); a box already rented out;
+  a parent job that is not open or has open sub jobs; a yard-owned box with no
+  open stay; an on-hire date in the future, before the lease start (or the end
+  of its last rental), or inside storage already invoiced.
+- **Hire Customer is required.** The *Internal Use* option is gone: every rental
+  has a customer and so a sub job. The yard using its own box is a Cargo
+  Transfer.
+- The screens say *New Rent Out* / *Rent Out* instead of *New On Hire*.
+
+**Before the deploy (report only):** active rentals the new rule would have
+refused, so they can be reviewed. Nothing is changed by it.
+
+```sql
+SELECT ch.id, c.container_no, ch.on_hire_date, owner.name AS owner, renter.name AS renter
+FROM container_hires ch
+JOIN containers c          ON c.id = ch.container_id
+LEFT JOIN customers owner  ON owner.id = c.customer_id
+LEFT JOIN customers renter ON renter.id = ch.hire_customer_id
+WHERE ch.status = 'active'
+  AND ch.lessor_on_hire_id IS NULL
+  AND NOT (c.customer_id <=> (SELECT internal_customer_id FROM company_settings LIMIT 1))
+  AND (owner.code IS NULL OR owner.code <> 'SELF');
+```
+
+Existing rentals keep working (off-hire and cancel are unchanged).
+
+**Manual step:** for yard-owned boxes, set *Settings → Company → Internal
+customer* and make that customer the owner on each box's Container Master.
+
+### M&R codes: IICL Equipment Code Standards, Phase 1 (migration 000324)
+
+**Needs:** a migration (000324), **no seeder**, no new permission. One data
+command after the deploy, report first. Plan: `docs/mr-cedex-plan.md`.
+
+**What changes:**
+
+- `mr_codes` gains `is_iicl` and `iicl_revision`; new tables
+  `mr_code_families` (which equipment a code applies to: DV, OT, PW, RB, RM)
+  and `mr_code_combinations` (IICL's allowed component → damage → repair).
+- The IICL codes are loaded **inactive**: no survey, estimate or rule screen
+  offers them until Phase 2 retires the old codes. Nothing users pick changes.
+- *Setup → M&R Codes*: IICL badge, *Applies to* column, filters (search,
+  standard, equipment, status). An IICL code's name can be edited, not its
+  code, and it cannot be deleted (deactivate it instead).
+- Equipment types are not touched.
+
+**After the deploy:**
+
+```bash
+php artisan migrate --force                 # 000324
+php artisan mr-codes:import-iicl            # report: 424 components, 40 damage, 45 repair, 6,282 combinations
+php artisan mr-codes:import-iicl --fix      # load them (inactive)
+```
+
+The report names one collision, left alone on purpose: component `FLB` (ours
+"Floor Board", IICL "Laminated planks"). Phase 2 resolves it.
+
+Re-running the import is safe; a new IICL revision is extracted with
+`mr-codes:iicl-extract` and imported the same way (`database/data/iicl/README.md`).
+
+### M&R codes: switch to IICL / CEDEX, Phase 2 (no migration)
+
+**Needs:** no migration, **three seeders** (named below, after the commands),
+no new permission. Two data commands, each report first, and an M&R status
+reconcile. Apply after Phase 1 (migration 000324 and `mr-codes:import-iicl --fix`).
+Plan: `docs/mr-cedex-plan.md`.
+
+**What changes:**
+
+- **All surveys, estimates and work orders are deleted** (the yard confirmed
+  they are test data), with their documents and photos, approvals and
+  estimate portal links. Containers, gate movements, jobs, tariffs and other
+  masters stay.
+- **Location** is now the ten ISO 9897 faces: L, R, F, D, T, B (floor),
+  U (underside), I, E, X (whole container).
+- **Component, damage and repair** are the IICL codes only; the yard's old
+  codes are deleted. Material and responsibility are unchanged.
+- **Rules** (assessment rules, charge mappings, category mappings, tariff
+  rules) are cleared and re-created on the IICL codes by the seeders.
+- A CEDEX string writes a face as the whole face: `DXXX/PAA/DT/GS`.
+- The survey → estimate import maps IICL repair codes to the estimate's
+  repair type (`RP` replace, `WD`/`SN`/`IT` weld, `GS` straighten, `PS` paint,
+  `WW`/`SC`/`CC` clean...).
+
+**On live, after `git pull` and the cache clears, in this order:**
+
+```bash
+mysqldump --single-transaction <db> > ~/backup-before-mr-cedex.sql   # and back up storage/ and public/
+php artisan mr:purge-transactions            # report
+php artisan mr:purge-transactions --fix
+php artisan mr-codes:align-cedex             # report: old codes, rules to clear
+php artisan mr-codes:align-cedex --fix
+php artisan db:seed --class=MrCodeChargeMappingSeeder --force
+php artisan db:seed --class=RepairCategoryMappingSeeder --force
+php artisan db:seed --class=DamageAssessmentRuleSeeder --force
+php artisan containers:reconcile-mr-status   # report
+php artisan containers:reconcile-mr-status --fix
+php artisan cache:clear
+```
+
+`mr:purge-transactions` refuses while any repair invoice is past draft or
+posted. `mr-codes:align-cedex` refuses while any record still uses an old code.
+
+**Tariff rules:** `align-cedex` clears every M&R tariff rule (headers stay).
+Re-enter the real rates under *Setup → Tariffs → M&R*. `MrTariffSeeder` puts back
+the sample rows (Standard and Maersk 2024) on IICL codes; run it only if those
+sample prices are wanted. The old rules are listed in the review workbook
+(`E:\CYMS DEPLOYMENTS6-11-25_M&R CEDEX - mapping for review`).
+
+### Survey: one module, and damages measured by unit (migrations 000325, 000326)
+
+**Needs:** two migrations, **no seeder**, no new permission. Apply after the
+M&R Phase 2 folder (its purge empties the survey tables first, so nothing old
+has to be converted).
+
+**What changes:**
+
+- **Inquiry → Survey.** The old Inquiry screens (`/inquiries`) are removed;
+  Surveys was already the same module under a second name. Links on the
+  dashboard, estimates, user profile and yard page now open Surveys. 000325
+  renames `inquiries` → `surveys`, `inquiry_checklists` / `inquiry_photos` →
+  `survey_*`, the `inquiry_no` / `inquiry_type` / `inquiry_id` columns, and the
+  class names stored in documents, file assets, audit log, approvals and
+  portal links. *Container Inquiry* is a different screen and keeps its name.
+- **Measuring a damage.** The survey's *Dim. L / W* column is gone. A
+  **Measure** column (Pieces, Linear ft, Inches, Sq ft) is chosen per damage,
+  suggested from the M&R tariff for the component and repair, and the figure
+  goes in **Qty** (pieces whole, inches whole or half). 000326 adds
+  `measure_unit` to damages and to estimate, work-order and repair invoice
+  lines, makes the estimate unit price 4 decimals, and adds linear feet to the
+  tariff units.
+- **Estimate pricing.** The survey → estimate import prices each damage in
+  the tariff's unit: the slab tariff item first, then the simple rule;
+  linear feet and inches convert, any other mismatch is shown on the line and
+  left unpriced. The breakdown (labour + material + ancillary) is the line
+  total.
+- **Fixed: "Get Rate" overcharged.** A slab price for a quantity was stored
+  as the unit price and multiplied by the quantity again. The unit price is
+  now total ÷ quantity. Estimates already saved with that error are not
+  changed by the deploy; on live the survey and estimate data is purged in
+  Phase 2 anyway.
+- **Settings:** the *M&R Dimension Input Unit* option is removed.
+
+**On live:**
+
+```bash
+php artisan migrate --force        # 000325 rename, 000326 measure unit
+php artisan view:clear && php artisan route:clear && php artisan cache:clear
+```
+
+### Survey per gate-in movement, with its job and party (migration 000327)
+
+**Needs:** a migration, **no seeder**, no new permission. Apply after the
+Survey folder (000325, 000326).
+
+**What changes:**
+
+- **New survey:** the picker lists each in-yard box with its **current gate-in**:
+  date, days in yard, the job it arrived under (marked *sub job* for a rental
+  return), its purpose and the party at the gate; search by container number.
+- **On picking a box**, a panel shows the gate-in (date, EIR), the job the
+  survey will sit under and, for a sub job, its main job with a note that the
+  survey is for the sub job; the survey's customer; earlier surveys of the
+  same gate-in.
+- **The survey's customer is the party at the gate**: on a rental return the
+  **renter** (the rental job's customer), so its estimate bills the renter.
+- **Refused:** a box not in the yard, an earlier gate-in than the current one,
+  a main job that is closed, an inspection date before the gate-in or in the
+  future. **Warned only:** a second survey of the same gate-in, a job type not
+  marked for surveys, a laden box.
+- **The link is stored** (`surveys.gate_movement_id`). Before, nothing linked a
+  survey to its gate-in, so the gate-in delete check, the equipment-type
+  correction and the billing-cycle repair check never saw a survey; they do
+  now. `gate_movements.survey_id`, never written, is dropped (its values, if
+  any, are copied first).
+- **Survey view and edit:** the gate-in with its date, and *Sub job … of …*
+  when the survey belongs to a sub job.
+- The survey screen loads in a few queries instead of about three per box.
+
+**On live:**
+
+```bash
+php artisan migrate --force        # 000327: surveys.gate_movement_id, backfilled
+php artisan view:clear && php artisan route:clear
+```
+
+### Survey: earlier gate-ins of the visit, existing surveys, wider search (no migration)
+
+**Needs:** code and views only. No migration, no seeder, no new permission.
+Apply after *Survey per gate-in* (000327).
+
+**What changes:**
+
+- **Earlier gate-ins of the same visit are listed** while they have no survey:
+  a box that arrived for the line, was leased in, rented out and returned has
+  two gate-ins under one main job. The earlier one is marked *Earlier gate-in ·
+  before {date}* and can be surveyed for the line (its job and party), with an
+  **inspection date no later than the day the box next left the yard**: an
+  inspection after the rental cannot describe the box as the line returned it.
+  Once surveyed it drops off the list. A gate-in of an **earlier visit** (a
+  closed or different main job) is refused.
+- **A gate-in that already has surveys** stays listed with a *Surveyed* badge;
+  the panel lists each with **Open** and, while open or in progress,
+  **Continue editing**. Picking a survey type that gate-in already has asks
+  *Continue SRV-… instead?* A new survey can still be made (warning only).
+- **Search** matches the container number, the job number (a sub job's number
+  carries its main job's) or the party.
+- The Survey, Rent Out, On-Hire In and Gate Out pickers show the picked box
+  with the option's badges, on one line (separate folder, views only).
+- Menu: Surveys moved under *Operations → M&R*, before Repair Estimates
+  (separate folder, view only).
+
+**On live:** `php artisan view:clear` after the pull.
+
+### M&R Phase 3: four-character damage location (migration 000328)
+
+**Needs:** a migration, **no seeder**, no new permission. Apply after the
+Survey "earlier gate-ins" folder.
+
+**What changes:**
+
+- **Survey damage rows:** *Location* is the ISO 9897 code (face, row,
+  section from the door end), e.g. `RB23` right side bottom half sections
+  2-3, `DH2N` door high position 2, `IXXX` interior. Type it, or click the
+  grid button: face → row → sections on a strip sized to the box (5 on a
+  20', 10 on a 40'/45', 4 positions across an end), one click for a section,
+  two for a range, *XX* for the full length. The plain description shows
+  under the field, or the error in red; the save checks it again.
+- **Pull From Rules** gives the rule's face as the whole face (`DXXX`);
+  narrow it to row and section.
+- The location is carried survey → estimate → work order → repair invoice
+  (`location_cedex`) and shown on the survey view and PDF, the estimate's
+  damage list, the work order and the customer portal. The CEDEX string
+  (`cedex_code`) now starts with it (`RB23/PAA/DT/GS`).
+- `location_code_id` keeps the face, set from the first letter, so the
+  assessment rules, tariffs and reports that work on faces are unchanged.
+- `damages.location`, an old enum that every damage silently filled with
+  `floor`, becomes nullable and stays unused.
+
+**On live:**
+
+```bash
+php artisan migrate --force        # 000328
+php artisan view:clear && php artisan cache:clear
+```
+
+### M&R Phase 4: code search, narrowing, combination warnings, quick entry (no migration)
+
+**Needs:** code and views. No migration, no seeder, no new permission.
+Apply after M&R Phase 3 (000328).
+
+**What changes (survey new and edit, damage rows):**
+
+- **Component, Damage and Repair** are searched on the server as you type:
+  by CEDEX code (`PAA`) or name (`panel`), only from the box's IICL
+  equipment family (from its equipment type: reefer → reefer box +
+  machinery, open top → open top, GP / HC → dry van; flat rack and tank →
+  every code), in that family's wording (`PAA` reads *Subfloor* on a
+  reefer). On a reefer, components are marked *Box* or *Machinery*.
+- **Narrowing:** after the component, Damage lists *Allowed by IICL* first;
+  after component and damage, Repair does the same. Other codes stay
+  pickable under *Other codes (not an IICL combination)*.
+- **Warn, never refuse:** a row outside IICL's combinations gets a yellow
+  note; after saving, a warning names those rows.
+- **Pull From Rules** lists only the rules IICL allows for the box's
+  equipment (a dry box: all 1,749; a reefer: the 1,108 that fit a reefer
+  box plus 9 machinery); *Include rules outside this box's IICL codes*
+  adds the rest, marked. Search matches word by word (`PAA DT`); the
+  component and damage filters search the box's codes.
+- **Open top** uses dry-van plus open-top codes (IICL's open-top list
+  holds only the open-top parts).
+- **Quick entry** above the table: `RB23 PAA DT GS 2 lft` (location
+  optional, then component, damage, repair, quantity and measure) fills a
+  row; Enter adds it. Problems are listed; what was read is kept.
+
+- **Speed:** the screen loads the box's codes and combinations once
+  (`surveys/codes/catalog`) and searches in the browser: no request per
+  keystroke.
+- **Fixed:** the first damage row's pickers showed *No results found*: the
+  layout's global `$('.select2').select2()` stacked an empty widget on them.
+  It now matches only `<select class="select2">`.
+
+**On live:** `composer dump-autoload` (new classes), then
+`php artisan route:clear && php artisan view:clear`.
+
+### App-wide tooltips (no migration)
+
+**Needs:** the layout and one survey partial. No migration, seeder or
+permission. Apply after M&R Phase 4.
+
+**What changes:** every `title=""` in the app (about 400 in the screens, plus
+ones pages add while you work) now shows as one styled tooltip on hover (dark
+slate, small text, wraps, short delay) instead of the browser's plain box. One
+at a time; hidden on click or scroll; a title a page changes (a picker, the
+location description) shows fresh. Tooltips a screen started itself (customers,
+dashboard, container inquiry) use the same style and placement. Bootstrap's
+default placement was hundreds of pixels off on these pages; it is fixed for
+every tooltip and popover.
+
+**On live:** `php artisan view:clear`.
+
+### Survey: severity chips, Pull From Rules filters instantly (no migration)
+
+**Needs:** code and views. No migration, seeder or permission. Apply after
+App-wide tooltips.
+
+- **Severity** on the damage rows shows as the rules list's coloured chip
+  (Severe red, Moderate amber, Minor grey); no search, no clear.
+- **Pull From Rules** loads all rules once (`surveys/codes/rules`, in the
+  background when the container is picked) and filters in the browser: the
+  search box, CEDEX box, filters and IICL switch answer at once instead of one
+  server request per keystroke.
+
+**On live:** `php artisan route:clear && php artisan view:clear`.
+
+### M&R Settings: show or hide damage severity (migration 000329)
+
+**Needs:** a migration, **no seeder**, a **new permission** (`settings.mr`
+view / edit: run `permissions:sync`), and optionally granting it to an M&R
+role under *Settings → Roles & Permissions*. Apply after the Survey severity
+chips folder.
+
+**What changes:**
+
+- **Settings → M&R Settings** (Admin and System Administrator; others with
+  `settings.mr.view` / `.edit`): **Show damage severity**, on by default, so
+  nothing changes until it is switched off. Changes are written to the audit
+  log.
+- **Off:** the Severity column is hidden on the survey's damage rows and in
+  Pull From Rules (a pulled rule sets no severity), and severity is left out
+  of the survey view, the survey PDF and the estimate. New damages are saved
+  without one (`damages.severity` becomes nullable). Damages already graded
+  keep their grade, also when a survey is edited while off. The assessment
+  rules keep their default severity. The customer portal, emails, work orders
+  and invoices never showed severity.
+- The survey PDF shows "-" (not a made-up "Minor") for a damage without one.
+
+**On live:**
+
+```bash
+php artisan migrate --force          # 000329
+php artisan permissions:sync --dry-run && php artisan permissions:sync
+php artisan cache:clear && php artisan route:clear && php artisan view:clear
+```

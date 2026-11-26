@@ -116,7 +116,7 @@ class CustomerController extends Controller
 
     public function show(Customer $customer, \App\Services\Finance\CreditService $credit)
     {
-        $customer->loadCount(['containers', 'inquiries', 'estimates', 'gateMovements']);
+        $customer->loadCount(['containers', 'surveys', 'estimates', 'gateMovements']);
         $customer->load(['activeTariff.details', 'types', 'localAgent', 'billingParty', 'emailContacts']);
         $recentContainers = $customer->containers()->latest()->take(5)->get();
         $recentEstimates  = $customer->estimates()->latest()->take(5)->get();

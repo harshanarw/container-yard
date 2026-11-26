@@ -49,7 +49,9 @@ class LessorOnHireController extends Controller
         // Lessors are AP contacts (the yard pays them for the hire).
         $lessors = Customer::apContacts()->get(['id', 'code', 'name']);
 
-        return view('yard.lessor-hires.create', compact('containers', 'lessors'));
+        $currencies = \App\Models\Currency::where('is_active', true)->orderBy('sort_order')->orderBy('code')->get(['code', 'name']);
+
+        return view('yard.lessor-hires.create', compact('containers', 'lessors', 'currencies'));
     }
 
     /**
@@ -75,10 +77,13 @@ class LessorOnHireController extends Controller
             // Backdating is allowed; the future is not (record it on the day).
             'on_hire_date'   => ['required', 'date', 'before_or_equal:today'],
             'hire_reference' => ['nullable', 'string', 'max:100'],
-            'per_diem_rate'  => ['nullable', 'numeric', 'min:0'],
             'expected_off_hire_date' => ['nullable', 'date', 'after_or_equal:on_hire_date'],
             'notes'          => ['nullable', 'string', 'max:1000'],
         ]);
+
+        // Hire terms are optional now (often agreed later) but, when given,
+        // checked before anything is written.
+        $terms = app(\App\Services\HireTermsService::class)->normalise($request->only(['hire_currency', 'partial_tier_rule', 'tiers']));
 
         try {
             // The in-yard shape, always. This screen only offers containers
@@ -101,16 +106,32 @@ class LessorOnHireController extends Controller
             return back()->withInput()->with('error', $e->getMessage());
         }
 
+        app(\App\Services\HireTermsService::class)->save($hire, $terms, auth()->id() ?? 1);
+
         return redirect()->route('yard.lessor-hires.show', $hire)
-            ->with('success', 'Container placed on hire from the lessor. Job ' . $hire->yardJob?->job_no
-                . ' opened - tag the lessor fee (supplier invoice / voucher) to this job to cost it.');
+            ->with('success', 'Container placed on hire from the lessor. Job ' . $hire->yardJob?->job_no . ' opened.'
+                . ($terms['tiers'] ? '' : ' No hire terms yet: add them below when the rates are agreed.'));
+    }
+
+    /** Enter or change the lease's hire terms (Rule 6.5). */
+    public function updateTerms(Request $request, LessorOnHire $lessorHire)
+    {
+        $this->authorize('yard.lessor-hire.create');
+
+        app(\App\Services\HireTermsService::class)->save(
+            $lessorHire,
+            $request->only(['hire_currency', 'partial_tier_rule', 'tiers']),
+            auth()->id() ?? 1,
+        );
+
+        return redirect()->route('yard.lessor-hires.show', $lessorHire)->with('success', 'Hire terms saved.');
     }
 
     public function show(LessorOnHire $lessorHire)
     {
         $this->authorize('yard.lessor-hire.view');
 
-        $lessorHire->load(['lessor', 'container', 'yardJob.jobType', 'gateMovement', 'createdBy']);
+        $lessorHire->load(['lessor', 'container', 'yardJob.jobType', 'gateMovement', 'createdBy', 'rateTiers']);
 
         $service = app(\App\Services\JobPnlService::class);
         $pnl     = $service->compute($lessorHire->yardJob);
@@ -130,6 +151,9 @@ class LessorOnHireController extends Controller
             'hire'   => $lessorHire,
             'pnl'    => $pnl,
             'rollUp' => $rollUp,
+            'currencies' => \App\Models\Currency::where('is_active', true)->orderBy('sort_order')->orderBy('code')->get(['code', 'name']),
+            'termsLock'  => app(\App\Services\HireTermsService::class)->lockReason($lessorHire),
+            'accrual'    => $lessorHire->costAccrual(),
             // Already gone? The off-hire then defaults to, and cannot pass, the departure.
             'departure' => $lessorHire->isActive() && $lessorHire->on_hire_mode === 'in_yard'
                 ? app(\App\Services\LessorOnHireService::class)->departureSinceOnHire($lessorHire)

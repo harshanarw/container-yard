@@ -186,12 +186,12 @@
                         <div class="text-muted small">Priority</div>
                         <div>{{ $priorityLabels[$estimate->priority] ?? ucfirst($estimate->priority) }}</div>
                     </div>
-                    @if($estimate->inquiry)
+                    @if($estimate->survey)
                     <div class="col-md-6">
-                        <div class="text-muted small">Linked Inquiry</div>
-                        <a href="{{ route('inquiries.show', $estimate->inquiry) }}"
+                        <div class="text-muted small">Linked Survey</div>
+                        <a href="{{ route('surveys.show', $estimate->survey) }}"
                            class="badge bg-primary-subtle text-primary text-decoration-none fs-6">
-                            {{ $estimate->inquiry->inquiry_no }}
+                            {{ $estimate->survey->survey_no }}
                         </a>
                     </div>
                     @endif

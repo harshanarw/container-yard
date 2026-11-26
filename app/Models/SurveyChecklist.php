@@ -5,12 +5,12 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
-class InquiryChecklist extends Model
+class SurveyChecklist extends Model
 {
     use HasFactory;
 
     protected $fillable = [
-        'inquiry_id', 'checklist_item', 'is_checked',
+        'survey_id', 'checklist_item', 'is_checked',
     ];
 
     protected $casts = [
@@ -18,8 +18,8 @@ class InquiryChecklist extends Model
     ];
 
     // Relationships
-    public function inquiry()
+    public function survey()
     {
-        return $this->belongsTo(Inquiry::class);
+        return $this->belongsTo(Survey::class);
     }
 }

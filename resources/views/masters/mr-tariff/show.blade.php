@@ -395,6 +395,7 @@
                             <select name="unit_type" class="form-select form-select-sm">
                                 <option value="nos">NOS - count</option>
                                 <option value="lift">LIFT - lifts</option>
+                                <option value="lft">LFT - linear ft</option>
                                 <option value="sqft">SQFT - sq ft (area)</option>
                                 <option value="inches">INCHES - linear in</option>
                             </select>
@@ -510,6 +511,7 @@
                             <select name="unit_type" id="erUnitType" class="form-select form-select-sm">
                                 <option value="nos">NOS - count</option>
                                 <option value="lift">LIFT - lifts</option>
+                                <option value="lft">LFT - linear ft</option>
                                 <option value="sqft">SQFT - sq ft (area)</option>
                                 <option value="inches">INCHES - linear in</option>
                             </select>
