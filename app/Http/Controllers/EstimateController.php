@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Exceptions\EstimateRefused;
 use App\Http\Requests\StoreEstimateRequest;
 use App\Http\Requests\UpdateEstimateRequest;
 use App\Jobs\SendEstimateEmailJob;
@@ -20,6 +21,10 @@ use App\Models\ExchangeRate;
 use App\Models\TaxCode;
 use App\Models\WashingTariff;
 use App\Services\CurrencyService;
+use App\Services\EstimateApprovalService;
+use App\Services\MrTariffMatcher;
+use App\Services\TariffRateCalculator;
+use App\Support\MeasureUnit;
 use App\Services\EstimateMailService;
 use App\Services\ExternalRecipientResolver;
 use App\Services\NotificationService;
@@ -213,11 +218,6 @@ class EstimateController extends Controller
                 ]);
             }
 
-            if ($request->survey_id) {
-                Survey::where('id', $request->survey_id)
-                    ->update(['status' => 'estimate_sent']);
-            }
-
             return $estimate;
         });
 
@@ -268,20 +268,27 @@ class EstimateController extends Controller
             'workOrders.repairCategory', 'workOrders.assignedTo',
         ]);
 
-        $hasUnassignedLines = $estimate->status === 'approved'
-            && $estimate->lineItems()->whereDoesntHave('workOrderLine')->exists();
+        $hasUnassignedLines = $estimate->lineItems()->clearedForRepair()->whereDoesntHave('workOrderLine')->exists();
+
+        // What the decisions so far still allow (the actions check it again).
+        $rules = app(EstimateApprovalService::class);
+        $can   = [
+            'edit'   => $rules->editBlocker($estimate) === null,
+            'send'   => $rules->sendBlocker($estimate) === null,
+            'delete' => $rules->deleteBlocker($estimate) === null,
+        ];
 
         // Surfaces the approval link on the view — creating one on first view for
         // estimates saved before this behaviour existed (respecting any revoke).
         $activeToken = $this->ensurePortalToken($estimate);
 
-        return view('estimates.show', compact('estimate', 'activeToken', 'hasUnassignedLines'));
+        return view('estimates.show', compact('estimate', 'activeToken', 'hasUnassignedLines', 'can'));
     }
 
     public function edit(Estimate $estimate)
     {
-        if (in_array($estimate->status, ['approved', 'completed'])) {
-            return back()->with('error', 'Approved or completed estimates cannot be edited.');
+        if ($reason = app(EstimateApprovalService::class)->editBlocker($estimate)) {
+            return redirect()->route('estimates.show', $estimate)->with('error', $reason);
         }
 
         $customers      = Customer::selectable()->where('status', 'active')->orderBy('name')->get();
@@ -312,9 +319,24 @@ class EstimateController extends Controller
 
     public function update(UpdateEstimateRequest $request, Estimate $estimate)
     {
-        if (in_array($estimate->status, ['approved', 'completed'])) {
-            return back()->with('error', 'Approved or completed estimates cannot be edited.');
+        try {
+            // One transaction, locked against a decision arriving meanwhile: the
+            // lines are replaced, so a failure part-way must not lose them.
+            return DB::transaction(function () use ($request, $estimate) {
+                $locked = Estimate::whereKey($estimate->id)->lockForUpdate()->firstOrFail();
+                if ($reason = app(EstimateApprovalService::class)->editBlocker($locked)) {
+                    throw new EstimateRefused($reason);
+                }
+
+                return $this->saveChanges($request, $locked);
+            });
+        } catch (EstimateRefused $e) {
+            return redirect()->route('estimates.show', $estimate)->with('error', $e->getMessage());
         }
+    }
+
+    private function saveChanges(UpdateEstimateRequest $request, Estimate $estimate)
+    {
 
         // Tax applicability: submitted value wins; otherwise keep the estimate's
         // current setting (falling back to the customer default).
@@ -412,8 +434,8 @@ class EstimateController extends Controller
 
     public function destroy(Estimate $estimate)
     {
-        if ($estimate->status === 'approved') {
-            return back()->with('error', 'Approved estimates cannot be deleted.');
+        if ($reason = app(EstimateApprovalService::class)->deleteBlocker($estimate)) {
+            return back()->with('error', $reason);
         }
 
         $estimate->lineItems()->delete();
@@ -441,6 +463,11 @@ class EstimateController extends Controller
 
         $primaryTo = $toEmails[0];
 
+        $rules = app(EstimateApprovalService::class);
+        if ($reason = $rules->sendBlocker($estimate)) {
+            return back()->withInput()->with('error', $reason);
+        }
+
         $isResend = in_array($estimate->status, ['sent', 'under_review', 'returned', 'rejected']);
 
         $versionNote = '';
@@ -449,13 +476,27 @@ class EstimateController extends Controller
         try {
             DB::beginTransaction();
 
-            if ($isResend) {
-                $estimate->increment('version_no');
-                $estimate->lineItems()->update(['approval_status' => 'pending']);
+            $estimate = Estimate::whereKey($estimate->id)->lockForUpdate()->firstOrFail();
+            if ($reason = $rules->sendBlocker($estimate)) {
+                DB::rollBack();
+
+                return back()->withInput()->with('error', $reason);
             }
 
+            // A new link for a customer part-way through keeps their decisions;
+            // after a rejection or a return, every line is asked again.
+            $midReview = $estimate->status === 'under_review';
+            $rules->startRound($estimate);
+            if ($isResend && ! $midReview) {
+                $estimate->increment('version_no');
+            }
+
+            // The survey's estimate is out only now, not when a draft is saved.
+            Survey::where('id', $estimate->survey_id)->whereIn('status', ['open', 'in_progress'])
+                ->get()->each->update(['status' => 'estimate_sent']);
+
             $estimate->update([
-                'status'        => 'sent',
+                'status'        => $midReview ? 'under_review' : 'sent',
                 'sent_at'       => now(),
                 'send_to_email' => implode(', ', $toEmails),
                 'send_cc_email' => $ccEmails ? implode(', ', $ccEmails) : null,
@@ -580,34 +621,40 @@ class EstimateController extends Controller
         return back()->with('success', 'Portal link revoked. Owner can no longer access via the old link.');
     }
 
+    /** Staff record the customer's approval: every line still waiting. */
     public function approve(Request $request, Estimate $estimate)
     {
-        $estimate->update([
-            'status'        => 'approved',
-            'approved_by'   => auth()->id(),
-            'approved_date' => now(),
-        ]);
+        try {
+            $estimate = app(EstimateApprovalService::class)->approveRemaining($estimate, ['actioned_by' => auth()->id()]);
+        } catch (EstimateRefused $e) {
+            return back()->with('error', $e->getMessage());
+        }
 
+        $partly = $estimate->status === 'partially_approved';
         NotificationService::notifyAll(
-            'Estimate Approved - ' . $estimate->estimate_no,
+            'Estimate ' . ($partly ? 'Partially Approved' : 'Approved') . ' - ' . $estimate->estimate_no,
             ($estimate->customer->name ?? 'Unknown') . ' · ' . $estimate->container_no,
             'success',
             route('estimates.show', $estimate)
         );
 
-        return back()->with('success', 'Estimate approved successfully.');
+        return back()->with('success', $partly
+            ? 'Estimate partially approved: the lines the customer refused stay out of work orders and invoices.'
+            : 'Estimate approved successfully.');
     }
 
-    public function reject(Request $request, Estimate $estimate)
+        public function reject(Request $request, Estimate $estimate)
     {
         $request->validate([
             'rejected_reason' => ['required', 'string', 'max:500'],
         ]);
 
-        $estimate->update([
-            'status'          => 'rejected',
-            'rejected_reason' => $request->rejected_reason,
-        ]);
+        try {
+            $estimate = app(EstimateApprovalService::class)
+                ->rejectAll($estimate, ['actioned_by' => auth()->id()], $request->rejected_reason);
+        } catch (EstimateRefused $e) {
+            return back()->with('error', $e->getMessage());
+        }
 
         NotificationService::notifyAll(
             'Estimate Rejected - ' . $estimate->estimate_no,
@@ -635,7 +682,7 @@ class EstimateController extends Controller
         $survey->load([
             'damages.locationCode', 'damages.componentCode',
             'damages.damageCode',   'damages.repairCode',
-            'damages.materialCode',
+            'damages.materialCode', 'container.equipmentType',
         ]);
 
         // IICL / CEDEX repair code → the estimate's repair type. Anything not
@@ -656,8 +703,11 @@ class EstimateController extends Controller
         $estCurrency  = strtoupper($request->get('currency', 'USD'));
         $exchangeRate = max(0.000001, (float) $request->get('exchange_rate', 1.0));
 
-        $matcher      = app(\App\Services\MrTariffMatcher::class);
-        $tariffHeader = $matcher->header($customerId);
+        $matcher      = app(MrTariffMatcher::class);
+        $calculator   = app(TariffRateCalculator::class);
+        $boxType      = $survey->container?->equipmentType?->type_code ?: ($survey->type_code ?: $survey->container?->type_code);
+        $tariffHeader = $matcher->header($customerId, $containerSize);
+        $labourRate   = $matcher->labourRate($tariffHeader, $customerId);
 
         // Convert tariff rates to the estimate currency, honouring the tariff's own
         // currency (usually USD). exchange_rate is USD → estimate currency, so it
@@ -675,60 +725,52 @@ class EstimateController extends Controller
 
         $lines = [];
 
-        foreach ($survey->damages as $dmg) {
+        // Already approved on another estimate of this survey: not charged twice.
+        $approvedIds  = \App\Models\EstimateLineItem::approvedDamageIds($survey->damages->modelKeys());
+        $approvedWash = \App\Models\EstimateLineItem::approvedWashScopes($survey->id);
+        $alreadyApproved = count($approvedIds);
+
+        foreach ($survey->damages->whereNotIn('id', $approvedIds) as $dmg) {
             $repairCode = $dmg->repairCode?->code ?? '';
             $repairType = $repairTypeMap[$repairCode] ?? 'repair';
 
-            // The surveyor's measure and figure (App\Support\MeasureUnit), priced
-            // in the tariff's unit: a slab item first, then a rule; linear feet
-            // and inches convert, any other unit mismatch is flagged, not guessed.
-            $measure  = $dmg->measure_unit ?: \App\Support\MeasureUnit::PIECES;
-            $measured = max(0.01, (float) ($dmg->quantity ?? 1));
-            $match    = $matcher->match($tariffHeader, $dmg->component_code_id, $dmg->repair_code_id, $measure, $measured);
-            $tariffRule = $match['rule'];
+            // Which tariff item prices it (MrTariffMatcher), and at what
+            // (TariffRateCalculator). Feet and inches convert; anything that
+            // cannot be priced is left at 0 with the reason, never guessed.
+            $measure = $dmg->measure_unit ?: MeasureUnit::PIECES;
+            $qty     = $measured = max(0.01, (float) ($dmg->quantity ?? 1));
+            $match   = $matcher->matchDamage($tariffHeader, $dmg, $boxType, $containerSize);
             $tariffItem = $match['item'];
-            $unitType   = $match['unit'] ?? $measure;
-            $qty        = $match['qty'] ?? $measured;
-            $unitNote   = $match['mismatch'];
-            if ($match['unit'] && $match['unit'] !== $measure && $match['qty'] !== null) {
-                $unitNote = 'Measured ' . rtrim(rtrim(number_format($measured, 2), '0'), '.') . ' ' . \App\Support\MeasureUnit::short($measure)
-                    . ', priced as ' . rtrim(rtrim(number_format($qty, 2), '0'), '.') . ' ' . \App\Support\MeasureUnit::short($match['unit']) . '.';
+            $unitType   = $tariffItem->unit_type ?? $measure;
+            $unitNote   = $match['reason'];
+            $price      = null;
+
+            if ($tariffItem) {
+                $qty  = MeasureUnit::convert($measured, $measure, $unitType);
+                $size = $dmg->size !== null ? MeasureUnit::convert((float) $dmg->size, $measure, $unitType) : null;
+                // Pieces recorded before sizes have their count in the quantity.
+                $count = $measure === MeasureUnit::PIECES ? (int) round($measured) : (int) $dmg->repeats;
+                if ($size === null && $measure !== MeasureUnit::PIECES) {
+                    [$size, $count] = [$qty, 1];
+                }
+                $price = $calculator->calculate($tariffItem, $count, $size, $labourRate);
+                if ($price['rate_missing']) {
+                    $unitNote = trim("{$tariffItem->tariff_code} {$tariffItem->description}") . ': ' . $price['rate_missing_reason'];
+                } elseif ($unitType !== $measure) {
+                    $unitNote = 'Measured ' . MeasureUnit::format($measured, $measure) . ', priced as ' . MeasureUnit::format($qty, $unitType) . '.';
+                }
+                if (! $price['rate_missing'] && $tariffItem->is_default_price) {
+                    $unitNote = trim("{$unitNote} Default price, not yet confirmed: check it.");
+                }
             }
 
-            // Amounts multiplied by $factor: 1.0 for USD estimates, exchange_rate
-            // for local currency. The breakdown (labour + material + ancillary)
-            // is the LINE total, as the estimate screen reads it (unit price =
-            // total ÷ qty), whichever tariff priced it.
-            $laborHrs = $laborRate = $matQty = $matRate = $laborAmt = $matAmt = $ancAmt = 0;
-            $unitPrice = 0;
-            if ($tariffItem) {
-                // A slab prices the whole quantity (base slab + each additional).
-                $slab      = (new \App\Services\TariffRateCalculator())->calculate($tariffItem->id, $qty, $customerId, 0);
-                $lineTotal = round((float) $slab['total'] * $factor, 2);
-                $unitPrice = $qty > 0 ? round($lineTotal / $qty, 4) : 0;
-                $laborHrs  = (float) $slab['labor_hours'];
-                $laborRate = round((float) $slab['labor_rate'] * $factor, 2);
-                $laborAmt  = round((float) $slab['labor_amount'] * $factor, 2);
-                $matQty    = 1;
-                $matRate   = $matAmt = round((float) $slab['material_cost'] * $factor, 2);
-                $ancAmt    = round($lineTotal - $laborAmt - $matAmt, 2);
-                if ($slab['rate_missing']) {
-                    $unitNote = trim(($unitNote ?? '') . ' ' . $slab['rate_missing_reason']);
-                }
-            } elseif ($tariffRule) {
-                // A rule prices one unit (with its min / max charge); the line is that × qty.
-                $unitPrice = round($tariffRule->computeAmount() * $factor, 2);
-                $lineTotal = round($unitPrice * $qty, 2);
-                $laborHrs  = round((float) $tariffRule->std_labor_hours * $qty, 3);
-                $laborRate = round((float) $tariffRule->labor_rate * $factor, 2);
-                $laborAmt  = round($laborHrs * $laborRate, 2);
-                $matQty    = round((float) $tariffRule->material_qty * $qty, 3);
-                $matRate   = round((float) $tariffRule->material_rate * $factor, 2);
-                $matAmt    = round($matQty * $matRate, 2);
-                // Ancillary carries the rule's ancillary and any min / max adjustment,
-                // so the breakdown always adds up to the line total.
-                $ancAmt    = round($lineTotal - $laborAmt - $matAmt, 2);
-            }
+            // The breakdown (labour + material) is the line total, in the
+            // estimate currency; the unit price is total / quantity.
+            $laborHrs  = $price['labor_hours'] ?? 0;
+            $laborRate = round(($price['labor_rate'] ?? 0) * $factor, 2);
+            $laborAmt  = round($laborHrs * $laborRate, 2);
+            $matAmt    = round(($price['material_cost'] ?? 0) * $factor, 2);
+            $unitPrice = round(($laborAmt + $matAmt) / $qty, 4);
 
             $chargeMapping = MrCodeChargeMapping::resolve($dmg->component_code_id, $dmg->repair_code_id);
             $chargeCode    = $chargeMapping?->chargeCode;
@@ -736,7 +778,6 @@ class EstimateController extends Controller
 
             $lines[] = [
                 'damage_id'         => $dmg->id,
-                'mr_tariff_rule_id' => $tariffRule?->id,
                 'mr_tariff_item_id' => $tariffItem?->id,
                 'location_code_id'  => $dmg->location_code_id,
                 'location_cedex'    => $dmg->location_cedex,
@@ -758,18 +799,23 @@ class EstimateController extends Controller
                 'std_labor_hours'   => $laborHrs,
                 'labor_rate'        => $laborRate,
                 'labor_amount'      => $laborAmt,
-                'material_qty'      => $matQty,
-                'material_rate'     => $matRate,
+                'material_qty'      => $matAmt > 0 ? 1 : 0,
+                'material_rate'     => $matAmt,
                 'material_amount'   => $matAmt,
-                'ancillary_amount'  => $ancAmt,
+                'ancillary_amount'  => 0,
                 '_unit_type'        => $unitType,
                 '_unit_note'        => $unitNote,
+                // What the surveyor recorded, shown beside the estimate's
+                // quantity (which may be converted to the tariff's unit, or edited).
+                '_survey_qty'       => $dmg->quantity !== null ? (float) $dmg->quantity : null,
+                '_survey_unit'      => $dmg->measure_unit,
+                '_survey_size'      => $dmg->sizeLabel(),
                 '_location'         => $dmg->cedexLocation()
                                         ? $dmg->cedexLocation() . ' · ' . $dmg->cedexLocationLabel()
                                         : ucwords(str_replace('_', ' ', $dmg->location ?? '')),
                 '_damage'           => $dmg->damageCode?->name ?? ucwords(str_replace('_', ' ', $dmg->damage_type ?? '')),
                 '_severity'         => $dmg->severity,
-                '_tariff_matched'   => $tariffRule !== null || $tariffItem !== null,
+                '_tariff_matched'   => $price !== null && ! $price['rate_missing'],
             ];
         }
 
@@ -794,6 +840,10 @@ class EstimateController extends Controller
 
             foreach ($scopes as $scope) {
                 if (in_array($scope, $present, true)) {
+                    continue;
+                }
+                if (in_array($scope, $approvedWash, true)) {
+                    $alreadyApproved++;
                     continue;
                 }
                 $w = $this->resolveWashingRate($customerId, $scope, $washType, $containerSize, $washDate, $estCurrency, $exchangeRate);
@@ -829,8 +879,10 @@ class EstimateController extends Controller
             'lines'         => $lines,
             'tariff_name'   => $tariffHeader?->name,
             'tariff_found'  => $tariffHeader !== null,
+            'default_labour_rate' => $matcher->usesDefaultLabourRate($tariffHeader, $customerId),
             'damage_count'  => $damageCount,
             'washing_count' => $washingCount,
+            'already_approved' => $alreadyApproved,
         ]);
     }
 

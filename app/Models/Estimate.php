@@ -11,6 +11,12 @@ class Estimate extends Model
 {
     use HasFactory, HasDocuments, HasYardJob;
 
+    /** With the customer: the only time it can be approved or rejected. */
+    public const WITH_CUSTOMER_STATUSES = ['sent', 'under_review'];
+
+    /** Its approved lines can be repaired and invoiced. */
+    public const REPAIRABLE_STATUSES = ['approved', 'partially_approved'];
+
     protected $fillable = [
         'estimate_no', 'version_no', 'parent_estimate_id', 'yard_job_id',
         'survey_id', 'container_id', 'equipment_type_id', 'container_no', 'customer_id',

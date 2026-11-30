@@ -42,6 +42,19 @@ class StoreSurveyRequest extends FormRequest
     }
 
     /** The surveyed box's size: from the gate-in picked, else the container. */
+    /** The survey's own choice; the M&R Settings default when the page does not send one. */
+    public function dimensionsRequired(): bool
+    {
+        return $this->has('dimensions_required')
+            ? $this->boolean('dimensions_required')
+            : \App\Support\MrSettings::dimensionsRequiredByDefault();
+    }
+
+    public function withValidator($validator): void
+    {
+        $validator->after(fn ($v) => $this->checkDamageSizes($v, $this->dimensionsRequired()));
+    }
+
     private function boxSize(): ?string
     {
         $containerId = $this->filled('gate_movement_id')
@@ -70,6 +83,8 @@ class StoreSurveyRequest extends FormRequest
             'recommended_action'  => ['nullable', 'in:repair,monitor,scrap,no_action'],
             'estimated_repair_cost' => ['nullable', 'numeric', 'min:0'],
 
+            'dimensions_required' => ['nullable', 'boolean'],
+
             // Washing (flows to the estimate like a repair category)
             'wash_required'       => ['nullable', 'boolean'],
             'wash_scope'          => ['nullable', 'required_if:wash_required,1', 'in:internal,external,both'],
@@ -86,15 +101,12 @@ class StoreSurveyRequest extends FormRequest
             'damages.*.responsibility_code_id' => ['nullable', 'exists:mr_codes,id'],
             // Required while the yard grades damages (M&R Settings); else saved blank.
             'damages.*.severity'               => [\App\Support\MrSettings::showSeverity() ? 'required' : 'nullable', 'in:minor,moderate,severe'],
-            // How the damage is measured and how much (App\Support\MeasureUnit):
-            // whole pieces, whole or half inches, any positive feet or square feet.
+            // How many, how big and in what unit: checked together in withValidator.
             'damages.*.measure_unit'           => ['nullable', 'in:' . implode(',', \App\Support\MeasureUnit::codes())],
-            'damages.*.quantity'               => ['nullable', 'numeric', function (string $attribute, $value, \Closure $fail) {
-                $unit = $this->input(str_replace('.quantity', '.measure_unit', $attribute));
-                if ($error = \App\Support\MeasureUnit::quantityError($unit, $value)) {
-                    $fail($error);
-                }
-            }],
+            'damages.*.repeats'                => ['nullable'],
+            'damages.*.size'                   => ['nullable'],
+            'damages.*.dim_length'             => ['nullable'],
+            'damages.*.dim_width'              => ['nullable'],
             'damages.*.description'            => ['nullable', 'string'],
 
             // Checklist

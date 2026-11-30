@@ -21,8 +21,9 @@ class WorkOrderFlowTest extends FeatureTestCase
         $estimate = Estimate::where('status', 'approved')->first();
         $this->assertNotNull($estimate, 'Expected a seeded estimate.');
 
-        // Reset to draft so we exercise the real approve transition.
-        $estimate->update(['status' => 'draft', 'approved_by' => null, 'approved_date' => null]);
+        // Back with the customer, so we exercise the real approve transition
+        // (a draft cannot be approved: EstimateSafeguardsTest).
+        $estimate->update(['status' => 'sent', 'approved_by' => null, 'approved_date' => null]);
 
         $this->patch(route('estimates.approve', $estimate))->assertSessionHasNoErrors();
 

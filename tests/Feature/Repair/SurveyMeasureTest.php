@@ -9,7 +9,6 @@ use App\Models\MrCode;
 use App\Models\MrTariffCustomerRate;
 use App\Models\MrTariffHeader;
 use App\Models\MrTariffItem;
-use App\Models\MrTariffRule;
 use App\Models\MrTariffSlab;
 use App\Models\Survey;
 use Tests\Support\FeatureTestCase;
@@ -22,9 +21,8 @@ use Tests\Support\FeatureTestCase;
  * The customer's own tariff below:
  *   FPP floorboard × RP replace  slab item per SQFT: base 1 sqft = 1 h + 10.00,
  *                                each additional sqft = 0.5 h + 5.00; labour 20/h
- *   PAA panel × GS straighten    rule per INCH: 2.00 an inch
- *   CMA crossmember × GS         rule per SQFT
- *   RLA rail × GS                rule per piece: 1 h × 18 + 5 ancillary, min 30
+ *   PAA panel × GS straighten    per INCH: 2.00, each additional 2.00
+ *   CMA crossmember × GS         per SQFT
  */
 class SurveyMeasureTest extends FeatureTestCase
 {
@@ -57,38 +55,44 @@ class SurveyMeasureTest extends FeatureTestCase
         MrTariffSlab::create(['mr_tariff_item_id' => $item->id, 'slab_label' => 'Each additional sqft', 'qty_from' => 1,
             'is_additional' => true, 'labor_hours' => 0.5, 'material_cost' => 5, 'sort_order' => 2]);
 
-        $rule = fn (string $comp, string $unit, array $amounts) => MrTariffRule::create($amounts + [
-            'mr_tariff_header_id' => $header->id, 'component_code_id' => $this->code('component', $comp),
-            'repair_code_id' => $this->code('repair', 'GS'), 'unit_type' => $unit,
-            'std_labor_hours' => 0, 'labor_rate' => 0, 'material_qty' => 0, 'material_rate' => 0, 'ancillary' => 0,
-        ]);
-        $rule('PAA', 'inches', ['material_qty' => 1, 'material_rate' => 2]);
-        $rule('CMA', 'sqft', ['material_qty' => 1, 'material_rate' => 4]);
-        $rule('RLA', 'nos', ['std_labor_hours' => 1, 'labor_rate' => 18, 'ancillary' => 5, 'min_charge' => 30]);
+        foreach (['PAA' => ['inches', 2], 'CMA' => ['sqft', 4]] as $comp => [$unit, $material]) {
+            $perUnit = MrTariffItem::create([
+                'mr_tariff_header_id' => $header->id, 'operation_type' => 'straight', 'description' => "Straighten {$comp}",
+                'component_code_id' => $this->code('component', $comp), 'repair_code_id' => $this->code('repair', 'GS'),
+                'unit_type' => $unit, 'is_active' => true,
+            ]);
+            foreach ([false, true] as $extra) {
+                $perUnit->slabs()->create(['slab_label' => '1', 'qty_from' => 1, 'is_additional' => $extra,
+                    'labor_hours' => 0, 'material_cost' => $material]);
+            }
+        }
     }
 
     // ── The survey ──────────────────────────────────────────────────────────
 
     public function test_a_damage_is_saved_with_its_measure_and_figure(): void
     {
-        $this->postSurvey(['measure_unit' => 'lft', 'quantity' => '2.4'])->assertSessionHasNoErrors();
+        $this->postSurvey(['measure_unit' => 'lft', 'size' => '2.4'])->assertSessionHasNoErrors();
 
         $damage = Damage::latest('id')->firstOrFail();
         $this->assertSame('lft', $damage->measure_unit);
         $this->assertEqualsWithDelta(2.4, (float) $damage->quantity, 0.001);
-        $this->assertNull($damage->dim_length, 'Length × width is no longer recorded.');
+        $this->assertNull($damage->dim_length, 'Length × width is recorded only with dimensions on (SurveyDimensionsTest).');
     }
 
     public function test_half_inches_are_accepted_and_other_fractions_refused(): void
     {
-        $this->postSurvey(['measure_unit' => 'inches', 'quantity' => '4.5'])->assertSessionHasNoErrors();
-        $this->postSurvey(['measure_unit' => 'inches', 'quantity' => '4.3'])->assertSessionHasErrors('damages.0.quantity');
+        $this->postSurvey(['measure_unit' => 'inches', 'size' => '4.5'])->assertSessionHasNoErrors();
+        $this->postSurvey(['measure_unit' => 'inches', 'size' => '4.3'])->assertSessionHasErrors('damages.0.size');
     }
 
     public function test_pieces_are_whole_numbers(): void
     {
-        $this->postSurvey(['measure_unit' => 'nos', 'quantity' => '1.5'])->assertSessionHasErrors('damages.0.quantity');
-        $this->postSurvey(['measure_unit' => 'nos', 'quantity' => '2'])->assertSessionHasNoErrors();
+        $this->postSurvey(['measure_unit' => 'nos', 'repeats' => '1.5'])->assertSessionHasErrors('damages.0.repeats');
+        $this->postSurvey(['measure_unit' => 'nos', 'repeats' => '2'])->assertSessionHasNoErrors();
+        // A page opened before sizes sends one figure.
+        $this->postSurvey(['measure_unit' => 'nos', 'quantity' => '3'])->assertSessionHasNoErrors();
+        $this->assertSame(3, Damage::latest('id')->firstOrFail()->repeats);
     }
 
     public function test_the_tariff_suggests_the_measure(): void
@@ -127,6 +131,10 @@ class SurveyMeasureTest extends FeatureTestCase
         $this->assertEqualsWithDelta(24, $line['qty'], 0.0001);
         $this->assertEqualsWithDelta(48.00, $line['qty'] * $line['unit_price'], 0.01);
         $this->assertStringContainsString('Measured 2 LFT, priced as 24 IN', $line['_unit_note']);
+
+        // The screen shows what the surveyor recorded beside the converted quantity.
+        $this->assertEqualsWithDelta(2, $line['_survey_qty'], 0.0001);
+        $this->assertSame('lft', $line['_survey_unit']);
     }
 
     public function test_a_unit_mismatch_is_flagged_not_guessed(): void
@@ -136,16 +144,6 @@ class SurveyMeasureTest extends FeatureTestCase
         $this->assertEqualsWithDelta(0, $line['unit_price'], 0.0001);
         $this->assertFalse($line['_tariff_matched']);
         $this->assertStringContainsString('priced per SQFT', $line['_unit_note']);
-    }
-
-    public function test_a_rule_line_breakdown_adds_up_to_the_line_total(): void
-    {
-        $line = $this->importOne('RLA', 'GS', 'nos', 3);
-
-        // 18 + 5 = 23 a piece, raised to the 30.00 minimum; 3 pieces = 90.00.
-        $this->assertEqualsWithDelta(30.00, $line['unit_price'], 0.001);
-        $this->assertEqualsWithDelta(90.00, $line['labor_amount'] + $line['material_amount'] + $line['ancillary_amount'], 0.01);
-        $this->assertEqualsWithDelta(54.00, $line['labor_amount'], 0.01, '3 h × 18');
     }
 
     // ── Fixtures ────────────────────────────────────────────────────────────

@@ -50,7 +50,7 @@ class RepairInvoiceController extends Controller
     public function create()
     {
         $approvedEstimates = \App\Models\Estimate::with('survey.container', 'customer')
-            ->where('status', 'approved')
+            ->whereIn('status', \App\Models\Estimate::REPAIRABLE_STATUSES)
             ->whereDoesntHave('repairInvoices')
             ->orderByDesc('created_at')
             ->get();
@@ -69,7 +69,7 @@ class RepairInvoiceController extends Controller
 
         $estimate = \App\Models\Estimate::with('survey.container', 'customer', 'lineItems.taxCode')->findOrFail($validated['estimate_id']);
 
-        if ($estimate->status !== 'approved') {
+        if (! in_array($estimate->status, \App\Models\Estimate::REPAIRABLE_STATUSES, true)) {
             return back()->withErrors(['estimate_id' => 'Only approved estimates can generate repair invoices.'])->withInput();
         }
 
@@ -88,16 +88,13 @@ class RepairInvoiceController extends Controller
         $lineRecords = [];
         $zeroLines   = [];
 
-        foreach ($estimate->lineItems as $line) {
+        // Only lines the customer agreed to, at the amount they agreed to.
+        foreach ($estimate->lineItems()->clearedForRepair()->with('taxCode')->get() as $line) {
             if (isset($billedLineIds[$line->id])) {
                 continue; // already billed elsewhere — skip so we never double-bill
             }
 
-            $lineAmount = ($line->labor_amount ?? 0) + ($line->material_amount ?? 0) + ($line->ancillary_amount ?? 0);
-            if ($lineAmount == 0) {
-                $lineAmount = ($line->unit_price ?? 0) * ($line->qty ?? 1);
-            }
-            $lineAmount = round((float) $lineAmount, 2);
+            $lineAmount = $line->billableAmount();
 
             // Non-blocking: note any zero-amount line so the user can be warned.
             // Repair pricing comes from an approved estimate (already reviewed and
@@ -150,7 +147,7 @@ class RepairInvoiceController extends Controller
 
         if (empty($lineRecords)) {
             return back()->withInput()->with('error',
-                'All line items on this estimate have already been billed.');
+                'This estimate has no approved line left to bill.');
         }
 
         $subtotal   = round($subtotal,   2);

@@ -154,9 +154,9 @@
                                     <i class="bi bi-file-pdf"></i>
                                 </a>
 
-                                {{-- Edit (draft or sent only) --}}
+                                {{-- Edit (not while the customer is deciding, nor once approved) --}}
                                 @can('estimates.edit')
-                                @if(in_array($estimate->status, ['draft', 'sent']))
+                                @if(in_array($estimate->status, ['draft', 'sent', 'returned', 'rejected']))
                                 <a href="{{ route('estimates.edit', $estimate) }}"
                                    class="btn btn-sm btn-outline-primary" title="Edit">
                                     <i class="bi bi-pencil"></i>
@@ -164,9 +164,9 @@
                                 @endif
                                 @endcan
 
-                                {{-- Mark Approved (sent only) --}}
+                                {{-- Mark Approved / Rejected (while with the customer) --}}
                                 @can('estimates.approve')
-                                @if($estimate->status === 'sent')
+                                @if(in_array($estimate->status, \App\Models\Estimate::WITH_CUSTOMER_STATUSES, true))
                                 <button type="button" class="btn btn-sm btn-outline-success" title="Mark Approved"
                                         data-bs-toggle="modal" data-bs-target="#approveModal"
                                         data-url="{{ route('estimates.approve', $estimate) }}"
@@ -182,9 +182,9 @@
                                 @endif
                                 @endcan
 
-                                {{-- Delete (not approved) --}}
+                                {{-- Delete (the save also refuses one that holds decisions) --}}
                                 @can('estimates.delete')
-                                @if($estimate->status !== 'approved')
+                                @if(in_array($estimate->status, ['draft', 'sent', 'cancelled']))
                                 <button type="button" class="btn btn-sm btn-outline-danger" title="Delete"
                                         data-bs-toggle="modal" data-bs-target="#deleteModal"
                                         data-url="{{ route('estimates.destroy', $estimate) }}"

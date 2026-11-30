@@ -58,8 +58,8 @@
     </div>
     <div class="col-6 col-md-3">
         <div class="card content-card text-center py-3">
-            <div class="fs-3 fw-bold text-info">{{ $tariffs->pluck('rules_count')->sum() }}</div>
-            <div class="text-muted small">Total Rules</div>
+            <div class="fs-3 fw-bold text-info">{{ $tariffs->pluck('items_count')->sum() }}</div>
+            <div class="text-muted small">Total Items</div>
         </div>
     </div>
 </div>
@@ -79,7 +79,7 @@
                         <th>Owner / Customer</th>
                         <th style="width:200px;">Validity Period</th>
                         <th style="width:70px;" class="text-center">Cur.</th>
-                        <th style="width:80px;" class="text-center">Rules</th>
+                        <th style="width:80px;" class="text-center">Items</th>
                         <th style="width:90px;" class="text-center">Status</th>
                         <th style="width:110px;" class="text-end pe-3">Actions</th>
                     </tr>
@@ -110,7 +110,7 @@
                             <span class="badge bg-secondary font-monospace">{{ $tariff->currency }}</span>
                         </td>
                         <td class="text-center">
-                            <span class="badge bg-primary rounded-pill">{{ $tariff->rules_count }}</span>
+                            <span class="badge bg-primary rounded-pill">{{ $tariff->items_count }}</span>
                         </td>
                         <td class="text-center">
                             @can('masters.mr-tariff.edit')
@@ -127,7 +127,7 @@
                         <td class="text-end pe-3">
                             <div class="d-flex justify-content-end gap-1">
                                 <a href="{{ route('masters.mr-tariff.show', $tariff) }}"
-                                   class="btn btn-sm btn-outline-info" title="View / Edit Rules">
+                                   class="btn btn-sm btn-outline-info" title="View / Edit Items">
                                     <i class="bi bi-eye"></i>
                                 </a>
                                 @can('masters.mr-tariff.delete')
@@ -196,6 +196,22 @@
                                    maxlength="3" required value="USD" oninput="this.value=this.value.toUpperCase()">
                         </div>
                     </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold">Labour Rate / Hour</label>
+                            <input type="number" name="labour_rate" class="form-control" step="0.01" min="0.01"
+                                   value="" placeholder="Not set">
+                            <div class="form-text">In the tariff's currency. Until it is set, only items without labour hours or with a flat price are priced.</div>
+                        </div>
+                        <div class="col-md-8">
+                            <label class="form-label fw-semibold">Part of an additional block</label>
+                            <select name="charge_full_block" class="form-select">
+                                <option value="1" selected>Charge the full block</option>
+                                <option value="0" >Charge only the part used</option>
+                            </select>
+                            <div class="form-text">For sizes, e.g. 2 extra inches when each additional is 6. Pieces are always charged by the full block.</div>
+                        </div>
+                    </div>
                     <div class="mb-3">
                         <label class="form-label fw-semibold">Applicable Sizes</label>
                         <div class="d-flex gap-3">
@@ -217,7 +233,7 @@
                     <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
                     @can('masters.mr-tariff.create')
                     <button type="submit" class="btn btn-sm btn-primary">
-                        <i class="bi bi-arrow-right me-1"></i>Create &amp; Add Rules
+                        <i class="bi bi-arrow-right me-1"></i>Create &amp; Add Items
                     </button>
                     @endcan
                 </div>
@@ -235,7 +251,7 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body pt-1">
-                <p class="small mb-0">Delete tariff <strong id="deleteLabel"></strong> and all its rules?
+                <p class="small mb-0">Delete tariff <strong id="deleteLabel"></strong> and all its items?
                    This cannot be undone.</p>
             </div>
             <div class="modal-footer border-0 pt-0">

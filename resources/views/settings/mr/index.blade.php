@@ -46,6 +46,29 @@
                     </div>
                 </div>
             </div>
+
+            <hr class="my-3">
+
+            <div class="d-flex align-items-start gap-3">
+                <div class="form-check form-switch mt-1">
+                    <input type="hidden" name="mr_dimensions_required" value="{{ $canEdit ? 0 : (int) $settings->mr_dimensions_required }}">
+                    <input class="form-check-input" type="checkbox" role="switch" id="mrDimensionsRequired"
+                           name="mr_dimensions_required" value="1" style="transform: scale(1.25);"
+                           @checked($settings->mr_dimensions_required) @disabled(! $canEdit)>
+                </div>
+                <div>
+                    <label for="mrDimensionsRequired" class="form-label fw-semibold mb-1">Dimensions required by default</label>
+                    <div class="small text-muted">
+                        The starting choice of <em>Dimensions required?</em> on a new survey; the surveyor can change it.
+                        With <strong>Yes</strong>, a damage measured in square feet needs a length and width in feet and the
+                        square feet are worked out from them. With <strong>No</strong>, the square feet are typed. Damages in
+                        feet, inches or pieces, and the prices, are the same either way.
+                    </div>
+                    <div class="small text-muted mt-1">
+                        Each survey keeps its own choice, so changing this does not affect surveys already saved.
+                    </div>
+                </div>
+            </div>
         </div>
         @if($canEdit)
         <div class="card-footer bg-transparent d-flex justify-content-end">

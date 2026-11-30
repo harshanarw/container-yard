@@ -12,12 +12,12 @@ use Tests\Support\FeatureTestCase;
 
 /**
  * The IICL codes are fully wired: a survey using them imports priced
- * (tariff), charge-coded (charge mapping) and category-resolvable, and a combo
- * with no specific tariff still prices via the repair-only fallback.
+ * (tariff), charge-coded (charge mapping) and category-resolvable. A component
+ * and repair the tariff does not have is left unpriced, with the reason.
  */
 class MrPricingWiringTest extends FeatureTestCase
 {
-    private function surveyWithDamage(string $comp, string $damage, string $repair): Survey
+    private function surveyWithDamage(string $comp, string $damage, string $repair, array $extra = []): Survey
     {
         $customer  = Customer::factory()->create();
         $container = Container::factory()->create([
@@ -29,7 +29,7 @@ class MrPricingWiringTest extends FeatureTestCase
             'size'         => '40', 'type_code' => 'HC', 'customer_id' => $customer->id,
             'survey_type' => 'damage_survey', 'status' => 'open', 'priority' => 'normal',
         ]);
-        Damage::create([
+        Damage::create($extra + [
             'survey_id'        => $survey->id,
             'component_code_id' => MrCode::where('type', 'component')->where('code', $comp)->value('id'),
             'damage_code_id'    => MrCode::where('type', 'damage')->where('code', $damage)->value('id'),
@@ -51,8 +51,8 @@ class MrPricingWiringTest extends FeatureTestCase
     {
         $this->actingAsSystemAdmin();
 
-        // Panel assembly × Cracked × Section: a specific tariff rule.
-        $line = $this->importLine($this->surveyWithDamage('PAA', 'CK', 'SN'));
+        // Locking bar × Dent × Section: SN-23-06, per foot.
+        $line = $this->importLine($this->surveyWithDamage('LBR', 'DT', 'SN', ['measure_unit' => 'lft', 'size' => 1]));
 
         $this->assertNotNull($line);
         $this->assertGreaterThan(0, (float) $line['unit_price'], 'Sectioning must be priced from the tariff.');
@@ -60,16 +60,15 @@ class MrPricingWiringTest extends FeatureTestCase
         $this->assertTrue($line['_tariff_matched']);
     }
 
-    public function test_repair_only_fallback_prices_an_uncovered_combo(): void
+    public function test_a_combo_the_tariff_does_not_have_is_flagged_not_priced(): void
     {
         $this->actingAsSystemAdmin();
 
-        // Crossmember × Dent × Insert: no component-specific rule; the
-        // repair-only fallback (component = null, repair = IT) prices it.
-        $line = $this->importLine($this->surveyWithDamage('CMA', 'DT', 'IT'));
+        $line = $this->importLine($this->surveyWithDamage('PAA', 'CK', 'SN'));
 
-        $this->assertNotNull($line);
-        $this->assertGreaterThan(0, (float) $line['unit_price'], 'Fallback tariff must price an uncovered combo.');
+        $this->assertFalse($line['_tariff_matched']);
+        $this->assertEqualsWithDelta(0, (float) $line['unit_price'], 0.0001);
+        $this->assertStringContainsString('no item for this component and repair', $line['_unit_note']);
     }
 
     public function test_a_component_resolves_to_a_repair_category(): void

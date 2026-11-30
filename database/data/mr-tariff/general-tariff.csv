@@ -1,0 +1,557 @@
+tariff_code,operation,description,repair,component,unit,box_type,box_size,faces,rows,status,note,price_for,quantity,hours,material
+GS-01-01,straight,CROSS MEMBER,GS,CMA,lft,,,,,active,,size,0.5,1,2.00
+,,,,,,,,,,,,size,1,1,3.00
+,,,,,,,,,,,,each additional,1,0.5,1.00
+GS-02-01,straight,FORK MEMBER,GS,,lft,,,,,active,No IICL component matched: pick by hand (suggested: FLT),size,0.5,1,2.00
+,,,,,,,,,,,,size,1,1,3.00
+,,,,,,,,,,,,each additional,1,0.5,1.00
+GS-03-01,straight,OUT RIGGER,GS,CMO,lft,,,,,active,,size,0.5,1,2.00
+,,,,,,,,,,,,size,1,1,3.00
+,,,,,,,,,,,,size,1.5,1.5,4.50
+GS-04-01,straight,FORK POCKET STRAP,GS,FLS,nos,,,,,active,,size,1,0.5,2.00
+,,,,,,,,,,,,size,2,0.5,4.00
+,,,,,,,,,,,,size,3,1,6.00
+,,,,,,,,,,,,size,4,1.5,8.00
+GS-05-08,straight,TARP-BOWS,GS,RBO,nos,OT,,,,active,,size,1,0.5,3.00
+,,,,,,,,,,,,each additional,1,0.5,1.50
+GS-07-03,straight,DOOR SILL,GS,RLA,lft,,,D,G,active,,size,1,1,4.00
+,,,,,,,,,,,,each additional,1,0.5,2.00
+GS-08-01,straight,GUSSET,GS,,nos,,,,,active,No IICL component matched: pick by hand (suggested: RLG),size,1,0.5,1.00
+,,,,,,,,,,,,size,2,0.5,2.00
+,,,,,,,,,,,,size,3,1,3.00
+,,,,,,,,,,,,size,4,1,4.00
+GS-09-03,straight,RAIL FLANGE,GS,,lft,,,,,active,No IICL component matched: pick by hand (suggested: RLA),size,0.5,0.5,1.50
+,,,,,,,,,,,,each additional,0.5,0.25,0.50
+GS-11-04,straight,CORNER POST FRONT,GS,CPA,lft,,,F,,active,,size,0.5,1,4.00
+,,,,,,,,,,,,size,1,2,8.00
+,,,,,,,,,,,,each additional,0.5,0.5,2.00
+GS-12-01,straight,J-BAR,GS,CPJ,lft,,,,,active,,size,0.5,1,2.00
+,,,,,,,,,,,,size,1,1.5,4.00
+,,,,,,,,,,,,size,2,2.5,7.00
+GS-15-05,straight,PANEL,GS,PAA,sqft,,,,,active,,size,1,1,4.00
+,,,,,,,,,,,,each additional,1,0.25,1.00
+GS-20-06,straight,HINGES,GS,HGB,nos,,,,,active,,size,1,2,4.00
+,,,,,,,,,,,,each additional,1,1.5,4.00
+GS-22-06,straight,LOCKING BAR CAM RETAINER,GS,RCK,nos,,,,,active,,size,1,1,3.00
+,,,,,,,,,,,,each additional,1,0.5,3.00
+GS-23-06,straight,LOCKING BAR,GS,LBR,lft,,,,,active,,size,1,1,3.00
+,,,,,,,,,,,,each additional,1,0.25,2.00
+GS-24-06,straight,DOOR HANDLE,GS,LBH,nos,,,,,active,,size,1,1,3.00
+,,,,,,,,,,,,each additional,1,0.75,3.00
+GS-25-06,straight,HANDLE HUB,GS,LHH,nos,,,,,active,,size,1,0.5,1.00
+,,,,,,,,,,,,each additional,1,0.25,1.00
+GS-26-06,straight,HANDLE RETAINER,GS,DHR,nos,,,,,active,,size,1,0.5,2.00
+,,,,,,,,,,,,each additional,1,0.25,1.00
+GS-27-06,straight,CUSTOM CATCH,GS,,nos,,,,,active,No IICL component matched: pick by hand (suggested: DHC),size,1,0.5,1.00
+GS-28-06,straight,LOCKING BAR BRACKET,GS,LBB,nos,,,,,active,,size,1,0.5,2.00
+,,,,,,,,,,,,each additional,1,0.25,1.50
+GS-30-06,straight,GASKET RETAINING STRIP,GS,GRS,lft,,,,,active,,size,1,0.25,0.50
+,,,,,,,,,,,,each additional,1,0.25,0.25
+GS-31-06,straight,DOOR FRAME,GS,,lft,,,,,active,No IICL component matched: pick by hand (suggested: DFA),size,1,1,4.00
+,,,,,,,,,,,,each additional,1,0.25,2.00
+GS-32-06,straight,LOCKING BAR CAM,GS,LBC,nos,,,,,active,,size,1,1,3.00
+,,,,,,,,,,,,each additional,1,0.5,3.00
+GS-42-08,straight,CORNER PROTECTION PLATE,GS,RDP,nos,,,,,active,,size,1,0.5,2.50
+,,,,,,,,,,,,each additional,1,0.5,2.50
+GS-43-08,straight,EXTENSION PLATE(8X1),GS,HEP,sqft,,,,,active,,size,1,1,4.00
+,,,,,,,,,,,,each additional,1,0.5,1.00
+GS-44-08,straight,ROOF BOW,GS,RBO,nos,,,,,active,,size,1,0.5,3.00
+,,,,,,,,,,,,each additional,1,0.25,2.00
+GS-54-15,straight,PANEL BEHIND VENTILATOR,GS,,nos,,,,,active,No IICL component matched: pick by hand,size,1,1,4.00
+,,,,,,,,,,,,each additional,1,0.5,2.00
+GS-61-15,straight,THRESHOLD PLATE,GS,,sqft,,,,,active,No IICL component matched: pick by hand,size,1,0.5,2.00
+,,,,,,,,,,,,each additional,1,0.25,2.00
+GS-64-03,straight,TOP SIDE RAIL,GS,RLA,lft,,,"L,R",H,active,,size,1,1,4.00
+,,,,,,,,,,,,each additional,0.5,0.25,1.00
+GS-66-03,straight,BOTTOM SIDE RAIL,GS,RLA,lft,,,"L,R",G,active,,size,1,1,4.00
+,,,,,,,,,,,,each additional,0.5,0.25,1.00
+GS-68-03,straight,FRONT HEADER,GS,RLA,lft,,,F,H,active,,size,0.5,1.5,4.00
+,,,,,,,,,,,,each additional,0.5,0.5,3.00
+GS-69-03,straight,DOOR HEADER,GS,RLA,lft,,,D,H,active,,size,1,1,4.00
+,,,,,,,,,,,,each additional,0.5,0.25,1.00
+GS-70-03,straight,FRONT SILL,GS,RLA,lft,,,F,G,active,,size,0.5,0.5,1.50
+,,,,,,,,,,,,each additional,0.5,0.5,1.00
+GS-76-06,straight,COMPLETE DOOR,GS,DAA,nos,,,,,active,,size,1,6,35.00
+,,,,,,,,,,,,size,2,10,70.00
+GS-78-04,straight,REAR CORNER POST,GS,CPA,lft,,,D,,active,,size,0.5,1,4.00
+,,,,,,,,,,,,each additional,0.5,0.5,2.00
+30-AL-01,straight,TARP-BOW HOLDER,GS,RBH,nos,OT,,,,default,Default: each additional is taken as 1 piece,size,1,0.25,1.00
+,,,,,,,,,,,,each additional,1,0.15,1.00
+GS-BB-06,straight,LOCKING BAR GUIDE,GS,LBG,nos,,,,,active,,size,1,0.5,2.00
+,,,,,,,,,,,,each additional,1,0.25,2.00
+GS-MM-01,straight,TUNNEL PLATE,GS,TUP,sqft,,,,,active,,size,1,0.75,6.00
+,,,,,,,,,,,,each additional,1,0.75,5.00
+GS-RR-01,straight,CENTRE STRIP,GS,,sqft,,,,,active,No IICL component matched: pick by hand (suggested: FHS),size,1,0.5,0.50
+,,,,,,,,,,,,each additional,1,0.25,0.50
+IT-01-01,insert,CROSS MEMBER,IT,CMA,lft,,,,,active,,size,0.5,1,6.00
+,,,,,,,,,,,,each additional,0.5,0.25,2.50
+IT-02-01,insert,FORK MEMBER,IT,,lft,,,,,active,No IICL component matched: pick by hand (suggested: FLT),size,0.5,1,6.00
+,,,,,,,,,,,,each additional,0.5,0.25,2.50
+IT-03-01,insert,OUT RIGGER,IT,CMO,lft,,,,,active,,size,0.5,1,6.00
+,,,,,,,,,,,,each additional,0.5,0.5,2.00
+IT-06-08,insert,EXTENSION PLATE (8X2),IT,HEP,sqft,,,,,active,,size,0.5,1,6.00
+,,,,,,,,,,,,each additional,0.5,0.5,4.00
+IT-07-03,insert,DOOR SILL,IT,RLA,lft,,,D,G,active,,size,0.5,1,4.00
+,,,,,,,,,,,,each additional,0.5,0.5,3.50
+IT-11-04,insert,CORNER POST FRONT,IT,CPA,lft,,,F,,active,,size,0.5,2.5,15.00
+,,,,,,,,,,,,size,1,4,25.00
+,,,,,,,,,,,,each additional,1,1,20.00
+IT-12-04,insert,J-BAR,IT,CPJ,lft,,,,,active,,size,0.5,1,3.00
+,,,,,,,,,,,,each additional,0.5,0.5,2.00
+IT-15-05,insert,PANEL,IT,PAA,sqft,,,,,active,,size,0.25,1,4.00
+,,,,,,,,,,,,size,0.5,1,5.00
+,,,,,,,,,,,,size,1,1,6.00
+,,,,,,,,,,,,each additional,1,0.25,4.00
+IT-29-06,insert,GASKET,IT,GTA,lft,,,,,active,,size,0.5,0.5,3.00
+,,,,,,,,,,,,each additional,0.5,0.25,2.00
+IT-30-06,insert,GASKET RETAINING STRIP,IT,GRS,lft,,,,,active,,size,1,0.5,1.00
+,,,,,,,,,,,,each additional,1,0.25,1.00
+IT-31-06,insert,DOOR FRAME,IT,,sqft,,,,,active,No IICL component matched: pick by hand (suggested: DFA),size,0.5,1.5,5.00
+,,,,,,,,,,,,each additional,0.5,1,4.00
+IT-35-06,insert,"LAMINATED S/H WOOD 12""WIDE",IT,,lft,,,,,active,No IICL component matched: pick by hand,size,3,1.5,24.00
+,,,,,,,,,,,,each additional,1,0.5,8.00
+IT-43-08,insert,EXTENSION PALTE (8X1),IT,HEP,sqft,,,,,active,,size,0.5,1,6.00
+,,,,,,,,,,,,each additional,0.5,0.25,2.00
+IT-50-11,insert,ALUMINIUM PANELS,IT,,sqft,,,,,active,No IICL component matched: pick by hand (suggested: PAA),size,0.25,1.5,5.00
+,,,,,,,,,,,,size,0.5,2,6.00
+,,,,,,,,,,,,size,1,2,8.00
+,,,,,,,,,,,,each additional,1,0.25,4.00
+IT-54-15,insert,"LAMINATED S/H WOOD 18"" WIDE",IT,,lft,,,,,active,No IICL component matched: pick by hand,size,3,1.5,32.00
+,,,,,,,,,,,,each additional,1,0.5,10.00
+IT-54-17,insert,PANEL BEHIND VENTILATOR (1X1),IT,,nos,,,,,default,"Default: of the two workbook prices, 3 h + 12.00 is used. No IICL component matched: pick by hand",size,1,3,12.00
+,,,,,,,,,,,,each additional,1,2,12.00
+IT-61-15,insert,THRESHOLD PLATE,IT,,sqft,,,,,active,No IICL component matched: pick by hand,size,1,1,6.00
+,,,,,,,,,,,,each additional,1,0.5,4.00
+IT-64-03,insert,TOP SIDE RAIL,IT,RLA,lft,,,"L,R",H,active,,size,0.5,1,4.00
+,,,,,,,,,,,,size,1,1.5,8.00
+,,,,,,,,,,,,each additional,0.5,0.25,3.00
+IT-66-03,insert,BOTTOM SIDE RAIL,IT,RLA,lft,,,"L,R",G,active,,size,0.5,1,4.00
+,,,,,,,,,,,,size,1,1.5,6.00
+,,,,,,,,,,,,each additional,0.5,0.25,2.00
+IT-68-03,insert,FRONT HEADER,IT,RLA,lft,,,F,H,active,,size,1,1.5,5.00
+,,,,,,,,,,,,each additional,0.5,0.5,2.00
+IT-69-03,insert,DOOR HEADER,IT,RLA,lft,,,D,H,active,,size,0.5,1,4.00
+,,,,,,,,,,,,each additional,0.5,0.5,3.00
+IT-70-03,insert,FRONT SILL,IT,RLA,lft,,,F,G,active,,size,0.5,1,4.00
+,,,,,,,,,,,,each additional,0.5,0.5,2.50
+31-78-04,insert,REAR CORNER POST,IT,CPA,lft,,,D,,active,,size,0.5,2.5,20.00
+,,,,,,,,,,,,size,1,4,25.00
+,,,,,,,,,,,,each additional,0.5,0.5,10.00
+IT-86-07,insert,PLYWOOD FLOOR,IT,,sqft,,,,,active,No IICL component matched: pick by hand (suggested: FPP),size,8,3,40.00
+,,,,,,,,,,,,size,16,4,80.00
+,,,,,,,,,,,,size,24,5,120.00
+,,,,,,,,,,,,size,32,6,160.00
+IT-AD-01,insert,"PANEL BEHIND HINGE (9""X 9"")",IT,,nos,,,,,active,No IICL component matched: pick by hand,size,1,1,6.00
+,,,,,,,,,,,,each additional,1,1,6.00
+IT-AR-07,insert,"LAMINATED S/H WOOD 6""WIDE",IT,,lft,,,,,active,No IICL component matched: pick by hand,size,3,1.5,12.00
+,,,,,,,,,,,,each additional,1,0.5,4.00
+IT-BA-15,insert,PANEL BEHIND VENTILATOR (1X1),IT,,nos,,,,,held,"Not used: IT-54-17 is the default for this repair. Use this one instead if 2 h + 10.00 is right, and switch IT-54-17 off. No IICL component matched: pick by hand",size,1,2,10.00
+,,,,,,,,,,,,each additional,1,1.5,10.00
+IT-NN-01,insert,TUNNEL RAIL,IT,RTL,lft,,,,,active,,size,1,1.25,7.50
+,,,,,,,,,,,,each additional,1,0.75,7.50
+IT-OO-01,insert,TUNNEL BOLSTER,IT,TUB,lft,,,,,active,,size,1,1.5,6.00
+,,,,,,,,,,,,each additional,1,1,6.00
+,insert,CONTAINER NUMBER SET,,,nos,,,,,active,No IICL component matched: pick by hand (suggested: MSN). Priced per set,size,1,0.5,5.00
+SN-07-03,section,DOOR SILL,SN,RLA,lft,,,D,G,active,,size,0.5,2,8.00
+,,,,,,,,,,,,each additional,0.5,0.5,6.00
+SN-23-06,section,LOCKING BAR,SN,LBR,lft,,,,,active,,size,1,1.5,4.00
+,,,,,,,,,,,,each additional,1,0.25,3.00
+SN-29-06,section,GASKET,SN,GTA,lft,,,,,active,,size,0.5,0.5,3.00
+,,,,,,,,,,,,each additional,0.5,0.25,2.00
+SN-31-06,section,DOOR FRAME,SN,,sqft,,,,,active,No IICL component matched: pick by hand (suggested: DFA),size,0.5,1.5,6.00
+,,,,,,,,,,,,each additional,0.5,0.5,6.00
+SN-64-03,section,TOP SIDE RAIL,SN,RLA,lft,,,"L,R",H,active,,size,0.5,1.5,6.00
+,,,,,,,,,,,,each additional,0.5,0.5,3.00
+SN-66-03,section,BOTTOM SIDE RAIL,SN,RLA,lft,,,"L,R",G,active,,size,0.5,1.5,6.00
+,,,,,,,,,,,,each additional,0.5,0.5,3.50
+SN-68-03,section,FRONT HEADER,SN,RLA,lft,,,F,H,active,,size,0.5,1.5,6.00
+,,,,,,,,,,,,each additional,0.5,0.5,4.00
+SN-69-03,section,DOOR HEADER,SN,RLA,lft,,,D,H,active,,size,0.5,2,8.00
+,,,,,,,,,,,,each additional,0.5,0.5,5.00
+SN-70-03,section,FRONT SILL,SN,RLA,lft,,,F,G,active,,size,0.5,1.5,6.00
+,,,,,,,,,,,,each additional,0.5,0.5,4.00
+SN-RR-01,section,CENTRE STRIP,SN,,lft,,,,,active,No IICL component matched: pick by hand (suggested: FHS),size,1,0.5,2.00
+,,,,,,,,,,,,each additional,1,0.5,2.00
+RP-01-01,replace,CROSS MEMBER,RP,CMA,nos,,,,,active,,size,1,4,45.00
+,,,,,,,,,,,,each additional,1,4,45.00
+RP-02-01,replace,FORK MEMBER,RP,,nos,,,,,active,No IICL component matched: pick by hand (suggested: FLT),size,1,4,45.00
+,,,,,,,,,,,,each additional,1,4,45.00
+RP-03-01,replace,OUT RIGGER,RP,CMO,nos,,,,,active,,size,1,2.5,18.00
+,,,,,,,,,,,,each additional,1,2,12.00
+RP-04-01,replace,FORK POCKET STRAP,RP,FLS,nos,,,,,active,,size,1,2,12.00
+,,,,,,,,,,,,size,2,4,24.00
+RP-05-08,replace,TARP-BOWS,RP,RBO,nos,OT,,,,active,,size,1,0.5,25.00
+,,,,,,,,,,,,each additional,1,0.1,25.00
+33-06-08,replace,EXTENSION PLATE (8X2),RP,HEP,nos,,,,,active,,size,1,5.5,60.00
+,,,,,,,,,,,,size,2,10,120.00
+33-07-03,replace,DOOR SILL,RP,RLA,nos,,,D,G,active,,size,1,8,120.00
+33-08-01,replace,GUSSET,RP,,nos,,,,,active,No IICL component matched: pick by hand (suggested: RLG),size,1,0.5,4.00
+,,,,,,,,,,,,size,2,1,7.00
+,,,,,,,,,,,,size,3,1.5,11.00
+,,,,,,,,,,,,size,4,2,15.00
+33-10-04,replace,CORNER FITTINGS,RP,CFG,nos,,,,,held,"Not used: RP-10-04 is the default for this repair. Use this one instead if 4.5 h + 40.00 is right, and switch RP-10-04 off",size,1,4.5,40.00
+,,,,,,,,,,,,size,2,9,80.00
+,,,,,,,,,,,,size,3,12,120.00
+,,,,,,,,,,,,size,4,15,160.00
+RP-10-04,replace,CORNER FITTINGS,RP,CFG,nos,,,,,default,"Default: of the two workbook prices, 3 h + 40.00 each is used",size,1,3,40.00
+,,,,,,,,,,,,each additional,1,3,40.00
+RP-11-04,replace,CORNER POST FRONT,RP,CPA,nos,,,F,,active,,size,1,16,250.00
+,,,,,,,,,,,,size,2,31,500.00
+RP-13-05,replace,SIDE PANELS ASSEMBLY (20X8),RP,,nos,,,,,active,No IICL component matched: pick by hand,size,1,28,600.00
+,,,,,,,,,,,,size,2,50,1200.00
+RP-14-05,replace,FRONT PANEL ASSEMBLY (8X8),RP,,nos,,,,,active,No IICL component matched: pick by hand,size,1,16,260.00
+RP-15-09,replace,SIDE PANEL 8X4,RP,,nos,,,,,default,"Default: of the two workbook prices, 6 h + 135.00 is used. No IICL component matched: pick by hand",size,1,6,135.00
+,,,,,,,,,,,,each additional,1,6,135.00
+RP-16-06,replace,DOOR WITH HARDWARE,RP,DAH,nos,,,,,active,,size,1,20,600.00
+,,,,,,,,,,,,size,2,40,1200.00
+RP-17-06,replace,DOOR W/OUT H/WARE(EXIST H/W),RP,DAA,nos,,,,,active,,size,1,16,360.00
+,,,,,,,,,,,,size,2,32,720.00
+RP-20-06,replace,HINGES,RP,HGA,nos,,,,,active,,size,1,2,20.00
+,,,,,,,,,,,,each additional,1,1,20.00
+33-21-06,replace,HINGE PINS,RP,HGP,nos,,,,,active,,size,1,2.5,6.00
+,,,,,,,,,,,,each additional,1,1.5,4.00
+RP-22-06,replace,LOCKING BAR CAM RETAINER,RP,RCK,nos,,,,,active,,size,1,1.5,12.00
+,,,,,,,,,,,,each additional,1,1,12.00
+RP-23-06,replace,LOCKING BAR,RP,LBR,nos,,,,,active,,size,1,3,20.00
+,,,,,,,,,,,,each additional,1,2.5,20.00
+RP-24-06,replace,DOOR HANDLE,RP,LBH,nos,,,,,active,,size,1,1,14.00
+,,,,,,,,,,,,each additional,1,0.5,12.00
+RP-25-06,replace,HANDLE HUB,RP,LHH,nos,,,,,active,,size,1,1,8.00
+,,,,,,,,,,,,each additional,1,0.5,8.00
+RP-26-06,replace,HANDLE RETAINER,RP,DHR,nos,,,,,active,,size,1,1,3.00
+,,,,,,,,,,,,each additional,1,0.5,3.00
+RP-27-06,replace,CUSTOM CATCH,RP,,nos,,,,,active,No IICL component matched: pick by hand (suggested: DHC),size,1,0.5,4.00
+RP-28-06,replace,LOCKING BAR BRACKET,RP,LBB,nos,,,,,default,"Default: each additional uses the first one's material, 10.00 (workbook: 20.00)",size,1,1.5,10.00
+,,,,,,,,,,,,each additional,1,1,10.00
+33-29-06,replace,GASKET,RP,GTA,lft,,,,,active,,size,4,1.5,15.00
+,,,,,,,,,,,,size,8,2.5,30.00
+RP-30-06,replace,GASKET RETAINING STRIP,RP,GRS,lft,,,,,active,,size,4,1.5,5.00
+,,,,,,,,,,,,size,8,2.5,10.00
+RP-31-06,replace,DOOR FRAME,RP,,lft,,,,,active,No IICL component matched: pick by hand (suggested: DFA),size,4,5.5,50.00
+,,,,,,,,,,,,size,8,10,100.00
+RP-32-06,replace,LOCKING BAR CAM,RP,LBC,nos,,,,,active,,size,1,1.5,12.00
+,,,,,,,,,,,,each additional,1,1,12.00
+RP-35-07,replace,LAMINATED SOFT/HARD WOOD 40',RP,,nos,,40,,,active,No IICL component matched: pick by hand,size,1,40,1700.00
+RP-36-08,replace,FLAT ROOF ASM 20' WITH R/BOWS,RP,,nos,,20,,,active,No IICL component matched: pick by hand,size,1,25,690.00
+RP-37-08,replace,FLAT ROOF ASM 40' WITH R/BOWS,RP,,nos,,40,,,active,No IICL component matched: pick by hand,size,1,45,1380.00
+RP-38-08,replace,CORRUGATED ROOF 20',RP,,nos,,20,,,active,No IICL component matched: pick by hand,size,1,24,700.00
+RP-39-08,replace,CORRUGATED ROOF 40',RP,,nos,,40,,,active,No IICL component matched: pick by hand,size,1,30,1400.00
+RP-40-08,replace,FLAT ROOF SHEET (8X4),RP,,nos,,,,,active,No IICL component matched: pick by hand,size,1,6,100.00
+,,,,,,,,,,,,each additional,1,6,100.00
+RP-41-08,replace,CORRUGATED ROOF SHEET (8X4),RP,,nos,,,,,active,No IICL component matched: pick by hand,size,1,6,135.00
+,,,,,,,,,,,,each additional,1,6,100.00
+RP-42-08,replace,CORNER PROTECTION PLATE,RP,RDP,nos,,,,,active,,size,1,3,10.00
+,,,,,,,,,,,,each additional,1,1.5,10.00
+RP-43-08,replace,EXTENSION PLATE (8X1),RP,HEP,nos,,,,,active,,size,1,5,45.00
+,,,,,,,,,,,,size,2,10,90.00
+RP-44-08,replace,ROOF BOW,RP,RBO,nos,,,,,active,,size,1,2,25.00
+,,,,,,,,,,,,each additional,1,0.5,25.00
+RP-46-10,replace,TARPAULIN 20',RP,TNA,nos,OT,20,,,active,,size,1,2.5,400.00
+RP-47-10,replace,TARPAULIN 40',RP,TNA,nos,OT,40,,,active,,size,1,3.5,800.00
+RP-48-10,replace,TARPAULIN EYELETS,RP,TNG,nos,OT,,,,active,,size,1,0.5,2.00
+,,,,,,,,,,,,each additional,1,0.5,1.00
+RP-49-10,replace,LASHING RINGS,RP,LSR,nos,,,,,active,,size,1,0.5,1.00
+,,,,,,,,,,,,each additional,1,0.25,1.00
+RP-59-50,replace,VENTILATOR COVER COMPLETE,RP,,nos,,,,,active,No IICL component matched: pick by hand (suggested: VRA),size,1,2.5,12.50
+,,,,,,,,,,,,each additional,1,2.5,12.50
+RP-60-15,replace,CORNER GUSSET,RP,RCG,nos,,,,,active,,size,1,1.5,6.00
+,,,,,,,,,,,,each additional,1,1,6.00
+RP-61-15,replace,THRESHOLD PLATE,RP,,nos,,,,,active,No IICL component matched: pick by hand,size,1,2.5,20.00
+RP-62-15,replace,CSC PLATE,RP,,nos,,,,,active,No IICL component matched: pick by hand (suggested: MPD),size,1,1,5.00
+RP-64-03,replace,TOP SIDE RAIL 20',RP,RLA,nos,,20,"L,R",H,active,,size,1,18,90.00
+,,,,,,,,,,,,size,2,30,180.00
+RP-65-03,replace,TOP SIDE RAIL 40',RP,RLA,nos,,40,"L,R",H,active,,size,1,30,180.00
+,,,,,,,,,,,,size,2,50,360.00
+RP-66-03,replace,BOTTOM SIDE RAIL 20',RP,RLA,nos,,20,"L,R",G,active,,size,1,25,120.00
+,,,,,,,,,,,,size,2,50,240.00
+RP-67-03,replace,BOTTOM SIDE RAIL 40',RP,RLA,nos,,40,"L,R",G,active,,size,1,36,240.00
+,,,,,,,,,,,,size,2,72,480.00
+RP-68-03,replace,FRONT HEADER,RP,RLA,nos,,,F,H,active,,size,1,6.5,80.00
+RP-69-03,replace,DOOR HEADER,RP,RLA,nos,,,D,H,active,,size,1,8,90.00
+RP-70-03,replace,FRONT SILL,RP,RLA,nos,,,F,G,active,,size,1,6,90.00
+RP-72-03,replace,"FRONT SILL ""L"" TYPE W/GUSSET",RP,RLA,nos,,,F,G,active,,size,1,6,50.00
+RP-73-03,replace,"DOOR SILL ""L"" TYPE W/GUSSETE",RP,RLA,nos,,,D,G,active,,size,1,6,50.00
+RP-78-04,replace,REAR CORNER POST,RP,CPA,nos,,,D,,active,,size,1,18,235.00
+,,,,,,,,,,,,size,2,35,470.00
+RP-79-05,replace,SIDE PANEL ASSEMBLY 40',RP,,nos,,40,,,active,No IICL component matched: pick by hand,size,1,50,1200.00
+,,,,,,,,,,,,size,2,90,2400.00
+RP-82-02,replace,FORK POCKET TUNNEL COMPLETE,RP,FLA,nos,,,,,active,,size,1,5,125.00
+,,,,,,,,,,,,size,2,10,250.00
+,,,,,,,,,,,,size,3,12,375.00
+,,,,,,,,,,,,size,4,15,450.00
+33-83-07,replace,PLYWOOD FLOOR 20',RP,,nos,,20,,,active,No IICL component matched: pick by hand (suggested: FPP),size,1,13,750.00
+33-84-07,replace,PLYWOOD FLOOR 40',RP,,nos,,40,,,active,No IICL component matched: pick by hand (suggested: FPP),size,1,22,1500.00
+RP-89-08,replace,FLAT ROOF ASM 20' W/OUT R/BOWS,RP,,nos,,20,,,active,No IICL component matched: pick by hand,size,1,20,550.00
+RP-90-08,replace,FLAT ROOF ASM 40' W/OUT R/BOWS,RP,,nos,,40,,,active,No IICL component matched: pick by hand,size,1,32,1100.00
+RP-91-10,replace,TIR CORD 20',RP,TIC,nos,OT,20,,,active,,size,1,1,40.00
+RP-92-10,replace,TIR CORD 40',RP,TIC,nos,OT,40,,,active,,size,1,1.5,80.00
+RP-93-10,replace,TIR CORD 20' LOCAL,RP,TIC,nos,OT,20,,,active,,size,1,1,16.00
+RP-94-10,replace,TIR CORD 40' LOCAL,RP,TIC,nos,OT,40,,,active,,size,1,1.5,20.00
+RP-95-01,replace,SILICA JELL 1KG,RP,,nos,,,,,default,"Default: priced per 1 kg pack, 10.00 (workbook: per kg, 0.5 kg = 5.00). No IICL component matched: pick by hand",size,1,0,10.00
+,,,,,,,,,,,,each additional,1,0,10.00
+RP-AC-06,replace,VENT COVER SMALL PLASTIC,RP,,nos,,,,,active,No IICL component matched: pick by hand (suggested: VRA),size,1,2.5,10.00
+,,,,,,,,,,,,each additional,1,2.5,10.00
+RP-AL-01,replace,TARP-BOW HOLDER,RP,RBH,nos,OT,,,,active,,size,1,0.25,4.00
+,,,,,,,,,,,,each additional,1,0.25,3.00
+RP-BB-06,replace,LOCKING BAR GUIDE,RP,LBG,nos,,,,,active,,size,1,1,6.00
+,,,,,,,,,,,,each additional,1,0.5,6.00
+RP-BG-09,replace,SIDE PANELS (8X4),RP,,nos,,,,,held,"Not used: RP-15-09 is the default for this repair. Use this one instead if 8 h + 135.00 is right, and switch RP-15-09 off. No IICL component matched: pick by hand",size,1,8,135.00
+,,,,,,,,,,,,each additional,1,6,135.00
+RP-BI-06,replace,HINGE PINS & LUGS,RP,,nos,,,,,active,No IICL component matched: pick by hand (suggested: HGP),size,1,2.5,6.00
+,,,,,,,,,,,,each additional,1,1,4.00
+RP-KK-12,replace,ALUMINIUM SIDE POST,RP,,nos,,,,,active,No IICL component matched: pick by hand,size,1,3,30.00
+RP-BN-02,replace,"FORK POCKET STRAP (18"" PER NO)",RP,FLS,nos,,,,,active,,size,1,2,12.00
+,,,,,,,,,,,,each additional,1,1.5,12.00
+RP-MM-01,replace,TUNNEL PLATE,RP,TUP,nos,,,,,active,,size,1,6,160.00
+RP-NN-01,replace,TUNNEL RAIL,RP,RTL,nos,,,,,active,,size,1,6.5,80.00
+,,,,,,,,,,,,size,2,13,160.00
+RP-OO-01,replace,TUNNEL BOLSTER,RP,TUB,nos,,,,,active,,size,1,6,70.00
+RP-PP-01,replace,GOOSENECK TUNNEL,RP,,nos,,,,,active,No IICL component matched: pick by hand,size,1,16,340.00
+RP-QQ-01,replace,TUNNEL STIFFNER,RP,TUC,nos,,,,,active,,size,1,2,15.00
+,,,,,,,,,,,,each additional,1,2,15.00
+RP-RR-01,replace,CENTRE STRIP,RP,,nos,,,,,active,No IICL component matched: pick by hand (suggested: FHS),size,1,5,30.00
+WD-01-01,weld,CROSS MEMBER,WD,CMA,inches,,,,,active,,size,6,0.5,2.00
+,,,,,,,,,,,,each additional,6,0.25,1.00
+WD-02-01,weld,FORK MEMBER,WD,,inches,,,,,active,No IICL component matched: pick by hand (suggested: FLT),size,6,0.5,2.00
+,,,,,,,,,,,,each additional,6,0.25,1.00
+WD-03-01,weld,OUT RIGGER,WD,CMO,inches,,,,,active,,size,6,0.5,2.00
+,,,,,,,,,,,,each additional,6,0.25,1.00
+WD-04-02,weld,FORK POCKET STRAP,WD,FLS,inches,,,,,active,,size,1,0.5,2.00
+,,,,,,,,,,,,each additional,1,0.1,1.00
+WD-06-08,weld,EXTENSION PLATE (8X2),WD,HEP,inches,,,,,active,,size,1,0.5,2.00
+,,,,,,,,,,,,each additional,1,0.1,1.00
+WD-07-03,weld,DOOR SILL,WD,RLA,inches,,,D,G,active,,size,1,0.5,2.00
+,,,,,,,,,,,,each additional,1,0.1,1.00
+WD-09-03,weld,RAIL FLANGE,WD,,inches,,,,,active,No IICL component matched: pick by hand (suggested: RLA),size,1,0.5,2.00
+,,,,,,,,,,,,each additional,1,0.1,1.00
+WD-11-04,weld,CORNER POST FRONT,WD,CPA,inches,,,F,,active,,size,1,0.5,2.00
+,,,,,,,,,,,,each additional,1,0.1,1.00
+WD-12-04,weld,J-BAR,WD,CPJ,inches,,,,,active,,size,1,0.5,2.00
+,,,,,,,,,,,,each additional,1,0.1,1.00
+WD-15-05,weld,PANEL,WD,PAA,inches,,,,,active,,size,1,0.5,2.00
+,,,,,,,,,,,,each additional,1,0.1,1.00
+WD-23-06,weld,LOCKING BAR,WD,LBR,inches,,,,,active,,size,1,0.5,2.00
+,,,,,,,,,,,,each additional,1,0.1,1.00
+WD-24-06,weld,DOOR HANDLE,WD,LBH,nos,,,,,default,Default: each additional is taken as 1 piece (workbook: 1 inch),size,1,0.5,2.00
+,,,,,,,,,,,,each additional,1,0.1,1.00
+WD-27-06,weld,CUSTOM CATCH,WD,,nos,,,,,active,No IICL component matched: pick by hand (suggested: DHC),size,1,0.5,2.00
+WD-42-08,weld,CORNER PROTECTION PLATE,WD,RDP,inches,,,,,active,,size,1,0.5,2.00
+,,,,,,,,,,,,each additional,1,0.1,1.00
+WD-43-08,weld,EXTENSION PLATE(8X1),WD,HEP,inches,,,,,active,,size,1,0.5,2.00
+,,,,,,,,,,,,each additional,1,0.1,1.00
+WD-44-08,weld,"ROOF BOW(8"" PER NO)",WD,RBO,nos,,,,,active,,size,1,1,6.00
+,,,,,,,,,,,,each additional,1,0.1,6.00
+WD-52-01,weld,"GUSSETS (3"" PER NO)",WD,,nos,,,,,default,"Default: the first quantity ""1..0"" is read as 1, and the second row as each additional 1. No IICL component matched: pick by hand (suggested: RLG)",size,1,0.5,4.00
+,,,,,,,,,,,,each additional,1,0.1,4.00
+WD-54-15,weld,PANEL BEHIND VENTILATOR,WD,,inches,,,,,active,No IICL component matched: pick by hand,size,1,0.5,2.00
+,,,,,,,,,,,,each additional,1,0.1,1.00
+WD-64-03,weld,TOP SIDE RAIL 20',WD,RLA,inches,,20,"L,R",H,active,,size,1,0.5,2.00
+,,,,,,,,,,,,each additional,1,0.1,1.00
+WD-66-03,weld,BOTTOM SIDE RAIL 20',WD,RLA,inches,,20,"L,R",G,active,,size,1,0.5,2.00
+,,,,,,,,,,,,each additional,1,0.1,1.00
+WD-67-03,weld,BOTTOM SIDE RAIL 40',WD,RLA,inches,,40,"L,R",G,active,,size,1,0.5,2.00
+,,,,,,,,,,,,each additional,1,0.1,1.00
+WD-68-03,weld,FRONT HEADER,WD,RLA,inches,,,F,H,active,,size,1,0.5,2.00
+,,,,,,,,,,,,each additional,1,0.1,1.00
+WD-69-03,weld,DOOR HEADER,WD,RLA,inches,,,D,H,active,,size,1,0.5,2.00
+,,,,,,,,,,,,each additional,1,0.1,1.00
+WD-70-03,weld,FRONT SILL,WD,RLA,inches,,,F,G,active,,size,1,0.5,2.00
+,,,,,,,,,,,,each additional,1,0.1,1.00
+WD-72-03,weld,"FRONT SILL ""L"" TYPE W/GUSSETE",WD,RLA,inches,,,F,G,active,,size,1,0.5,2.00
+,,,,,,,,,,,,each additional,1,0.1,1.00
+WD-73-03,weld,"DOOR SILL ""L"" TYPE W/GUSSETE",WD,RLA,inches,,,D,G,active,,size,1,0.5,2.00
+,,,,,,,,,,,,each additional,1,0.1,1.00
+WD-75-04,weld,"CORNER FITTINGS (12"" PER NO)",WD,CFG,nos,,,,,active,,size,1,1,6.00
+,,,,,,,,,,,,each additional,1,1,6.00
+WD-78-04,weld,REAR CORNER POST,WD,CPA,inches,,,D,,active,,size,1,0.5,2.00
+,,,,,,,,,,,,each additional,1,0.1,1.00
+WD-82-02,weld,FORK POCKET TUNNEL COMPLETE,WD,FLA,inches,,,,,active,,size,1,0.5,2.00
+,,,,,,,,,,,,each additional,1,0.1,1.00
+WD-AL-01,weld,TARP-BOW HOLDER,WD,RBH,nos,OT,,,,active,,size,1,0.25,1.00
+,,,,,,,,,,,,each additional,1,0.1,1.00
+WD-AV-06,weld,"CAM RETAINER (8"" PER NO)",WD,RCK,nos,,,,,active,,size,1,0.5,6.00
+,,,,,,,,,,,,each additional,1,0.25,6.00
+WD-AY-06,weld,"LOCKING BAR BRACKET (3""PER NO)",WD,LBB,nos,,,,,active,,size,1,0.5,4.00
+,,,,,,,,,,,,each additional,1,0.1,3.00
+WD-AZ-06,weld,"HANDLE HUB (4"" PER NO)",WD,LHH,nos,,,,,active,,size,1,0.5,4.00
+,,,,,,,,,,,,each additional,1,0.1,4.00
+WD-BD-15,weld,"CORNER GUSSETS (4"" PER NO)",WD,RCG,nos,,,,,active,,size,1,0.5,4.00
+,,,,,,,,,,,,each additional,1,0.5,4.00
+WD-BE-06,weld,"LOCKING BAR GUIDE (2"" PER NO)",WD,LBG,nos,,,,,active,,size,1,0.5,2.00
+,,,,,,,,,,,,each additional,1,0.25,2.00
+WD-BH-06,weld,"HINGES (10"" PER NO)",WD,HGB,nos,,,,,active,,size,1,1.5,9.00
+,,,,,,,,,,,,each additional,1,1.5,8.00
+WD-BO-06,weld,"HANDLE RETAINER (2"" PER NO)",WD,DHR,nos,,,,,active,,size,1,0.5,3.00
+,,,,,,,,,,,,each additional,1,0.25,3.00
+RM-44-08,remove,ROOF BOW,RM,RBO,nos,,,,,active,,size,1,0.5,0.00
+,,,,,,,,,,,,each additional,1,0.1,0.00
+RM-45-09,remove,RAIN GUTTER,RM,,nos,,,,,active,No IICL component matched: pick by hand,size,1,1.5,6.00
+RM-61-15,remove,THRESHOLD PLATE,RM,,nos,,,,,active,No IICL component matched: pick by hand,size,1,1.5,4.00
+RM-63-15,remove,SHIPING LABELS,RM,,nos,,,,,active,No IICL component matched: pick by hand,size,4,0.5,0.00
+,,,,,,,,,,,,size,8,1,0.00
+RM-77-01,remove,HANGER BEAM BRACKETS,RM,,nos,,,,,default,"Default: used as written, 50.00 for both 22 and 44 pieces. No IICL component matched: pick by hand",size,22,0,50.00
+,,,,,,,,,,,,size,44,0,50.00
+RM-98-15,remove,STEEL STRIPS,RM,,nos,,,,,active,No IICL component matched: pick by hand,size,1,2,1.00
+RM-AM-01,remove,DUNNAGE REMOVE 40',RM,,nos,,40,,,active,No IICL component matched: pick by hand,size,1,0.5,6.00
+RM-BW-01,remove,DUNNAGE REMOVE 20',RM,,nos,,20,,,active,No IICL component matched: pick by hand,size,1,0.25,3.00
+RM-DA-01,remove,WIRES,RM,,nos,,,,,active,No IICL component matched: pick by hand,size,1,0.25,0.00
+RM-DB-01,remove,CUSTOMS SEAL,RM,,nos,,,,,active,No IICL component matched: pick by hand,size,1,0.25,0.00
+RM-DH-25,remove,NAILS,RM,,nos,,,,,active,No IICL component matched: pick by hand,size,10,0.25,0.00
+,,,,,,,,,,,,each additional,10,0.25,0.00
+RM-II-14,remove,SPECIAL CLEANING 20',RM,,nos,,20,,,active,No IICL component matched: pick by hand,size,1,1,5.00
+,,,,,,,,,,,,each additional,1,1,5.00
+RM-LL-12,remove,NAILS & LOGS,RM,,nos,,,,,active,No IICL component matched: pick by hand,size,10,0.5,0.00
+,,,,,,,,,,,,each additional,10,0.5,0.00
+RM-XX-01,remove,CUSTOM SEAL,RM,,nos,,,,,active,No IICL component matched: pick by hand,size,1,0.25,0.00
+RM-CE-16,remove,SEAL ONC,RM,,lft,,,,,active,No IICL component matched: pick by hand,size,0.5,0.25,1.00
+,,,,,,,,,,,,each additional,0.5,0.25,0.50
+PS-15-05,paint,PANEL,PS,PAA,sqft,,,,,active,,size,1,0.1,0.50
+,,,,,,,,,,,,each additional,1,0.1,0.50
+PS-26-06,paint,HANDLE RETAINER,PS,DHR,nos,,,,,active,,size,1,0.25,1.00
+,,,,,,,,,,,,each additional,1,0.1,1.00
+PS-28-06,paint,LOCKING BAR BRACKET,PS,LBB,nos,,,,,active,,size,1,0.5,1.00
+,,,,,,,,,,,,each additional,1,0.1,1.00
+PS-43-08,paint,EXTENSION PLATE (8X1),PS,HEP,sqft,,,,,active,,size,1,0.5,1.00
+,,,,,,,,,,,,each additional,1,0.1,1.00
+PS-61-15,paint,THRESHOLD PLATE,PS,,sqft,,,,,active,No IICL component matched: pick by hand,size,1,0.5,1.00
+,,,,,,,,,,,,each additional,1,0.1,1.00
+PS-68-03,paint,FRONT HEADER,PS,RLA,sqft,,,F,H,active,,size,1,0.5,1.00
+,,,,,,,,,,,,each additional,1,0.1,1.00
+PS-69-03,paint,DOOR HEADER,PS,RLA,sqft,,,D,H,default,Default: each additional is taken as 1 sq ft,size,1,0.5,1.00
+,,,,,,,,,,,,each additional,1,0.2,1.00
+PS-70-03,paint,FRONT SILL,PS,RLA,sqft,,,F,G,default,Default: each additional is taken as 1 sq ft,size,1,0.5,1.00
+,,,,,,,,,,,,each additional,1,0.2,1.00
+PS-76-06,paint,COMPLETE DOOR,PS,DAA,nos,,,,,active,,size,1,0,30.00
+,,,,,,,,,,,,size,2,0,50.00
+PS-78-04,paint,REAR CORNER POST,PS,CPA,sqft,,,D,,default,Default: each additional is taken as 1 sq ft,size,1,0.5,1.00
+,,,,,,,,,,,,each additional,1,0.25,1.00
+PS-BB-06,paint,LOCKING BAR GUIDE,PS,LBG,nos,,,,,default,"Default: each additional is taken as 1 piece (workbook: SQFT, no quantity)",size,1,0.25,0.50
+,,,,,,,,,,,,each additional,1,0.1,0.25
+PS-RR-01,paint,CENTRE STRIP COMPLETE,PS,,nos,,,,,active,No IICL component matched: pick by hand (suggested: FHS),size,1,0.5,3.00
+,,,,,,,,,,,,size,2,1,6.00
+RE-01-01,resecure,CROSS MEMBER,RE,CMA,nos,,,,,active,,size,1,1,2.00
+,,,,,,,,,,,,size,2,2,4.00
+,,,,,,,,,,,,size,3,3,6.00
+RE-02-02,resecure,FORK MEMBER,RE,,nos,,,,,active,No IICL component matched: pick by hand (suggested: FLT),size,1,1,2.00
+,,,,,,,,,,,,size,2,2,4.00
+,,,,,,,,,,,,size,3,3,6.00
+RE-05-08,resecure,TARP-BOWS,RE,RBO,nos,OT,,,,active,,size,1,0.5,0.00
+,,,,,,,,,,,,each additional,1,0.1,0.00
+RE-21-06,resecure,HINGE PINS,RE,HGP,nos,,,,,active,,size,1,2.5,0.00
+,,,,,,,,,,,,each additional,1,1,0.00
+RE-22-06,resecure,LOCKING BAR CAM RETAINER,RE,RCK,nos,,,,,active,,size,1,0.5,6.00
+,,,,,,,,,,,,each additional,1,0.25,6.00
+RE-24-06,resecure,DOOR HANDLE,RE,LBH,nos,,,,,active,,size,1,1.5,0.00
+,,,,,,,,,,,,each additional,1,1,0.00
+RE-26-06,resecure,HANDLE RETAINER,RE,DHR,nos,,,,,active,,size,1,0.25,0.50
+,,,,,,,,,,,,each additional,1,0.25,0.50
+RE-28-06,resecure,LOCKING BAR BRACKET,RE,LBB,nos,,,,,active,,size,1,0.75,1.50
+,,,,,,,,,,,,each additional,1,0.25,0.50
+RE-29-06,resecure,GASKET,RE,GTA,lft,,,,,active,,size,1,0.5,1.00
+,,,,,,,,,,,,each additional,1,0.25,0.50
+RE-32-06,resecure,LOCKING BAR CAM,RE,LBC,nos,,,,,active,,size,1,0.5,1.50
+,,,,,,,,,,,,each additional,1,0.5,1.50
+RE-44-08,resecure,ROOF BOW,RE,RBO,nos,,,,,active,,size,1,0.5,3.00
+,,,,,,,,,,,,each additional,1,0.25,2.00
+RE-61-15,resecure,THRESHHOLD PLATE,RE,,nos,,,,,active,No IICL component matched: pick by hand,size,1,2,8.00
+RE-62-15,resecure,CSC PLATE,RE,,nos,,,,,active,No IICL component matched: pick by hand (suggested: MPD),size,1,0.5,1.00
+RE-80-06,resecure,HINGES (REMOVE & REFIT),RR,HGB,nos,,,,,active,,size,1,0.75,3.00
+,,,,,,,,,,,,each additional,1,0.5,2.00
+RE-83-07,resecure,PLYWOOD COMPLETE,RE,,sqft,,,,,active,No IICL component matched: pick by hand,size,160,20,35.00
+RE-88-07,resecure,SCREWS,RE,HWR,nos,,,,,active,,size,5,1,2.00
+,,,,,,,,,,,,each additional,5,1,1.00
+RE-91-10,resecure,TIR CORD 20',RE,TIC,nos,OT,20,,,active,,size,1,1,0.00
+RE-92-10,resecure,TIR CORD 40',RE,TIC,nos,OT,40,,,active,,size,1,1.5,0.00
+RE-BB-06,resecure,LOCKING BAR GUIDE,RE,LBG,nos,,,,,active,,size,1,0.5,2.00
+,,,,,,,,,,,,each additional,1,0.1,1.00
+,resecure,COONER CASTING REMOVE & REFIT,RR,CFG,nos,,,,,active,,size,1,2,7.00
+FR-20-06,free,HINGES,FR,HGA,nos,,,,,active,,size,4,1,3.00
+,,,,,,,,,,,,size,8,1.5,6.00
+FR-23-06,free,LOCKING BAR,FR,LBR,nos,,,,,default,"Default: the first price is taken as per piece, like each additional",size,1,0.5,2.00
+,,,,,,,,,,,,each additional,1,0.5,1.00
+FR-24-06,free,DOOR HANDLE,FR,LBH,nos,,,,,active,,size,1,0.25,0.50
+,,,,,,,,,,,,each additional,1,0.1,0.25
+FR-26-06,free,HANDLE RETAINER,FR,DHR,nos,,,,,active,,size,1,0.25,1.00
+,,,,,,,,,,,,each additional,1,0.25,0.50
+PT-29-06,free,GASKET,PT,GTA,lft,,,,,active,,size,0.25,0.5,1.00
+,,,,,,,,,,,,size,0.5,0.5,1.50
+PT-33-10,free,TARPAULIN,PT,TNA,sqft,OT,,,,default,Default: the last row is taken as each additional 0.5 sq ft,size,0.25,1,8.00
+,,,,,,,,,,,,size,0.5,1.5,8.00
+,,,,,,,,,,,,each additional,0.5,0.5,4.00
+REEFER-ASY-RP,replace,"COMPRESSOR, COMPLETE WITH MOTOR - REPLACE",RP,ASY,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,10,1800.00
+REEFER-ASY-RB,free,"COMPRESSOR, COMPLETE WITH MOTOR - REBUILD",RB,ASY,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,12,650.00
+REEFER-OCH-DF,free,COMPRESSOR OIL - DRAIN AND FILL,DF,OCH,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,2,45.00
+REEFER-CSK-RP,replace,CONDENSER COIL - REPLACE,RP,CSK,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,8,650.00
+REEFER-CSK-WW,free,CONDENSER COIL - WATER WASH,WW,CSK,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,1,15.00
+REEFER-CSK-CC,free,CONDENSER COIL - CHEMICAL CLEAN,CC,CSK,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,1.5,25.00
+REEFER-CFK-GS,straight,CONDENSER COIL FINS - STRAIGHTEN,GS,CFK,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,2,20.00
+REEFER-CSV-RP,replace,EVAPORATOR COIL - REPLACE,RP,CSV,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,8,700.00
+REEFER-CSV-WW,free,EVAPORATOR COIL - WATER WASH,WW,CSV,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,1,15.00
+REEFER-CFV-GS,straight,EVAPORATOR COIL FINS - STRAIGHTEN,GS,CFV,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,2,20.00
+REEFER-CWA-RP,replace,WATER-COOLED CONDENSER - REPLACE,RP,CWA,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,6,450.00
+REEFER-KWT-RP,replace,REFRIGERANT RECEIVER - REPLACE,RP,KWT,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,5,300.00
+REEFER-RFA-CH,free,REFRIGERANT CHARGE - RECHARGE,CH,RFA,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,2,120.00
+REEFER-RSA-ER,free,REFRIGERANT SYSTEM - EVACUATE AND RECHARGE,ER,RSA,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,4,150.00
+REEFER-DRF-RP,replace,DRIER FILTER - REPLACE,RP,DRF,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,2,45.00
+REEFER-SGL-RP,replace,SIGHT GLASS - REPLACE,RP,SGL,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,2,35.00
+REEFER-VEX-RP,replace,EXPANSION VALVE - REPLACE,RP,VEX,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,3,120.00
+REEFER-VLS-RP,replace,LIQUID LINE SOLENOID VALVE - REPLACE,RP,VLS,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,3,90.00
+REEFER-VMA-RP,replace,SUCTION MODULATING VALVE - REPLACE,RP,VMA,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,4,300.00
+REEFER-VGA-RP,replace,HOT-GAS MODULATING VALVE - REPLACE,RP,VGA,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,4,300.00
+REEFER-VQA-RP,replace,QUENCH VALVE - REPLACE,RP,VQA,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,3,120.00
+REEFER-VDI-RP,replace,DISCHARGE SERVICE VALVE - REPLACE,RP,VDI,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,2.5,80.00
+REEFER-VSU-RP,replace,SUCTION SERVICE VALVE - REPLACE,RP,VSU,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,2.5,80.00
+REEFER-VCX-RP,replace,SOLENOID COIL - REPLACE,RP,VCX,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,1,35.00
+REEFER-PRH-RP,replace,HIGH PRESSURE RELIEF VALVE - REPLACE,RP,PRH,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,2.5,60.00
+REEFER-CHP-RP,replace,HIGH-PRESSURE CUT-OUT - REPLACE,RP,CHP,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,1.5,45.00
+REEFER-CLP-RP,replace,LOW-PRESSURE CUT-OUT - REPLACE,RP,CLP,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,1.5,45.00
+REEFER-MKS-RP,replace,CONDENSER FAN MOTOR - REPLACE,RP,MKS,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,2,180.00
+REEFER-MKS-RB,free,CONDENSER FAN MOTOR - REBUILD,RB,MKS,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,3,90.00
+REEFER-FKN-RP,replace,CONDENSER FAN - REPLACE,RP,FKN,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,1,45.00
+REEFER-BNK-RP,replace,CONDENSER FAN MOTOR BEARING - REPLACE,RP,BNK,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,2,30.00
+REEFER-CAK-RP,replace,CONDENSER FAN MOTOR CAPACITOR - REPLACE,RP,CAK,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,0.5,20.00
+REEFER-GLK-RP,replace,CONDENSER GRILLE - REPLACE,RP,GLK,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,1,60.00
+REEFER-MVS-RP,replace,EVAPORATOR FAN MOTOR - REPLACE,RP,MVS,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,2.5,160.00
+REEFER-MVS-RB,free,EVAPORATOR FAN MOTOR - REBUILD,RB,MVS,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,3,80.00
+REEFER-FVN-RP,replace,EVAPORATOR FAN - REPLACE,RP,FVN,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,1.5,45.00
+REEFER-BNV-RP,replace,EVAPORATOR FAN MOTOR BEARING - REPLACE,RP,BNV,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,2,30.00
+REEFER-CAV-RP,replace,EVAPORATOR FAN MOTOR CAPACITOR - REPLACE,RP,CAV,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,0.5,20.00
+REEFER-CPU-RP,replace,CONTROLLER - REPLACE,RP,CPU,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,2,900.00
+REEFER-CPU-RB,free,CONTROLLER - REBUILD,RB,CPU,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,3,350.00
+REEFER-CSW-IN,free,SOFTWARE - INSTALL,IN,CSW,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,0.5,15.00
+REEFER-BMN-RP,replace,MOTHER BOARD - REPLACE,RP,BMN,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,2,450.00
+REEFER-BDA-RP,replace,DISPLAY ASSEMBLY - REPLACE,RP,BDA,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,1,150.00
+REEFER-TDI-RP,replace,TEMPERATURE DISPLAY - REPLACE,RP,TDI,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,1,150.00
+REEFER-CKP-RP,replace,CONTROLLER KEY PAD - REPLACE,RP,CKP,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,1,120.00
+REEFER-ERB-RP,replace,DATACORDER BATTERY PACK - REPLACE,RP,ERB,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,0.5,60.00
+REEFER-ERI-RP,replace,DATA RETRIEVAL PORT - REPLACE,RP,ERI,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,0.5,25.00
+REEFER-CBR-RP,replace,"CIRCUIT BREAKER, 460 V - REPLACE",RP,CBR,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,1,70.00
+REEFER-CQA-RP,replace,COMPRESSOR CONTACTOR - REPLACE,RP,CQA,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,1,60.00
+REEFER-CPH-RP,replace,PHASE CONTACTOR - REPLACE,RP,CPH,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,1,60.00
+REEFER-CKA-RP,replace,CONDENSER FAN MOTOR CONTACTOR - REPLACE,RP,CKA,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,1,45.00
+REEFER-CVA-RP,replace,EVAPORATOR CONTACTOR - REPLACE,RP,CVA,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,1,45.00
+REEFER-CHR-RP,replace,DEFROST / HEATING CONTACTOR - REPLACE,RP,CHR,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,1,45.00
+REEFER-CTF-RP,replace,CURRENT TRANSFORMER - REPLACE,RP,CTF,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,1,60.00
+REEFER-FUS-RP,replace,FUSE - REPLACE,RP,FUS,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,0.25,5.00
+REEFER-SMN-RP,replace,ON / OFF MAIN SWITCH - REPLACE,RP,SMN,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,0.5,25.00
+REEFER-EPL-RP,replace,"ELECTRICAL PLUG, 460 V - REPLACE",RP,EPL,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,1,45.00
+REEFER-ECB-RP,replace,"POWER CABLE, 460 V - REPLACE",RP,ECB,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,1.5,120.00
+REEFER-ECB-SI,free,"POWER CABLE, 460 V - SPLICE",SI,ECB,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,1,25.00
+REEFER-SRA-RP,replace,"CONTROL SENSOR, RETURN AIR - REPLACE",RP,SRA,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,1,40.00
+REEFER-SSA-RP,replace,"CONTROL SENSOR, SUPPLY AIR - REPLACE",RP,SSA,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,1,40.00
+REEFER-SER-RP,replace,"RECORDER SENSOR, RETURN AIR - REPLACE",RP,SER,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,1,40.00
+REEFER-SES-RP,replace,"RECORDER SENSOR, SUPPLY AIR - REPLACE",RP,SES,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,1,40.00
+REEFER-SAM-RP,replace,AMBIENT SENSOR - REPLACE,RP,SAM,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,1,40.00
+REEFER-EVS-RP,replace,DEFROST TEMPERATURE SENSOR - REPLACE,RP,EVS,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,1,40.00
+REEFER-SKC-RP,replace,CONDENSER COIL SENSOR - REPLACE,RP,SKC,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,1,40.00
+REEFER-SDI-RP,replace,COMPRESSOR DISCHARGE SENSOR - REPLACE,RP,SDI,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,1,40.00
+REEFER-SSU-RP,replace,COMPRESSOR SUCTION SENSOR - REPLACE,RP,SSU,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,1,40.00
+REEFER-HVC-RP,replace,EVAPORATOR COIL HEATERS - REPLACE,RP,HVC,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,2,60.00
+REEFER-HDP-RP,replace,DRAIN PAN DEFROST HEATERS - REPLACE,RP,HDP,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,1.5,60.00
+REEFER-SDT-RP,replace,DEFROST TERMINATION SWITCH - REPLACE,RP,SDT,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,1,30.00
+REEFER-DPA-RP,replace,DRAIN PAN - REPLACE,RP,DPA,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,2,80.00
+REEFER-DRN-RP,replace,DRAIN TUBE - REPLACE,RP,DRN,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,0.5,15.00
+REEFER-DRN-FR,free,DRAIN TUBE - FREE UP,FR,DRN,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,0.5,5.00
+REEFER-BCD-RP,replace,CONTROL BOX DOOR - REPLACE,RP,BCD,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,1,120.00
+REEFER-BCG-RP,replace,CONTROL BOX DOOR GASKET - REPLACE,RP,BCG,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,0.5,20.00
+REEFER-ARE-RP,replace,AIR EXCHANGE VENT - REPLACE,RP,ARE,nos,"RF,RH",,,,default,Default: not in the workbook,flat,1,1,45.00

@@ -65,7 +65,7 @@
 </div>
 @endif
 
-@if(in_array($estimate->status, ['approved', 'rejected', 'partially_approved']))
+@if(in_array($estimate->status, ["approved", "rejected", "partially_approved", "returned"]))
 <div class="alert alert-{{ $statusColors[$estimate->status] ?? 'secondary' }} py-2 small mt-3">
   <i class="bi bi-check-circle me-1"></i>
   You have already responded to this estimate
@@ -513,13 +513,13 @@
   <div class="col-md-6">
     <div class="card h-100 border-success shadow-sm">
       <div class="card-header bg-success text-white fw-semibold">
-        <i class="bi bi-check-all me-2"></i>Approve Entire Estimate
+        <i class="bi bi-check-all me-2"></i>Approve Remaining Lines
       </div>
       <div class="card-body d-flex flex-column">
-        <p class="small text-muted mb-3">Approving will mark all line items as accepted and notify the depot to proceed with repairs.</p>
+        <p class="small text-muted mb-3">Approving accepts every line still waiting and tells the depot to repair them. Lines you have already rejected or sent back are left out.</p>
         <button type="button" class="btn btn-success w-100 mt-auto"
                 data-bs-toggle="modal" data-bs-target="#bulkApproveModal">
-          <i class="bi bi-check-circle me-1"></i>Approve Entire Estimate
+          <i class="bi bi-check-circle me-1"></i>Approve Remaining Lines
         </button>
       </div>
     </div>
@@ -531,7 +531,7 @@
         <i class="bi bi-x-circle me-2"></i>Reject Estimate
       </div>
       <div class="card-body d-flex flex-column">
-        <p class="small text-muted mb-3">Rejecting will decline all repair work. The depot will be notified and may resubmit a revised estimate.</p>
+        <p class="small text-muted mb-3">Rejecting declines all repair work, including lines you approved earlier. The depot will be notified and may resubmit a revised estimate.</p>
         <button type="button" class="btn btn-danger w-100 mt-auto"
                 data-bs-toggle="modal" data-bs-target="#bulkRejectModal">
           <i class="bi bi-x-circle me-1"></i>Reject Entire Estimate
@@ -676,7 +676,7 @@
       <form method="POST" action="{{ route('portal.estimate.approve', $token) }}">
         @csrf
         <div class="modal-header">
-          <h6 class="modal-title"><i class="bi bi-check-all text-success me-2"></i>Approve Entire Estimate</h6>
+          <h6 class="modal-title"><i class="bi bi-check-all text-success me-2"></i>Approve Remaining Lines</h6>
           <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
         </div>
         <div class="modal-body">

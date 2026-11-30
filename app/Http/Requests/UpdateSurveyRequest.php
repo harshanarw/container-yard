@@ -15,6 +15,44 @@ class UpdateSurveyRequest extends FormRequest
         return true;
     }
 
+    /** The submitted choice; the survey's own when it has an estimate or the page sends none. */
+    public function dimensionsRequired(): bool
+    {
+        $survey = $this->route('survey');
+
+        return $this->has('dimensions_required') && ! $survey->dimensionsLocked()
+            ? $this->boolean('dimensions_required')
+            : (bool) $survey->dimensions_required;
+    }
+
+    public function withValidator($validator): void
+    {
+        $validator->after(function ($v) {
+            $this->checkDamageSizes($v, $this->dimensionsRequired());
+            $this->checkApprovedDamagesKept($v);
+        });
+    }
+
+    /**
+     * A damage the customer has approved stays on the survey: estimates know
+     * it by its record, and that is what stops it being charged twice.
+     */
+    private function checkApprovedDamagesKept($validator): void
+    {
+        if (! $this->has('damages')) {
+            return;
+        }
+        $kept    = array_map('intval', array_filter(array_column((array) $this->input('damages'), 'id')));
+        $removed = $this->route('survey')->damages()->whereNotIn('id', $kept)->get();
+        $approved = \App\Models\EstimateLineItem::approvedDamageIds($removed->modelKeys());
+
+        if ($approved) {
+            $names = $removed->whereIn('id', $approved)->map(fn ($d) => $d->cedex_code ?: '#' . $d->id)->implode(', ');
+            $validator->errors()->add('damages',
+                "Already approved on an estimate, so it cannot be removed: {$names}. If you did not remove it, reload the page and try again.");
+        }
+    }
+
     protected function prepareForValidation(): void
     {
         $this->stripBlankDamages();
@@ -52,13 +90,16 @@ class UpdateSurveyRequest extends FormRequest
             'status'                => ['required', 'in:open,in_progress,estimate_sent,approved,closed'],
             'estimated_repair_cost' => ['nullable', 'numeric', 'min:0'],
 
+            'dimensions_required'   => ['nullable', 'boolean'],
+
             // Washing (flows to the estimate like a repair category)
             'wash_required'         => ['nullable', 'boolean'],
             'wash_scope'            => ['nullable', 'required_if:wash_required,1', 'in:internal,external,both'],
             'wash_type'             => ['nullable', 'in:standard,chemical,steam,food_grade,degas'],
 
             'damages'                          => ['nullable', 'array'],
-            'damages.*.id'                     => ['nullable', 'exists:damages,id'],
+            'damages.*.id'                     => ['nullable', 'integer', 'distinct',
+                \Illuminate\Validation\Rule::exists('damages', 'id')->where('survey_id', $this->route('survey')?->id)],
             'damages.*.location_code_id'       => ['nullable', 'exists:mr_codes,id'],
             // ISO 9897 location (RB23), checked against the survey's box length.
             'damages.*.location_cedex'         => $this->locationRule($this->route('survey')?->size),
@@ -68,15 +109,12 @@ class UpdateSurveyRequest extends FormRequest
             'damages.*.responsibility_code_id' => ['nullable', 'exists:mr_codes,id'],
             // Required while the yard grades damages (M&R Settings); else saved blank.
             'damages.*.severity'               => [\App\Support\MrSettings::showSeverity() ? 'required' : 'nullable', 'in:minor,moderate,severe'],
-            // How the damage is measured and how much (App\Support\MeasureUnit):
-            // whole pieces, whole or half inches, any positive feet or square feet.
+            // How many, how big and in what unit: checked together in withValidator.
             'damages.*.measure_unit'           => ['nullable', 'in:' . implode(',', \App\Support\MeasureUnit::codes())],
-            'damages.*.quantity'               => ['nullable', 'numeric', function (string $attribute, $value, \Closure $fail) {
-                $unit = $this->input(str_replace('.quantity', '.measure_unit', $attribute));
-                if ($error = \App\Support\MeasureUnit::quantityError($unit, $value)) {
-                    $fail($error);
-                }
-            }],
+            'damages.*.repeats'                => ['nullable'],
+            'damages.*.size'                   => ['nullable'],
+            'damages.*.dim_length'             => ['nullable'],
+            'damages.*.dim_width'              => ['nullable'],
             'damages.*.description'            => ['nullable', 'string'],
 
             'checklist'             => ['nullable', 'array'],

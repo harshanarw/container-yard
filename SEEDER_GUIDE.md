@@ -29,7 +29,7 @@ These are executed automatically with `php artisan migrate:fresh --seed` and pop
 19. `TariffCargoStatusSeeder` - Backfill cargo_status on tariff details
 20. `HandlingTariffSeeder` - Handling charges tariffs per customer
 21. `TariffChargeCodeBackfillSeeder` - Link charge_code_id on tariff rows
-22. `MrTariffSeeder` - M&R repair tariffs (standard + customer-specific)
+22. `MrTariffItemSeeder` - the yard's general M&R tariff (new databases only)
 23. `SurveySeeder` - Sample inspections/surveys
 24. `EstimateSeeder` - Sample repair estimates
 25. `NormalizeCargoStatusSeeder` - Backfill cargo_status: 'full' → 'laden'
@@ -204,7 +204,7 @@ Edit the seeder files directly. Example seeders use realistic:
 Edit the source seeders:
 - `StorageTariffSeeder` for storage rates
 - `HandlingTariffSeeder` for handling rates
-- `MrTariffSeeder` for repair rates
+- `MrTariffItemSeeder` for repair rates (from `database/data/mr-tariff`)
 
 Changes take effect on next `php artisan migrate:fresh --seed`.
 

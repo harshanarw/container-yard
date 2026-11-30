@@ -47,11 +47,11 @@ class WorkOrderController extends Controller
 
     public function create(Request $request)
     {
-        // Estimates eligible: approved + still have unassigned line items
+        // Estimates eligible: an approved line is still without a work order
         $approvedEstimates = \App\Models\Estimate::with('customer')
-            ->where('status', 'approved')
+            ->whereIn('status', \App\Models\Estimate::REPAIRABLE_STATUSES)
             ->whereHas('lineItems', function ($q) {
-                $q->whereDoesntHave('workOrderLine');
+                $q->clearedForRepair()->whereDoesntHave('workOrderLine');
             })
             ->orderByDesc('created_at')
             ->get();
@@ -77,7 +77,7 @@ class WorkOrderController extends Controller
     public function availableCategories(\App\Models\Estimate $estimate)
     {
         // Auto-resolve category for any unassigned lines that still have null repair_category_id
-        $uncategorised = $estimate->lineItems()
+        $uncategorised = $estimate->lineItems()->clearedForRepair()
             ->whereDoesntHave('workOrderLine')
             ->whereNull('repair_category_id')
             ->get();
@@ -95,7 +95,7 @@ class WorkOrderController extends Controller
             }
         }
 
-        $lines = $estimate->lineItems()
+        $lines = $estimate->lineItems()->clearedForRepair()
             ->whereDoesntHave('workOrderLine')
             ->whereNotNull('repair_category_id')
             ->with('repairCategory')
@@ -112,7 +112,7 @@ class WorkOrderController extends Controller
             ];
         })->values();
 
-        $uncatCount = $estimate->lineItems()
+        $uncatCount = $estimate->lineItems()->clearedForRepair()
             ->whereDoesntHave('workOrderLine')
             ->whereNull('repair_category_id')
             ->count();
@@ -128,7 +128,7 @@ class WorkOrderController extends Controller
      */
     public function previewLines(\App\Models\Estimate $estimate, RepairCategory $repairCategory)
     {
-        $lines = $estimate->lineItems()
+        $lines = $estimate->lineItems()->clearedForRepair()
             ->where('repair_category_id', $repairCategory->id)
             ->whereDoesntHave('workOrderLine')
             ->with('componentCode', 'damageCode', 'repairCode', 'locationCode')
@@ -159,7 +159,7 @@ class WorkOrderController extends Controller
 
         $estimate = \App\Models\Estimate::with('customer', 'lineItems')->findOrFail($validated['estimate_id']);
 
-        if ($estimate->status !== 'approved') {
+        if (! in_array($estimate->status, \App\Models\Estimate::REPAIRABLE_STATUSES, true)) {
             return back()->withErrors(['estimate_id' => 'Only approved estimates can have work orders.'])->withInput();
         }
 
@@ -170,7 +170,7 @@ class WorkOrderController extends Controller
             return back()->withErrors(['repair_category_id' => 'A work order for this category already exists on this estimate.'])->withInput();
         }
 
-        $lines = $estimate->lineItems()
+        $lines = $estimate->lineItems()->clearedForRepair()
             ->where('repair_category_id', $validated['repair_category_id'])
             ->whereDoesntHave('workOrderLine')
             ->get();

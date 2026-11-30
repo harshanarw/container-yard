@@ -2,100 +2,194 @@
 
 namespace App\Services;
 
+use App\Models\Damage;
+use App\Models\MrTariffCustomerRate;
 use App\Models\MrTariffHeader;
 use App\Models\MrTariffItem;
-use App\Models\MrTariffRule;
+use App\Support\CedexLocation;
 use App\Support\MeasureUnit;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
 /**
- * Finds the M&R tariff that prices a damage: its component and repair, in
- * the unit it was measured in (App\Support\MeasureUnit).
+ * Finds the M&R tariff item that prices a damage
+ * (docs/estimate-iicl-plan.md, section 12); TariffRateCalculator prices it.
  *
- * Order: a slab item (the detailed tariff: base slab + each additional), then
- * a simple rule (amount per unit). Within each, component + repair, then
- * component only, then repair only. A tariff is only used when its unit fits
- * the measured one: the same unit, or linear feet ↔ inches. Anything else is
- * reported as a unit mismatch and left unpriced, never guessed.
+ * An item matches on its component AND repair. An item without both is only
+ * picked by hand, never matched. It can be narrowed by damage, box type, box
+ * size, and the face and row of the location: IICL has one code for every
+ * rail (RLA) and corner post (CPA), and the tariff prices top and bottom,
+ * front and door separately.
+ *
+ * The item with the most narrowing that fits wins. When two fit equally
+ * well at different prices, or the survey does not say enough to tell (only a
+ * face was recorded), nothing is matched and the reason says what to choose
+ * from. Units must fit: the same, or linear feet <-> inches.
  */
 class MrTariffMatcher
 {
-    /** The customer's active tariff, else the general one. */
-    public function header(?int $customerId): ?MrTariffHeader
+    /** Faces that do not say where on the box the damage is. */
+    private const VAGUE_FACES = ['X', 'E', 'I'];
+
+    /** The customer's own tariff, else the general one; current on the date and with items in use. */
+    public function header(?int $customerId, ?string $boxSize = null, $date = null): ?MrTariffHeader
     {
-        return MrTariffHeader::with(['rules', 'items' => fn ($q) => $q->where('is_active', true)])
+        $date = Carbon::parse($date ?: today())->toDateString();
+
+        $header = MrTariffHeader::query()
             ->where('is_active', true)
             ->where(fn ($q) => $q->where('customer_id', $customerId)->orWhereNull('customer_id'))
-            ->where(fn ($q) => $q->whereNull('valid_to')->orWhere('valid_to', '>=', now()))
+            ->whereDate('valid_from', '<=', $date)
+            ->where(fn ($q) => $q->whereNull('valid_to')->orWhereDate('valid_to', '>=', $date))
+            ->whereHas('items', fn ($q) => $q->where('is_active', true))
+            ->with(['items' => fn ($q) => $q->where('is_active', true)->orderBy('sort_order'), 'items.slabs'])
             ->orderByRaw('CASE WHEN customer_id IS NOT NULL THEN 0 ELSE 1 END')
-            ->first();
+            ->orderByDesc('valid_from')->orderByDesc('id')
+            ->get()
+            ->first(fn ($h) => ! $boxSize || ! $h->applicable_sizes || in_array((string) $boxSize, $h->applicable_sizes, true));
+        $header?->items->each(fn ($i) => $i->setRelation('tariffHeader', $header->withoutRelations()));
+
+        return $header;
     }
 
     /**
-     * @return array{item: ?MrTariffItem, rule: ?MrTariffRule, unit: ?string, qty: ?float, mismatch: ?string}
-     *   `qty` is the measured quantity in the tariff's unit.
+     * The hourly rate, or null when none is set. A customer's own tariff
+     * carries their rate; on the general tariff their agreed rate
+     * (mr_tariff_customer_rates, LR) replaces the general one.
      */
-    public function match(?MrTariffHeader $header, ?int $componentId, ?int $repairId, ?string $measure, float $qty): array
+    public function labourRate(?MrTariffHeader $header, ?int $customerId): ?float
     {
-        $none = ['item' => null, 'rule' => null, 'unit' => null, 'qty' => null, 'mismatch' => null];
-        if (! $header || (! $componentId && ! $repairId)) {
-            return $none;
-        }
+        $own = $customerId
+            ? MrTariffCustomerRate::where('customer_id', $customerId)->where('rate_code', MrTariffCustomerRate::LABOUR)->value('rate_per_hour')
+            : null;
+        $tariff = $header?->labour_rate;
+        $rate = $header?->customer_id ? ($tariff ?? $own) : ($own ?? $tariff);
 
-        $seen = [];
-        foreach ([$this->candidates($header->items, $componentId, $repairId), $this->candidates($header->rules, $componentId, $repairId)] as $kind => $candidates) {
-            foreach ($candidates as $tariff) {
-                $unit = $tariff->unit_type ?: MeasureUnit::PIECES;
-                $converted = MeasureUnit::convert($qty, $measure, $unit);
-                if ($converted !== null) {
-                    return [
-                        'item'     => $tariff instanceof MrTariffItem ? $tariff : null,
-                        'rule'     => $tariff instanceof MrTariffRule ? $tariff : null,
-                        'unit'     => $unit,
-                        'qty'      => $converted,
-                        'mismatch' => null,
-                    ];
-                }
-                $seen[] = MeasureUnit::short($unit);
-            }
-        }
-
-        if ($seen) {
-            $none['mismatch'] = 'Measured in ' . MeasureUnit::short($measure) . '; the tariff for this component and repair is priced per '
-                . implode(' / ', array_unique($seen)) . '. Re-measure in that unit or price the line by hand.';
-        }
-
-        return $none;
+        return $rate === null ? null : (float) $rate;
     }
 
-    /** The unit the tariff prices this component and repair in, to suggest on the survey. */
+    /** The rate used is the tariff's own, and only a default. */
+    public function usesDefaultLabourRate(?MrTariffHeader $header, ?int $customerId): bool
+    {
+        if (! $header?->labour_rate_is_default) {
+            return false;
+        }
+
+        return $header->customer_id !== null || ! $customerId
+            || ! MrTariffCustomerRate::where('customer_id', $customerId)->where('rate_code', MrTariffCustomerRate::LABOUR)->exists();
+    }
+
+    /** @return array{item: ?MrTariffItem, reason: ?string} */
+    public function matchDamage(?MrTariffHeader $header, Damage $damage, ?string $boxType, ?string $boxSize): array
+    {
+        $location = CedexLocation::normalise($damage->location_cedex);
+        $face = CedexLocation::face($location ?: $damage->locationCode?->code);
+        $row  = strlen($location) === 4 ? $location[1] : null;
+
+        return $this->match($header, $damage->component_code_id, $damage->repair_code_id, [
+            'damage'   => $damage->damage_code_id,
+            'box_type' => $boxType ? strtoupper($boxType) : null,
+            'box_size' => $boxSize ?: null,
+            'face'     => in_array($face, self::VAGUE_FACES, true) ? null : $face,
+            'row'      => $row === 'X' ? null : $row,
+        ], $damage->measure_unit);
+    }
+
+    /** @return array{item: ?MrTariffItem, reason: ?string} */
+    public function match(?MrTariffHeader $header, ?int $componentId, ?int $repairId, array $facts, ?string $unit): array
+    {
+        if (! $header) {
+            return $this->none(null);
+        }
+        $coded = $this->coded($header, $componentId, $repairId);
+        if ($coded->isEmpty()) {
+            return $this->none('The tariff has no item for this component and repair. Price it by hand, or pick an item with Get Rate.');
+        }
+
+        // Fits, or might fit: something the item needs was not recorded.
+        $fits = $coded->map(fn ($item) => ['item' => $item] + $this->fit($item, $facts))->where('fit', '!==', false);
+        if ($fits->isEmpty()) {
+            return $this->none('No tariff item fits this box and location. The tariff has ' . $this->names($coded) . '.');
+        }
+
+        $usable = $fits->filter(fn ($f) => MeasureUnit::convert(1, $unit, $f['item']->unit_type) !== null);
+        if ($usable->isEmpty()) {
+            return $this->none('Measured in ' . MeasureUnit::short($unit) . '; the tariff for this component and repair is priced per '
+                . $fits->map(fn ($f) => MeasureUnit::short($f['item']->unit_type))->unique()->implode(' / ')
+                . '. Re-measure in that unit or price the line by hand.');
+        }
+
+        $best = $usable->where('narrowing', $usable->max('narrowing'))->values();
+        if ($best->contains(fn ($f) => $f['fit'] === null)) {
+            return $this->none('The survey does not say enough to choose the price (' . $best->pluck('unknown')->flatten()->unique()->implode(', ')
+                . '). The tariff has ' . $this->names($best->pluck('item')) . '.');
+        }
+        if ($best->map(fn ($f) => $this->priceKey($f['item']))->unique()->count() > 1) {
+            return $this->none('More than one tariff item fits: ' . $this->names($best->pluck('item')) . '. Price this line by hand.');
+        }
+
+        return ['item' => $best[0]['item'], 'reason' => null];
+    }
+
+    /** The unit the tariff prices this component and repair in, to suggest on the survey; null when it varies. */
     public function suggestedUnit(?int $customerId, ?int $componentId, ?int $repairId): ?string
     {
         $header = $this->header($customerId);
-        if (! $header) {
-            return null;
-        }
-        $first = $this->candidates($header->items, $componentId, $repairId)->first()
-            ?? $this->candidates($header->rules, $componentId, $repairId)->first();
-        $unit = $first?->unit_type;
+        $units = $header
+            ? $this->coded($header, $componentId, $repairId)
+                ->map(fn ($i) => $i->unit_type === 'lift' ? MeasureUnit::PIECES : $i->unit_type)->unique()
+            : collect();
 
-        return $unit === 'lift' ? MeasureUnit::PIECES : $unit;
+        return $units->count() === 1 ? $units->first() : null;
     }
 
-    /** Component + repair, then component only, then repair only. */
-    private function candidates(Collection $tariffs, ?int $componentId, ?int $repairId): Collection
+    private function coded(MrTariffHeader $header, ?int $componentId, ?int $repairId): Collection
     {
-        $out = collect();
-        if ($componentId && $repairId) {
-            $out = $out->merge($tariffs->where('component_code_id', $componentId)->where('repair_code_id', $repairId));
-        }
-        if ($componentId) {
-            $out = $out->merge($tariffs->where('component_code_id', $componentId)->whereNull('repair_code_id'));
-        }
-        if ($repairId) {
-            $out = $out->merge($tariffs->whereNull('component_code_id')->where('repair_code_id', $repairId));
+        return $componentId && $repairId
+            ? $header->items->where('component_code_id', $componentId)->where('repair_code_id', $repairId)->values()
+            : collect();
+    }
+
+    /** @return array{fit: ?bool, narrowing: int, unknown: list<string>} fit null: it depends on something not recorded */
+    private function fit(MrTariffItem $item, array $facts): array
+    {
+        $needs = array_filter([
+            'damage'   => $item->damage_code_id ? [(string) $item->damage_code_id] : [],
+            'box_type' => MrTariffItem::codeList($item->box_types),
+            'box_size' => MrTariffItem::codeList($item->box_size),
+            'face'     => MrTariffItem::codeList($item->location_faces),
+            'row'      => MrTariffItem::codeList($item->location_rows),
+        ]);
+        $labels = ['damage' => 'damage code', 'box_type' => 'box type', 'box_size' => 'box size', 'face' => 'face', 'row' => 'row of the location'];
+
+        $unknown = [];
+        foreach ($needs as $fact => $allowed) {
+            $value = $facts[$fact] ?? null;
+            if ($value === null || $value === '') {
+                $unknown[] = $labels[$fact];
+            } elseif (! in_array((string) $value, $allowed, true)) {
+                return ['fit' => false, 'narrowing' => count($needs), 'unknown' => []];
+            }
         }
 
-        return $out->values();
+        return ['fit' => $unknown ? null : true, 'narrowing' => count($needs), 'unknown' => $unknown];
+    }
+
+    /** Two items with the same key price everything alike. */
+    private function priceKey(MrTariffItem $item): string
+    {
+        return json_encode([$item->unit_type, $item->flat_price, $item->planned_hours, $item->slabs
+            ->map(fn ($s) => [(bool) $s->is_additional, (float) $s->qty_from, (float) $s->labor_hours, (float) $s->material_cost])
+            ->sort()->values()]);
+    }
+
+    private function names(Collection $items): string
+    {
+        return $items->map(fn ($i) => trim("{$i->tariff_code} {$i->description}"))->implode('; ');
+    }
+
+    private function none(?string $reason): array
+    {
+        return ['item' => null, 'reason' => $reason];
     }
 }

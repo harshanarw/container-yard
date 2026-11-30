@@ -160,13 +160,13 @@ class MrCodeCatalog
      * unit. The location is optional (four characters, or the face alone);
      * the three codes come in that order.
      *
-     * @return array{location_cedex: ?string, component: ?array, damage: ?array, repair: ?array, quantity: ?float, measure_unit: ?string, errors: list<string>}
+     * @return array{location_cedex: ?string, component: ?array, damage: ?array, repair: ?array, repeats: ?int, size: ?float, measure_unit: ?string, errors: list<string>}
      */
     public function parse(string $line, array $families, ?string $size = null): array
     {
         $tokens = preg_split('/[\s,\/]+/', strtoupper(trim($line)), -1, PREG_SPLIT_NO_EMPTY);
         $out = ['location_cedex' => null, 'component' => null, 'damage' => null, 'repair' => null,
-                'quantity' => null, 'measure_unit' => null, 'errors' => []];
+                'repeats' => null, 'size' => null, 'measure_unit' => null, 'errors' => []];
 
         // The location: four characters (RB23) or the face alone (R).
         if ($tokens && in_array(strlen($tokens[0]), [1, 4], true) && CedexLocation::face($tokens[0])) {
@@ -195,22 +195,26 @@ class MrCodeCatalog
             }
         }
 
-        // Quantity and unit: "2", "2 lft", "2lft", "1.5 in".
+        // "2" or "2 pcs": two pieces. "3 lft": one of 3 ft. "2x3 lft": two of 3 ft each.
         $rest = implode(' ', $tokens);
-        if (preg_match('/^(\d+(?:\.\d+)?)\s*([A-Z]*)$/', $rest, $m)) {
-            $out['quantity'] = (float) $m[1];
-            $unit = ['' => null, 'NOS' => 'nos', 'PCS' => 'nos', 'PC' => 'nos', 'LFT' => 'lft', 'FT' => 'lft',
-                     'IN' => 'inches', 'INCH' => 'inches', 'INCHES' => 'inches', 'SQFT' => 'sqft', 'SFT' => 'sqft'][$m[2]] ?? false;
+        if (preg_match('/^(?:(\d+)\s*[X*]\s*)?(\d+(?:\.\d+)?)\s*([A-Z]*)$/', $rest, $m)) {
+            $unit = ['' => 'nos', 'NOS' => 'nos', 'PCS' => 'nos', 'PC' => 'nos', 'LFT' => 'lft', 'FT' => 'lft',
+                     'IN' => 'inches', 'INCH' => 'inches', 'INCHES' => 'inches', 'SQFT' => 'sqft', 'SFT' => 'sqft'][$m[3]] ?? false;
             if ($unit === false) {
-                $out['errors'][] = "{$m[2]} is not a measure (nos, lft, in, sqft).";
+                $out['errors'][] = "{$m[3]} is not a measure (nos, lft, in, sqft).";
+            } elseif ($unit === MeasureUnit::PIECES && $m[1] !== '') {
+                $out['errors'][] = "\"{$rest}\" needs the unit of the size, e.g. 2x3 lft.";
             } else {
+                $row = ['measure_unit' => $unit] + ($unit === MeasureUnit::PIECES
+                    ? ['repeats' => $m[2]]
+                    : ['repeats' => $m[1] ?: 1, 'size' => $m[2]]);
+                array_push($out['errors'], ...array_values(\App\Support\DamageSize::errors($row, false)));
                 $out['measure_unit'] = $unit;
-                if ($e = MeasureUnit::quantityError($unit ?? MeasureUnit::PIECES, $out['quantity'])) {
-                    $out['errors'][] = $e;
-                }
+                $out['repeats']      = (int) $row['repeats'];
+                $out['size']         = isset($row['size']) ? (float) $row['size'] : null;
             }
         } elseif ($rest !== '') {
-            $out['errors'][] = "\"{$rest}\" was not understood; expected a quantity and unit, e.g. 2 lft.";
+            $out['errors'][] = "\"{$rest}\" was not understood; expected a number, or a size and unit, e.g. 3 lft or 2x3 lft.";
         }
 
         return $out;

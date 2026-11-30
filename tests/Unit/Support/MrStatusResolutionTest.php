@@ -336,6 +336,12 @@ class MrStatusResolutionTest extends TestCase
                 'The customer said no.',
             ],
 
+            'rung 10b - estimate sent back for changes, though the survey says sent' => [
+                Cat::ESTIMATE_PENDING,
+                ['estimates' => [['returned', []]], 'surveys' => [['estimate_sent', null]]],
+                'The depot has to price it again; it is not with the customer.',
+            ],
+
             'rung 11 - estimate sent' => [
                 Cat::ESTIMATE_SENT,
                 ['estimates' => [['sent', []]]],

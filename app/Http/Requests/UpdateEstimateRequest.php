@@ -6,6 +6,8 @@ use Illuminate\Foundation\Http\FormRequest;
 
 class UpdateEstimateRequest extends FormRequest
 {
+    use \App\Http\Requests\Concerns\ChecksEstimateLines;
+
     public function authorize(): bool
     {
         return true;
@@ -20,6 +22,11 @@ class UpdateEstimateRequest extends FormRequest
     public function withValidator($validator): void
     {
         $estimate = $this->route('estimate');
+        $validator->after(function ($validator) use ($estimate) {
+            $this->checkBreakdowns($validator);
+            $this->checkNotAlreadyApproved($validator, $estimate?->survey_id, $estimate?->id);
+        });
+
         $rateLocked = $estimate && in_array($estimate->status, [
             'sent', 'under_review', 'partially_approved', 'approved', 'completed',
         ], true);

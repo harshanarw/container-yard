@@ -253,7 +253,7 @@
                                 </td>
                                 @endif
                                 <td class="font-monospace text-muted">
-                                    {{ \App\Support\MeasureUnit::format($dmg->quantity, $dmg->measure_unit) }}
+                                    {{ $dmg->sizeLabel() }}
                                 </td>
                                 <td class="font-monospace">
                                     @if($dmg->cedex_code)

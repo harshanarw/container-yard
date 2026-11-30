@@ -36,6 +36,13 @@ before you start, push before you stop, one environment active at a time.**
   `containers:reconcile-mr-status`, `storage:reconcile`, …) **report by
   default**. `--fix` is a separate, deliberate step, taken after someone has
   read the report.
+- **`demo:build`** rebuilds a demo database (`demo.gensoftcyms.com`): it clears
+  every transaction, customer and container, then plays months of yard work
+  through the app's own routes (`App\Services\Demo`). It refuses unless the
+  database name contains `demo`; never point it at Abans. Rental and lease
+  data it makes is flagged by `containers:fix-gate-custody`,
+  `containers:reconcile-mr-status` and `jobs:close-ended-visits` (those
+  commands predate rentals, 27 Nov): do not `--fix` their hire rows.
 - Commit and push only when asked. Stage explicit paths, never `git add .`.
 
 ## Tests
@@ -46,7 +53,7 @@ before you start, push before you stop, one environment active at a time.**
 - **The first test in a file takes about 70 seconds.** That is
   `RefreshDatabase` migrating the schema and running the full `DatabaseSeeder`
   (`$seed = true` in `Tests\Support\FeatureTestCase`). It is not a hang.
-- **Full suite: about 6 minutes, 1,425 passing, 1 skipped.** Fewer passing
+- **Full suite: about 6 minutes, 1,503 passing, 1 skipped.** Fewer passing
   means a regression; do not report it as "mostly green". More skips usually
   means a missing dependency on this host (several export tests
   `markTestSkipped` when openspout is absent or cannot write a styled
@@ -284,12 +291,41 @@ dispatches on it.
   survey view and PDF and the estimate, and saves new damages blank
   (`damages.severity` is nullable); the assessment rules keep theirs. A new
   M&R choice goes on that page and in `MrSettings`, not in a view.
-- **A damage is measured, not dimensioned**: `measure_unit` (`nos` pieces,
-  `lft`, `inches` whole or half, `sqft`) plus `quantity`, through
-  `App\Support\MeasureUnit`. `MrTariffMatcher` prices it in the tariff's unit:
-  slab item first, then rule; LFT ↔ IN convert, any other mismatch is flagged
-  and left unpriced. A slab-priced line's unit price is total ÷ qty. The
-  `dim_*` columns are no longer written.
+- **A damage has a number and a size** (000331): `repeats` (how many), `size`
+  (of one, in `measure_unit`: `nos` pieces have none, `lft`, `inches` whole or
+  half, `sqft`) and `quantity`, the total that is priced. Only
+  `App\Support\DamageSize` checks them and works them out, on save; show them
+  with `Damage::sizeLabel()`. Length and width (feet) exist only for `sqft` on
+  a survey with `dimensions_required`, where they set the size. That choice is
+  the survey's own (the default is in `MrSettings`) and locks once the survey
+  has an estimate (`Survey::dimensionsLocked()`).
+- **Never delete and recreate a survey's damages**: `estimate_line_items.damage_id`
+  is `SET NULL` on delete, and the double-charging check needs it. Update them
+  by `damages.*.id`. One approved on an estimate cannot be removed.
+- **Pricing a damage** (000332, plan section 12): `MrTariffMatcher` finds the
+  item, by component **and** repair, limited by damage, box type / size and
+  location face / row (IICL's `RLA` is every rail). `TariffRateCalculator` is
+  the only place hours, material and amounts are worked out. Pieces are priced
+  together; other units one damage at a time. LFT ↔ IN convert. What cannot be
+  priced, or fits two items, is left at 0 with a reason, never guessed. No
+  labour rate = no price, but 0 hours is valid. Each line has its own rate.
+  `mr_tariff_rules` are not priced. The `dim_*` columns on estimate lines are
+  not written.
+- **The yard's M&R tariff** is `database/data/mr-tariff/general-tariff.csv`,
+  loaded with `mr-tariff:import` (report, then `--fix`): a new tariff each time,
+  nothing deleted; USD. The yard's `LIFT` is **linear feet**, not a crane lift.
+  **Default prices** (000333: `is_default_price`, `labour_rate_is_default`) are
+  used but not agreed; changing or confirming one removes the mark. All reefer
+  machinery prices are defaults, with no source. Never present one as the
+  yard's rate (plan section 13).
+- **An estimate is decided only through `EstimateApprovalService`** (portal and
+  staff), only while `sent` or `under_review`, and its status follows from its
+  lines. Work orders and invoices take only
+  `EstimateLineItem::clearedForRepair()` lines, and invoices bill
+  `billableAmount()`. Never filter on the estimate's status alone: a
+  `partially_approved` estimate has refused lines. `editBlocker()`,
+  `sendBlocker()` and `deleteBlocker()` say what is still allowed. The estimate
+  is being redesigned: `docs/estimate-iicl-plan.md` (one release, not deployed yet).
 - `CompanySetting::current()` is cached for an hour. Run `php artisan cache:clear`
   after a migration that adds settings columns.
 
@@ -303,13 +339,13 @@ dispatches on it.
   ("this repository does not contain composer.json"). Don't assume CI is
   green; check it.
 - `SEEDER_GUIDE.md` says "seeders are idempotent". That is wrong for
-  `HandlingTariffSeeder`, `StorageTariffSeeder`, `MrTariffItemSeeder` and the
+  `HandlingTariffSeeder`, `StorageTariffSeeder` and the
   destructive ones; `docs/deployment-seeders.md` is the authority.
 - This file is committed so every session shares it. Per-machine settings
   (`.claude/settings.local.json`, permission allowlists) stay under `.claude/`,
   which `.gitignore` excludes. Keep `git commit`, `git push` and anything
   touching `.env` out of those allowlists.
-- Migrations are numbered `2024_01_01_000NNN_*`; the latest is 000329.
+- Migrations are numbered `2024_01_01_000NNN_*`; the latest is 000333.
   Laravel tracks migrations but not seeders, so which seeders a release needs
   comes from the release notes in `docs/deployment-seeders.md`.
 - `docs/*-plan.md` files are design records: findings, decisions, phases.
@@ -340,6 +376,8 @@ a permission and a manual UI step.
   empty-with-seal rule
 - `docs/mr-cedex-plan.md`: M&R codes moving to IICL / CEDEX (phases 1–5);
   IICL data files and how to import a new revision in `database/data/iicl/`
+- `docs/estimate-iicl-plan.md`: the estimate redesign on the IICL model
+  (decisions, phases R0–R5; R0, the R1 survey sizes, tariff and pricing built)
 - `docs/local-development-setup.md`: Windows and macOS setup
 - `tests/README.md`: test layers, the fixture traps in full, the coverage map
 - `SEEDER_GUIDE.md`: what the core and optional demo seeders create (local

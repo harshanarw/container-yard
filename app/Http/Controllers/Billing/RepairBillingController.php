@@ -93,8 +93,8 @@ class RepairBillingController extends Controller
         $billed    = RepairInvoiceLine::billedEstimateLineItemIds()->flip();
         $catNames  = RepairCategory::pluck('name', 'id');
 
-        $estimates = Estimate::with(['lineItems.taxCode', 'workOrders'])
-            ->where('status', 'approved')
+        $estimates = Estimate::with(['lineItems' => fn ($q) => $q->clearedForRepair()->with('taxCode'), 'workOrders'])
+            ->whereIn('status', Estimate::REPAIRABLE_STATUSES)
             ->where('customer_id', $v['customer_id'])
             ->where('currency', $currency)   // single-currency invoices
             ->get();
@@ -239,12 +239,12 @@ class RepairBillingController extends Controller
             ->flip();
 
         $lines = \App\Models\EstimateLineItem::with(['estimate', 'taxCode'])
+            ->clearedForRepair()   // the customer agreed to the line and its estimate is approved
             ->whereIn('id', $v['line_item_ids'])
             ->get()
             ->filter(function ($line) use ($invoice, $currency, $billedElsewhere) {
                 $est = $line->estimate;
                 return $est
-                    && $est->status === 'approved'
                     && (int) $est->customer_id === (int) $invoice->customer_id
                     && strtoupper((string) $est->currency) === $currency
                     && ! isset($billedElsewhere[$line->id]);
@@ -339,12 +339,12 @@ class RepairBillingController extends Controller
         // Re-fetch and re-validate the selected lines. Guards against tampering,
         // stale selections, and lines billed between preview and save.
         $lines = \App\Models\EstimateLineItem::with(['estimate', 'taxCode'])
+            ->clearedForRepair()   // the customer agreed to the line and its estimate is approved
             ->whereIn('id', $v['line_item_ids'])
             ->get()
             ->filter(function ($line) use ($v, $currency, $billed) {
                 $est = $line->estimate;
                 return $est
-                    && $est->status === 'approved'
                     && (int) $est->customer_id === (int) $v['customer_id']
                     && strtoupper((string) $est->currency) === $currency
                     && ! isset($billed[$line->id]);
@@ -503,11 +503,7 @@ class RepairBillingController extends Controller
     /** Net amount + SSCL/VAT cascade for one estimate line (mirrors the one-shot path). */
     private function lineFinancials($line, bool $taxApplicable): array
     {
-        $amount = ($line->labor_amount ?? 0) + ($line->material_amount ?? 0) + ($line->ancillary_amount ?? 0);
-        if ($amount == 0) {
-            $amount = ($line->unit_price ?? 0) * ($line->qty ?? 1);
-        }
-        $amount = round((float) $amount, 2);
+        $amount = $line->billableAmount();   // as approved
 
         $tc  = $line->taxCode;
         $t1  = $taxApplicable ? (float) ($tc?->tax1_rate ?? 0) : 0.0;

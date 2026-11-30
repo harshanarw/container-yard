@@ -602,16 +602,12 @@ Route::middleware(['auth'])->group(function () {
             // AJAX endpoints MUST come before the {mrTariff} wildcard to avoid route shadowing
             Route::get('item-search',    [MrTariffController::class, 'itemSearch'])->name('item-search');
             Route::get('rate-lookup',    [MrTariffController::class, 'rateLookup'])->name('rate-lookup');
+            Route::post('customer-rates', [MrTariffController::class, 'storeCustomerRate'])->name('customer-rates.store');
+            Route::delete('customer-rates/{customerRate}', [MrTariffController::class, 'destroyCustomerRate'])->name('customer-rates.destroy');
             Route::get('{mrTariff}',                 [MrTariffController::class, 'show'])->name('show');
             Route::patch('{mrTariff}',               [MrTariffController::class, 'update'])->name('update');
             Route::patch('{mrTariff}/toggle',        [MrTariffController::class, 'toggleActive'])->name('toggle');
             Route::delete('{mrTariff}',              [MrTariffController::class, 'destroy'])->name('destroy');
-            // Rule lines nested under header
-            Route::prefix('{mrTariff}/rules')->name('rules.')->group(function () {
-                Route::post('/',         [MrTariffController::class, 'storeRule'])->name('store');
-                Route::patch('{rule}',   [MrTariffController::class, 'updateRule'])->name('update');
-                Route::delete('{rule}',  [MrTariffController::class, 'destroyRule'])->name('destroy');
-            });
             // Slab items + slab tiers nested under header
             Route::prefix('{mrTariff}/items')->name('items.')->group(function () {
                 Route::post('/',                          [MrTariffController::class, 'storeItem'])->name('store');

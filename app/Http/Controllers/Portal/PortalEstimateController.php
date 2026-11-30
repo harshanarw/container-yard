@@ -7,12 +7,13 @@ use App\Http\Controllers\Controller;
 use App\Mail\EstimateApprovalReceivedMail;
 use App\Models\CompanySetting;
 use App\Models\Document;
-use App\Models\EstimateApprovalAction;
+use App\Exceptions\EstimateRefused;
 use App\Models\EstimateLineItem;
 use App\Models\Survey;
 use App\Models\InternalNotificationEmail;
 use App\Models\PortalToken;
 use App\Services\ConfiguredMailer;
+use App\Services\EstimateApprovalService;
 use App\Services\NotificationService;
 use Illuminate\Http\Request;
 
@@ -62,42 +63,21 @@ class PortalEstimateController extends Controller
             abort(404);
         }
 
-        $estimate->load('lineItems');
-
-        $verificationData = [
-            'approver_name'        => $request->approver_name,
-            'approver_designation' => $request->approver_designation,
-            'ip_address'           => $request->ip(),
-            'user_agent'           => $request->userAgent(),
-            'performed_by_email'   => $portalToken->email,
-        ];
-
-        foreach ($estimate->lineItems as $line) {
-            if ($line->approval_status === 'pending') {
-                $line->update(['approval_status' => 'approved']);
-                EstimateApprovalAction::create(array_merge($verificationData, [
-                    'estimate_id'          => $estimate->id,
-                    'estimate_line_item_id'=> $line->id,
-                    'action'               => 'line_approved',
-                    'notes'                => $request->notes,
-                ]));
-            }
+        try {
+            $estimate = app(EstimateApprovalService::class)
+                ->approveRemaining($estimate, $this->approver($request, $portalToken), $request->notes);
+        } catch (EstimateRefused $e) {
+            return back()->with('error', $e->getMessage());
         }
 
-        $estimate->update(['status' => 'approved']);
+        $this->notifyDepot($estimate, $estimate->status, $request->notes);
 
-        EstimateApprovalAction::create(array_merge($verificationData, [
-            'estimate_id' => $estimate->id,
-            'action'      => 'fully_approved',
-            'notes'       => $request->notes,
-        ]));
-
-        $this->notifyDepot($estimate, 'approved', $request->notes);
-
-        return back()->with('success', 'Estimate approved successfully. The depot has been notified.');
+        return back()->with('success', $estimate->status === 'approved'
+            ? 'Estimate approved successfully. The depot has been notified.'
+            : 'The remaining lines are approved. Lines you rejected or sent back will not be repaired. The depot has been notified.');
     }
 
-    public function bulkReject(Request $request, string $token)
+        public function bulkReject(Request $request, string $token)
     {
         $request->validate([
             'approver_name'        => ['required', 'string', 'max:150'],
@@ -112,45 +92,19 @@ class PortalEstimateController extends Controller
             abort(404);
         }
 
-        $estimate->load('lineItems');
-
-        $verificationData = [
-            'approver_name'        => $request->approver_name,
-            'approver_designation' => $request->approver_designation,
-            'ip_address'           => $request->ip(),
-            'user_agent'           => $request->userAgent(),
-            'performed_by_email'   => $portalToken->email,
-        ];
-
-        foreach ($estimate->lineItems as $line) {
-            if ($line->approval_status === 'pending') {
-                $line->update(['approval_status' => 'rejected']);
-                EstimateApprovalAction::create(array_merge($verificationData, [
-                    'estimate_id'          => $estimate->id,
-                    'estimate_line_item_id'=> $line->id,
-                    'action'               => 'line_rejected',
-                    'notes'                => $request->notes,
-                ]));
-            }
+        try {
+            $estimate = app(EstimateApprovalService::class)
+                ->rejectAll($estimate, $this->approver($request, $portalToken), $request->notes);
+        } catch (EstimateRefused $e) {
+            return back()->with('error', $e->getMessage());
         }
-
-        $estimate->update([
-            'status'          => 'rejected',
-            'rejected_reason' => $request->notes,
-        ]);
-
-        EstimateApprovalAction::create(array_merge($verificationData, [
-            'estimate_id' => $estimate->id,
-            'action'      => 'returned',
-            'notes'       => $request->notes,
-        ]));
 
         $this->notifyDepot($estimate, 'rejected', $request->notes);
 
         return back()->with('info', 'Estimate rejected. The depot has been notified.');
     }
 
-    public function lineAction(Request $request, string $token, EstimateLineItem $lineItem)
+        public function lineAction(Request $request, string $token, EstimateLineItem $lineItem)
     {
         $request->validate([
             'action'               => ['required', 'in:approved,rejected,amended'],
@@ -166,50 +120,34 @@ class PortalEstimateController extends Controller
             abort(403);
         }
 
-        $lineItem->update(['approval_status' => $request->action]);
+        try {
+            $estimate = app(EstimateApprovalService::class)
+                ->decideLine($estimate, $lineItem->id, $request->action, $this->approver($request, $portalToken), $request->notes);
+        } catch (EstimateRefused $e) {
+            return back()->with('error', $e->getMessage());
+        }
 
-        $verificationData = [
+        // Tell the depot once, when the last line is decided.
+        if ($estimate->status !== 'under_review') {
+            $this->notifyDepot($estimate, $estimate->status, $request->notes);
+        }
+
+        return back()->with('success', 'Line item ' . $request->action . '.');
+    }
+
+    /** Who decided, kept with each decision as evidence. */
+    private function approver(Request $request, PortalToken $portalToken): array
+    {
+        return [
             'approver_name'        => $request->approver_name,
             'approver_designation' => $request->approver_designation,
             'ip_address'           => $request->ip(),
             'user_agent'           => $request->userAgent(),
             'performed_by_email'   => $portalToken->email,
         ];
-
-        EstimateApprovalAction::create(array_merge($verificationData, [
-            'estimate_id'          => $estimate->id,
-            'estimate_line_item_id'=> $lineItem->id,
-            'action'               => 'line_' . $request->action,
-            'notes'                => $request->notes,
-        ]));
-
-        // Recalculate overall estimate status
-        $estimate->load('lineItems');
-        $statuses = $estimate->lineItems->pluck('approval_status')->unique();
-
-        if ($statuses->contains('pending')) {
-            $newStatus = 'under_review';
-        } elseif ($statuses->every(fn ($s) => $s === 'approved')) {
-            $newStatus = 'approved';
-            EstimateApprovalAction::create([
-                'estimate_id'        => $estimate->id,
-                'action'             => 'fully_approved',
-                'performed_by_email' => $portalToken->email,
-            ]);
-            $this->notifyDepot($estimate, 'approved', null);
-        } elseif ($statuses->contains('rejected')) {
-            $newStatus = 'under_review';
-        } else {
-            $newStatus = 'partially_approved';
-            $this->notifyDepot($estimate, 'partially_approved', null);
-        }
-
-        $estimate->update(['status' => $newStatus]);
-
-        return back()->with('success', 'Line item ' . $request->action . '.');
     }
 
-    public function pdf(string $token)
+        public function pdf(string $token)
     {
         $portalToken = $this->resolveToken($token);
         $estimate    = $portalToken->tokenable;

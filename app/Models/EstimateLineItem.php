@@ -50,6 +50,54 @@ class EstimateLineItem extends Model
         'dim_width'    => 'decimal:3',
     ];
 
+    /**
+     * Lines the customer agreed to: the only ones a work order or an invoice
+     * may take. A line still `pending` on an approved estimate counts: that
+     * is an estimate approved before each line recorded its own decision.
+     */
+    public function scopeClearedForRepair($query)
+    {
+        return $query->where(fn ($q) => $q
+            ->where(fn ($a) => $a->where('approval_status', 'approved')
+                ->whereHas('estimate', fn ($e) => $e->whereIn('status', Estimate::REPAIRABLE_STATUSES)))
+            ->orWhere(fn ($p) => $p->where('approval_status', 'pending')
+                ->whereHas('estimate', fn ($e) => $e->where('status', 'approved'))));
+    }
+
+    /** The amount the customer approved, before tax: what is invoiced. */
+    public function billableAmount(): float
+    {
+        $amount = (float) $this->line_amount;
+        if ($amount == 0.0) {
+            // Lines saved before line_amount was kept.
+            $amount = (float) $this->labor_amount + (float) $this->material_amount + (float) $this->ancillary_amount;
+        }
+        if ($amount == 0.0) {
+            $amount = (float) $this->unit_price * (float) ($this->qty ?? 1);
+        }
+
+        return round($amount, 2);
+    }
+
+    /** @return list<int> those of $damageIds already approved on an estimate */
+    public static function approvedDamageIds(array $damageIds, ?int $exceptEstimateId = null): array
+    {
+        return $damageIds === [] ? [] : self::clearedForRepair()
+            ->whereIn('damage_id', $damageIds)
+            ->when($exceptEstimateId, fn ($q) => $q->where('estimate_id', '!=', $exceptEstimateId))
+            ->pluck('damage_id')->map(fn ($id) => (int) $id)->unique()->values()->all();
+    }
+
+    /** @return list<string> the survey's wash scopes already approved on an estimate */
+    public static function approvedWashScopes(int $surveyId, ?int $exceptEstimateId = null): array
+    {
+        return self::clearedForRepair()
+            ->whereNotNull('wash_scope')
+            ->whereHas('estimate', fn ($e) => $e->where('survey_id', $surveyId))
+            ->when($exceptEstimateId, fn ($q) => $q->where('estimate_id', '!=', $exceptEstimateId))
+            ->pluck('wash_scope')->unique()->values()->all();
+    }
+
     public function estimate()
     {
         return $this->belongsTo(Estimate::class);

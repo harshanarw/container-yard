@@ -563,7 +563,7 @@
                         <select id="grUnitFilter" class="form-select form-select-sm">
                             <option value="">All Units</option>
                             <option value="nos">NOS</option>
-                            <option value="lift">LIFT</option>
+                            <option value="lft">LFT</option>
                             <option value="sqft">SQFT</option>
                             <option value="inches">INCHES</option>
                         </select>
@@ -582,7 +582,7 @@
                                 <th style="width:90px">Operation</th>
                                 <th>Description</th>
                                 <th style="width:60px">Unit</th>
-                                <th style="width:60px">Slabs</th>
+                                <th>Prices</th>
                                 <th style="width:90px">Qty</th>
                                 <th style="width:70px">Labor Rate</th>
                                 <th style="width:80px"></th>
@@ -609,7 +609,7 @@
                     <div id="grRateWarning" class="d-none alert alert-warning py-2 px-2 mt-2 mb-0 small">
                         <i class="bi bi-exclamation-triangle-fill me-1"></i>
                         <span id="grRateWarningText"></span>
-                        You can still enter the price manually, or
+                        Add the line by hand with its own price, or
                         <a href="{{ route('masters.mr-tariff.index') }}" target="_blank">update the MR tariff &rarr;</a>
                     </div>
                 </div>
@@ -915,7 +915,22 @@
         return (document.getElementById('taxApplicable')?.value ?? '1') !== '0';
     }
 
+    // A breakdown sets the price, so its unit price cannot be typed over: the
+    // two would disagree (the save refuses that). Without one it can be typed.
+    function lockUnitPrices() {
+        document.querySelectorAll('.estimate-line').forEach(row => {
+            const bd = row.nextElementSibling;
+            const total = bd?.classList.contains('bd-row') ? parseFloat(bd.querySelector('.bd-total')?.textContent) || 0 : 0;
+            const price = row.querySelector('.unit-price');
+            if (!price) return;
+            price.readOnly = total !== 0;
+            price.classList.toggle('bg-light', total !== 0);
+            price.title = total !== 0 ? 'Set by the cost breakdown. Change it there.' : '';
+        });
+    }
+
     function recalculate() {
+        lockUnitPrices();
         let subtotal = 0, ssclTotal = 0, vatTotal = 0;
         let ssclRates = new Set(), vatRates = new Set();
         const taxOn = taxApplicable();
@@ -1021,6 +1036,8 @@
         }
         recalculate();
     });
+
+    lockUnitPrices();   // rows already on the page
 
     // Add new row
     document.getElementById('addLine').addEventListener('click', function () {
@@ -1295,13 +1312,15 @@
             if (q)  params.set('q', q);
             if (op) params.set('operation_type', op);
             if (ut) params.set('unit_type', ut);
+            const forCustomer = document.querySelector('[name="customer_id"]')?.value;
+            if (forCustomer) params.set('customer_id', forCustomer);
 
             resultBody.innerHTML = '<tr><td colspan="8" class="text-center py-3"><div class="spinner-border spinner-border-sm"></div></td></tr>';
             rateResult.classList.add('d-none');
 
             fetch('{{ route("masters.mr-tariff.item-search") }}?' + params)
                 .then(r => r.json())
-                .then(data => renderItems(data.items))
+                .then(data => renderItems(data.items, data.labour_rate))
                 .catch(() => { resultBody.innerHTML = '<tr><td colspan="8" class="text-danger text-center py-3">Failed to load items.</td></tr>'; });
         }
 
@@ -1314,26 +1333,27 @@
         function dimQtyCell(unitType) {
             const step = unitType === 'nos' || unitType === 'lift' ? '1' : (unitType === 'inches' ? '0.5' : '0.01');
             return `<div class="d-flex align-items-center gap-1" onclick="event.stopPropagation()">
+                ${unitType === 'nos' || unitType === 'lift' ? '' : `<input type="number" class="form-control form-control-sm gr-repeats" value="1" min="1" step="1" style="width:50px" title="How many of this size"><span class="text-muted">×</span>`}
                 <input type="number" class="form-control form-control-sm gr-qty" value="1" min="${step}" step="${step}" style="width:70px">
                 <span class="text-muted small">${measureShort(unitType)}</span>
             </div>`;
         }
 
-        function renderItems(items) {
+        function renderItems(items, labourRate) {
             if (!items.length) {
                 resultBody.innerHTML = '<tr><td colspan="8" class="text-center text-muted py-4">No items found.</td></tr>';
                 return;
             }
             resultBody.innerHTML = items.map(item => {
                 const color = opColors[item.operation_type] || 'secondary';
-                return `<tr data-item-id="${item.id}" data-item-unit="${item.unit_type}" data-item-desc="${item.description}" style="cursor:pointer;">
-                    <td class="ps-2 font-monospace small">${item.tariff_code || '-'}</td>
+                return `<tr data-item-id="${item.id}" data-item-unit="${item.unit_type}" data-item-desc="${esc(item.description)}" style="cursor:pointer;">
+                    <td class="ps-2 font-monospace small">${esc(item.tariff_code || '-')}</td>
                     <td><span class="badge bg-${color}-subtle text-${color} border text-uppercase small">${item.operation_type}</span></td>
-                    <td class="small">${item.description}</td>
-                    <td class="small text-muted">${item.unit_type.toUpperCase()}</td>
-                    <td class="text-center small">${item.slab_count}</td>
+                    <td class="small">${esc(item.description)}</td>
+                    <td class="small text-muted">${measureShort(item.unit_type)}</td>
+                    <td class="small text-muted">${esc(item.prices)}</td>
                     <td>${dimQtyCell(item.unit_type)}</td>
-                    <td><input type="number" class="form-control form-control-sm gr-labor-rate" value="0" min="0" step="0.01" style="width:65px" placeholder="Rate" onclick="event.stopPropagation()"></td>
+                    <td><input type="number" class="form-control form-control-sm gr-labor-rate" value="${item.flat ? '' : (labourRate ?? '')}" min="0" step="0.01" style="width:65px" placeholder="${item.flat ? 'Flat' : 'Not set'}" ${item.flat ? 'disabled' : ''} onclick="event.stopPropagation()"></td>
                     <td><button type="button" class="btn btn-xs btn-outline-success gr-calc-btn" onclick="event.stopPropagation()">
                         <i class="bi bi-calculator"></i> Calc
                     </button></td>
@@ -1346,17 +1366,18 @@
                     const itemId    = row.dataset.itemId;
                     const qty       = parseFloat(row.querySelector('.gr-qty').value) || 1;
                     const laborRate = parseFloat(row.querySelector('.gr-labor-rate').value) || 0;
+                    const repeats   = parseInt(row.querySelector('.gr-repeats')?.value, 10) || 1;
                     const custId    = document.querySelector('[name="customer_id"]')?.value || '';
 
-                    const params = new URLSearchParams({ item_id: itemId, qty, labor_rate: laborRate });
+                    const params = new URLSearchParams({ item_id: itemId, qty, repeats, labor_rate: laborRate });
                     if (custId) params.set('customer_id', custId);
 
                     fetch('{{ route("masters.mr-tariff.rate-lookup") }}?' + params)
-                        .then(r => r.json())
+                        .then(async r => { const d = await r.json(); if (!r.ok) throw new Error(d.message); return d; })
                         .then(result => {
                             selectedItem = {
                                 id: itemId, desc: row.dataset.itemDesc,
-                                unit: row.dataset.itemUnit, qty, laborRate,
+                                unit: row.dataset.itemUnit, qty: +(qty * repeats).toFixed(2), laborRate: result.labor_rate,
                             };
                             selectedRate = result;
                             const fx = grFxFactor();
@@ -1376,9 +1397,10 @@
                                 warnBox.classList.add('d-none');
                             }
 
+                            applyBtn.disabled = !!result.rate_missing;
                             rateResult.classList.remove('d-none');
                         })
-                        .catch(() => alert('Rate lookup failed.'));
+                        .catch(e => alert(e.message || 'Rate lookup failed.'));
                 });
             });
         }
@@ -1414,7 +1436,7 @@
                     <input type="hidden" name="line_items[${i}][mr_tariff_item_id]" value="${selectedItem.id}">
                 </td>
                 <td>${buildChargeCodeSelect(`line_items[${i}][charge_code_id]`)}</td>
-                <td><input type="text" name="line_items[${i}][component]" class="form-control form-control-sm comp-desc" value="${selectedItem.desc}"></td>
+                <td><input type="text" name="line_items[${i}][component]" class="form-control form-control-sm comp-desc" value="${esc(selectedItem.desc)}"></td>
                 <td><select name="line_items[${i}][repair_type]" class="form-select form-select-sm">
                     <option value="repair" selected>Repair</option>
                     <option value="replace">Replace</option>

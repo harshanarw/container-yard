@@ -234,9 +234,9 @@
                                     <th class="ps-3" style="width:32px;"></th>
                                     <th style="width:11%">MR Code</th>
                                     <th style="width:11%">Charge Code</th>
-                                    <th style="width:14%">Description</th>
-                                    <th style="width:13%">Repair Type</th>
-                                    <th style="width:6%">Qty</th>
+                                    <th style="width:13%">Description</th>
+                                    <th style="width:12%">Repair Type</th>
+                                    <th style="width:8%">Qty</th>
                                     <th style="width:9%">Unit Price</th>
                                     <th style="width:8%" class="tax-col">Tax Code</th>
                                     <th style="width:9%" class="text-end pe-2">Net Amount</th>
@@ -510,7 +510,7 @@
                         <select id="grUnitFilter" class="form-select form-select-sm">
                             <option value="">All Units</option>
                             <option value="nos">NOS</option>
-                            <option value="lift">LIFT</option>
+                            <option value="lft">LFT</option>
                             <option value="sqft">SQFT</option>
                             <option value="inches">INCHES</option>
                         </select>
@@ -530,7 +530,7 @@
                                 <th style="width:90px">Operation</th>
                                 <th>Description</th>
                                 <th style="width:60px">Unit</th>
-                                <th style="width:60px">Slabs</th>
+                                <th>Prices</th>
                                 <th style="width:90px">Qty</th>
                                 <th style="width:70px">Labor Rate</th>
                                 <th style="width:80px"></th>
@@ -558,7 +558,7 @@
                     <div id="grRateWarning" class="d-none alert alert-warning py-2 px-2 mt-2 mb-0 small">
                         <i class="bi bi-exclamation-triangle-fill me-1"></i>
                         <span id="grRateWarningText"></span>
-                        You can still enter the price manually, or
+                        Add the line by hand with its own price, or
                         <a href="{{ route('masters.mr-tariff.index') }}" target="_blank">update the MR tariff &rarr;</a>
                     </div>
                 </div>
@@ -650,7 +650,7 @@
                 scaleField(bdRow.querySelector('.bd-labor-rate'),    ratio, 2);
                 scaleField(bdRow.querySelector('.bd-material-amt'),  ratio, 2);
                 scaleField(bdRow.querySelector('.bd-ancillary-amt'), ratio, 2);
-                scaleField(row.querySelector('[name$="[material_rate]"]'), ratio, 2);
+                scaleField(bdRow.querySelector('.bd-material-rate'), ratio, 2);
                 syncBreakdown(bdRow, null);
             } else {
                 // Manual / flat-price line.
@@ -694,7 +694,7 @@
                         laborRate: parseFloat(bdRow.querySelector('.bd-labor-rate')?.value) || 0,
                         matAmt:    parseFloat(bdRow.querySelector('.bd-material-amt')?.value) || 0,
                         ancAmt:    parseFloat(bdRow.querySelector('.bd-ancillary-amt')?.value) || 0,
-                        matRate:   parseFloat(row.querySelector('[name$="[material_rate]"]')?.value) || 0 });
+                        matRate:   parseFloat(bdRow.querySelector('.bd-material-rate')?.value) || 0 });
                 } else {
                     rows.push({ row, type: 'flat', unit: parseFloat(row.querySelector('.unit-price')?.value) || 0 });
                 }
@@ -709,7 +709,7 @@
                     r.bdRow.querySelector('.bd-labor-rate').value    = (r.laborRate * ratio).toFixed(2);
                     r.bdRow.querySelector('.bd-material-amt').value  = (r.matAmt * ratio).toFixed(2);
                     r.bdRow.querySelector('.bd-ancillary-amt').value = (r.ancAmt * ratio).toFixed(2);
-                    const mr = r.row.querySelector('[name$="[material_rate]"]'); if (mr) mr.value = (r.matRate * ratio).toFixed(2);
+                    const mr = r.bdRow.querySelector('.bd-material-rate'); if (mr) mr.value = (r.matRate * ratio).toFixed(2);
                     syncBreakdown(r.bdRow, null);
                 } else {
                     r.row.querySelector('.unit-price').value = (r.unit * ratio).toFixed(4);
@@ -957,10 +957,12 @@
                 </select>
             </td>
             <td>
-                <div class="d-flex align-items-center gap-1">
-                    <input type="number" name="line_items[${i}][qty]"        class="form-control form-control-sm qty"        value="${data.qty       ?? 1}"  min="0.01" step="0.01">
-                    <span class="text-muted small measure-lbl" title="Measured in">${measureShort(data.measure_unit)}</span>
-                </div>
+                {{-- The unit sits under the quantity: beside it, it squeezed the number out of sight. --}}
+                <input type="number" name="line_items[${i}][qty]"        class="form-control form-control-sm qty"        value="${data.qty       ?? 1}"  min="0.01" step="0.01" style="min-width:64px;">
+                <div class="text-muted measure-lbl" style="font-size:.66rem;line-height:1.2;" title="Measured in">${measureShort(data.measure_unit)}</div>
+                ${data._survey_qty != null ? `<div class="survey-qty text-muted" style="font-size:.66rem;line-height:1.2;"
+                     data-qty="${data._survey_qty}" data-unit="${esc(data._survey_unit || 'nos')}"
+                     title="Quantity recorded on the survey">Surveyed ${esc(data._survey_size)}</div>` : ''}
             </td>
             <td>
                 <input type="number" name="line_items[${i}][unit_price]" class="form-control form-control-sm unit-price" value="${data.unit_price ?? 0}" min="0"    step="0.01">
@@ -1003,17 +1005,31 @@
                             </div>
                         </div>
                         <div class="vr mx-1"></div>
-                        <div>
-                            <div class="text-muted" style="font-size:.7rem;white-space:nowrap;">Material Amt</div>
-                            <input type="number" class="form-control form-control-sm bd-material-amt" value="${bdMatAmt.toFixed(2)}" min="0" step="0.01" style="width:90px">
+                        <div class="d-flex align-items-end gap-2">
+                            <div>
+                                <div class="text-muted" style="font-size:.7rem;white-space:nowrap;">Material Qty</div>
+                                <input type="number" class="form-control form-control-sm bd-material-qty" value="${parseFloat(data.material_qty ?? 0)}" min="0" step="0.01" style="width:70px">
+                            </div>
+                            <span class="text-muted mb-1" style="font-size:.85rem;">×</span>
+                            <div>
+                                <div class="text-muted" style="font-size:.7rem;white-space:nowrap;">Rate</div>
+                                <input type="number" class="form-control form-control-sm bd-material-rate" value="${parseFloat(data.material_rate ?? 0)}" min="0" step="0.01" style="width:75px">
+                            </div>
+                            <span class="text-muted mb-1" style="font-size:.85rem;">=</span>
+                            <div>
+                                <div class="text-muted" style="font-size:.7rem;white-space:nowrap;">Material Amt</div>
+                                <input type="number" class="form-control form-control-sm bd-material-amt" value="${bdMatAmt.toFixed(2)}" min="0" step="0.01" style="width:85px">
+                            </div>
                         </div>
+                        <div class="vr mx-1"></div>
                         <div>
                             <div class="text-muted" style="font-size:.7rem;white-space:nowrap;">Ancillary Amt</div>
-                            <input type="number" class="form-control form-control-sm bd-ancillary-amt" value="${bdAncAmt.toFixed(2)}" min="0" step="0.01" style="width:90px">
+                            <input type="number" class="form-control form-control-sm bd-ancillary-amt" value="${bdAncAmt.toFixed(2)}" min="0" step="0.01" style="width:85px">
                         </div>
                         <div class="ms-auto text-end">
-                            <div class="text-muted" style="font-size:.7rem;white-space:nowrap;">Total ÷ Qty → Unit Price</div>
+                            <div class="text-muted bd-total-lbl" style="font-size:.7rem;white-space:nowrap;">Total</div>
                             <strong class="bd-total text-primary fs-6">${bdTotal.toFixed(2)}</strong>
+                            <div class="text-muted bd-unit" style="font-size:.7rem;white-space:nowrap;"></div>
                         </div>
                     </div>
                 </div>
@@ -1026,6 +1042,12 @@
         const rate = parseFloat(bdRow.querySelector('.bd-labor-rate').value) || 0;
         if (!changedInput?.classList.contains('bd-labor-amt')) {
             bdRow.querySelector('.bd-labor-amt').value = (hrs * rate).toFixed(2);
+        }
+        // Material qty x rate fills the amount, as labor does (the amount can still be typed).
+        const matQty  = parseFloat(bdRow.querySelector('.bd-material-qty')?.value)  || 0;
+        const matRate = parseFloat(bdRow.querySelector('.bd-material-rate')?.value) || 0;
+        if (changedInput && (changedInput.classList.contains('bd-material-qty') || changedInput.classList.contains('bd-material-rate'))) {
+            bdRow.querySelector('.bd-material-amt').value = (matQty * matRate).toFixed(2);
         }
         const laborAmt = parseFloat(bdRow.querySelector('.bd-labor-amt').value)    || 0;
         const matAmt   = parseFloat(bdRow.querySelector('.bd-material-amt').value)  || 0;
@@ -1040,15 +1062,43 @@
             mainRow.querySelector('[name$="[std_labor_hours]"]').value    = hrs;
             mainRow.querySelector('[name$="[labor_rate]"]').value         = rate;
             mainRow.querySelector('[name$="[labor_amount]"]').value       = laborAmt.toFixed(4);
+            mainRow.querySelector('[name$="[material_qty]"]').value       = matQty;
+            mainRow.querySelector('[name$="[material_rate]"]').value      = matRate;
             mainRow.querySelector('[name$="[material_amount]"]').value    = matAmt.toFixed(4);
             mainRow.querySelector('[name$="[ancillary_amount]"]').value   = ancAmt.toFixed(4);
         }
+        describeTotal(bdRow);
     }
+
+    // "Total for 5 LFT ÷ 5 = 32.80 per LFT" under the breakdown total, and the
+    // survey quantity turns amber when the estimate's quantity differs from it.
+    function describeTotal(bdRow) {
+        const mainRow = bdRow?.previousElementSibling;
+        if (!mainRow) return;
+        const qty   = parseFloat(mainRow.querySelector('.qty')?.value) || 0;
+        const unit  = (mainRow.querySelector('.measure-lbl')?.textContent || '').trim();
+        const total = parseFloat(bdRow.querySelector('.bd-total')?.textContent) || 0;
+        const lbl   = bdRow.querySelector('.bd-total-lbl');
+        const per   = bdRow.querySelector('.bd-unit');
+        if (lbl) lbl.textContent = qty ? `Total for ${fmtQty(qty)} ${unit}` : 'Total';
+        if (per) per.textContent = qty ? `÷ ${fmtQty(qty)} = ${(total / qty).toFixed(2)} per ${unit}` : '';
+        const sq = mainRow.querySelector('.survey-qty');
+        if (sq) {
+            const same = Math.abs(parseFloat(sq.dataset.qty) - qty) < 0.005 && (sq.dataset.unit || 'nos') === (mainRow.querySelector('[name$="[measure_unit]"]')?.value || 'nos');
+            sq.classList.toggle('text-muted', same);
+            sq.classList.toggle('text-warning-emphasis', !same);
+            sq.classList.toggle('fw-semibold', !same);
+            sq.title = same ? 'Quantity recorded on the survey' : 'The estimate quantity differs from the survey';
+        }
+    }
+
+    function fmtQty(n) { const v = parseFloat(n); return isNaN(v) ? '' : String(+v.toFixed(2)); }
 
     function insertRow(data = {}) {
         lineItems.insertAdjacentHTML('beforeend', buildRow(data));
         const mainRow = lineItems.lastElementChild.previousElementSibling;
         initLineSelects(mainRow);
+        describeTotal(lineItems.lastElementChild);
         return mainRow;
     }
 
@@ -1062,7 +1112,22 @@
         return (document.getElementById('taxApplicable')?.value ?? '1') !== '0';
     }
 
+    // A breakdown sets the price, so its unit price cannot be typed over: the
+    // two would disagree (the save refuses that). Without one it can be typed.
+    function lockUnitPrices() {
+        document.querySelectorAll('.estimate-line').forEach(row => {
+            const bd = row.nextElementSibling;
+            const total = bd?.classList.contains('bd-row') ? parseFloat(bd.querySelector('.bd-total')?.textContent) || 0 : 0;
+            const price = row.querySelector('.unit-price');
+            if (!price) return;
+            price.readOnly = total !== 0;
+            price.classList.toggle('bg-light', total !== 0);
+            price.title = total !== 0 ? 'Set by the cost breakdown. Change it there.' : '';
+        });
+    }
+
     function recalculate() {
+        lockUnitPrices();
         let subtotal = 0, ssclTotal = 0, vatTotal = 0;
         let ssclRates = new Set(), vatRates = new Set();
         const taxOn = taxApplicable();
@@ -1194,6 +1259,7 @@
                 if (total > 0) {
                     mainRow.querySelector('.unit-price').value = (total / (parseFloat(e.target.value) || 1)).toFixed(4);
                 }
+                describeTotal(sibBd);
             }
         }
         recalculate();
@@ -1246,7 +1312,8 @@
                         if (data.tariff_found) {
                             m += ` Prices pre-filled from tariff: <strong>${data.tariff_name}</strong>.`;
                             const noPrice = data.lines.filter(l => !l._washing && !l._tariff_matched).length;
-                            if (noPrice > 0) m += ` <span class="text-warning">${noPrice} line(s) had no matching tariff rule - unit price set to 0.</span>`;
+                            if (noPrice > 0) m += ` <span class="text-warning">${noPrice} line(s) could not be priced from the tariff (the reason is under each one) - unit price set to 0.</span>`;
+                            if (data.default_labour_rate) m += ' <span class="text-warning">The labour rate is a default, not yet confirmed.</span>';
                         } else {
                             m += ' <span class="text-warning">No active M&R tariff found - unit prices set to 0. Please fill them in manually.</span>';
                         }
@@ -1257,6 +1324,9 @@
                         const noWash = data.lines.filter(l => l._washing && !l._tariff_matched).length;
                         if (noWash > 0) w += ` <span class="text-warning">${noWash} had no washing rate - unit price set to 0.</span>`;
                         parts.push(w);
+                    }
+                    if (data.already_approved > 0) {
+                        parts.push(`${data.already_approved} item(s) already approved on another estimate were left out.`);
                     }
                     alertText.innerHTML = parts.length ? parts.join(' ') : 'Nothing to import from this survey.';
                     alertEl.classList.remove('d-none');
@@ -1433,13 +1503,15 @@
             if (q)  params.set('q', q);
             if (op) params.set('operation_type', op);
             if (ut) params.set('unit_type', ut);
+            const forCustomer = document.querySelector('[name="customer_id"]')?.value;
+            if (forCustomer) params.set('customer_id', forCustomer);
 
             resultBody.innerHTML = '<tr><td colspan="8" class="text-center py-3"><div class="spinner-border spinner-border-sm"></div></td></tr>';
             rateResult.classList.add('d-none');
 
             fetch('{{ route("masters.mr-tariff.item-search") }}?' + params)
                 .then(r => r.json())
-                .then(data => renderItems(data.items))
+                .then(data => renderItems(data.items, data.labour_rate))
                 .catch(() => { resultBody.innerHTML = '<tr><td colspan="8" class="text-danger text-center py-3">Failed to load items.</td></tr>'; });
         }
 
@@ -1448,26 +1520,27 @@
         function dimQtyCell(unitType) {
             const step = unitType === 'nos' || unitType === 'lift' ? '1' : (unitType === 'inches' ? '0.5' : '0.01');
             return `<div class="d-flex align-items-center gap-1" onclick="event.stopPropagation()">
+                ${unitType === 'nos' || unitType === 'lift' ? '' : `<input type="number" class="form-control form-control-sm gr-repeats" value="1" min="1" step="1" style="width:50px" title="How many of this size"><span class="text-muted">×</span>`}
                 <input type="number" class="form-control form-control-sm gr-qty" value="1" min="${step}" step="${step}" style="width:70px">
                 <span class="text-muted small">${measureShort(unitType)}</span>
             </div>`;
         }
 
-        function renderItems(items) {
+        function renderItems(items, labourRate) {
             if (!items.length) {
                 resultBody.innerHTML = '<tr><td colspan="8" class="text-center text-muted py-4">No items found.</td></tr>';
                 return;
             }
             resultBody.innerHTML = items.map(item => {
                 const color = opColors[item.operation_type] || 'secondary';
-                return `<tr data-item-id="${item.id}" data-item-unit="${item.unit_type}" data-item-desc="${item.description}" style="cursor:pointer;">
-                    <td class="ps-2 font-monospace small">${item.tariff_code || '-'}</td>
+                return `<tr data-item-id="${item.id}" data-item-unit="${item.unit_type}" data-item-desc="${esc(item.description)}" style="cursor:pointer;">
+                    <td class="ps-2 font-monospace small">${esc(item.tariff_code || '-')}</td>
                     <td><span class="badge bg-${color}-subtle text-${color} border text-uppercase small">${item.operation_type}</span></td>
-                    <td class="small">${item.description}</td>
-                    <td class="small text-muted">${item.unit_type.toUpperCase()}</td>
-                    <td class="text-center small">${item.slab_count}</td>
+                    <td class="small">${esc(item.description)}</td>
+                    <td class="small text-muted">${measureShort(item.unit_type)}</td>
+                    <td class="small text-muted">${esc(item.prices)}</td>
                     <td>${dimQtyCell(item.unit_type)}</td>
-                    <td><input type="number" class="form-control form-control-sm gr-labor-rate" value="0" min="0" step="0.01" style="width:65px" placeholder="Rate" onclick="event.stopPropagation()"></td>
+                    <td><input type="number" class="form-control form-control-sm gr-labor-rate" value="${item.flat ? '' : (labourRate ?? '')}" min="0" step="0.01" style="width:65px" placeholder="${item.flat ? 'Flat' : 'Not set'}" ${item.flat ? 'disabled' : ''} onclick="event.stopPropagation()"></td>
                     <td><button type="button" class="btn btn-xs btn-outline-success gr-calc-btn" onclick="event.stopPropagation()">
                         <i class="bi bi-calculator"></i> Calc
                     </button></td>
@@ -1480,17 +1553,18 @@
                     const itemId    = row.dataset.itemId;
                     const qty       = parseFloat(row.querySelector('.gr-qty').value) || 1;
                     const laborRate = parseFloat(row.querySelector('.gr-labor-rate').value) || 0;
+                    const repeats   = parseInt(row.querySelector('.gr-repeats')?.value, 10) || 1;
                     const custId    = document.querySelector('[name="customer_id"]')?.value || '';
 
-                    const params = new URLSearchParams({ item_id: itemId, qty, labor_rate: laborRate });
+                    const params = new URLSearchParams({ item_id: itemId, qty, repeats, labor_rate: laborRate });
                     if (custId) params.set('customer_id', custId);
 
                     fetch('{{ route("masters.mr-tariff.rate-lookup") }}?' + params)
-                        .then(r => r.json())
+                        .then(async r => { const d = await r.json(); if (!r.ok) throw new Error(d.message); return d; })
                         .then(result => {
                             selectedItem = {
                                 id: itemId, desc: row.dataset.itemDesc,
-                                unit: row.dataset.itemUnit, qty, laborRate,
+                                unit: row.dataset.itemUnit, qty: +(qty * repeats).toFixed(2), laborRate: result.labor_rate,
                             };
                             selectedRate = result;
                             const fx = grFxFactor();
@@ -1510,9 +1584,10 @@
                                 warnBox.classList.add('d-none');
                             }
 
+                            applyBtn.disabled = !!result.rate_missing;
                             rateResult.classList.remove('d-none');
                         })
-                        .catch(() => alert('Rate lookup failed.'));
+                        .catch(e => alert(e.message || 'Rate lookup failed.'));
                 });
             });
         }
@@ -1536,6 +1611,8 @@
                 std_labor_hours:   selectedRate.labor_hours,
                 labor_rate:        selectedItem.laborRate      * fx,
                 labor_amount:      selectedRate.labor_amount   * fx,
+                material_qty:      selectedRate.material_cost > 0 ? 1 : 0,
+                material_rate:     selectedRate.material_cost  * fx,
                 material_amount:   selectedRate.material_cost  * fx,
                 unit_type:         selectedItem.unit ?? '',
             });

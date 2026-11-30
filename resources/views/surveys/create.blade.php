@@ -146,13 +146,14 @@
                         </button>
                     </div>
                 </div>
+                @include('surveys._dimensions_choice', ['required' => old('dimensions_required', \App\Support\MrSettings::dimensionsRequiredByDefault()), 'locked' => false])
                 <div class="px-3 py-2 border-bottom bg-light-subtle">
                     <div class="input-group input-group-sm" style="max-width:520px;">
-                        <span class="input-group-text" title="Location (optional), component, damage, repair, then quantity and measure"><i class="bi bi-lightning-charge me-1"></i>Quick entry</span>
+                        <span class="input-group-text" title="Location (optional), component, damage, repair, then the number or size"><i class="bi bi-lightning-charge me-1"></i>Quick entry</span>
                         <input type="text" id="mrQuickLine" class="form-control font-monospace text-uppercase" placeholder="RB23 PAA DT GS 2 lft" autocomplete="off">
                         <button type="button" class="btn btn-outline-primary" id="mrQuickAdd">Add</button>
                     </div>
-                    <div id="mrQuickMsg" class="small mt-1 text-muted">Type a location (optional), the component, damage and repair codes, then the quantity and measure; Enter adds the row.</div>
+                    <div id="mrQuickMsg" class="small mt-1 text-muted">Type a location (optional), the component, damage and repair codes, then the number (2) or size (3 lft, or 2x3 lft for two of 3 ft); Enter adds the row.</div>
                 </div>
                 <div class="card-body p-0">
                     <div class="table-responsive">
@@ -165,8 +166,8 @@
                                     <th style="min-width:110px">Repair</th>
                                     <th style="min-width:80px">Resp.</th>
                                     <th style="min-width:90px" class="{{ $mrSev ? '' : 'd-none' }}">Severity</th>
-                                    <th style="min-width:110px" title="How the damage is measured">Measure</th>
-                                    <th style="min-width:60px">Qty</th>
+                                    <th title="How many damages of this kind and size">No.</th>
+                                    <th title="The size of one damage and how it is measured">Size</th>
                                     <th>Description</th>
                                     <th style="width:40px"></th>
                                 </tr>
@@ -202,12 +203,7 @@
                                         </select>
                                         @endif
                                     </td>
-                                    <td>
-                                        @include('surveys._measure_cell', ['index' => 0, 'selected' => null])
-                                    </td>
-                                    <td>
-                                        <input type="number" name="damages[0][quantity]" class="form-control form-control-sm measure-qty" value="1" step="1" min="1" style="width:70px">
-                                    </td>
+                                    @include('surveys._size_cells', ['index' => 0, 'dmg' => null])
                                     <td>
                                         <input type="text" name="damages[0][description]" class="form-control form-control-sm" placeholder="Details…">
                                     </td>
@@ -662,8 +658,7 @@
                 </select>
                 @endif
             </td>
-            <td>${buildMeasureCell(i)}</td>
-            <td>${buildQtyCell(i)}</td>
+            ${buildSizeCells(i)}
             <td><input type="text"   name="damages[${i}][description]" class="form-control form-control-sm" placeholder="Details…"></td>
             <td class="pe-2"><button type="button" class="btn btn-sm btn-outline-danger remove-row"><i class="bi bi-trash"></i></button></td>
         `;
@@ -858,8 +853,7 @@
                 <td>${McPick.sel('damages['+i+'][repair_code_id]', 'repair')}</td>
                 <td>${McPick.staticSel('damages['+i+'][responsibility_code_id]', mrResOpts, 'responsibility')}</td>
                 <td class="{{ $mrSev ? '' : 'd-none' }}">@if($mrSev)<select name="damages[${i}][severity]" class="form-select form-select-sm" data-mr-static="severity">${sevOpts}</select>@endif</td>
-                <td>${buildMeasureCell(i)}</td>
-                <td>${buildQtyCell(i)}</td>
+                ${buildSizeCells(i)}
                 <td><input type="text" name="damages[${i}][description]" class="form-control form-control-sm" placeholder="Details…" value="${escHtml(r.description || '')}"></td>
                 <td class="pe-2"><button type="button" class="btn btn-sm btn-outline-danger remove-row"><i class="bi bi-trash"></i></button></td>`;
             document.getElementById('damageRows').appendChild(row);

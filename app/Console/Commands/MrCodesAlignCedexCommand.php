@@ -115,7 +115,7 @@ class MrCodesAlignCedexCommand extends Command
         foreach (['MrCodeChargeMappingSeeder', 'RepairCategoryMappingSeeder', 'DamageAssessmentRuleSeeder'] as $s) {
             $this->line("  php artisan db:seed --class={$s} --force");
         }
-        $this->line('  (and MrTariffSeeder only if you want the sample tariff rules; otherwise enter real ones on screen)');
+        $this->line('  (then mr-tariff:import for the general M&R tariff: report first, then --fix)');
 
         return self::SUCCESS;
     }

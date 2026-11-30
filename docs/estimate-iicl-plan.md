@@ -1,0 +1,532 @@
+# Repair estimate: redesign on the IICL model
+
+Proposal of 30 Nov 2026, **agreed the same day** (section 7). **R0 is built**
+(section 8), and so are the **survey sizes** (section 9) and the **tariff and pricing**
+(sections 12 and 13) of R1. The rest is not.
+**Nothing is deployed until the survey and estimate changes are complete**: one
+release (decision 9). Section 2 describes the module before R0. It replaces
+the 28 Nov review (phases E1-E5), which patched the existing estimate and had
+errors, listed in section 6.
+
+## 1. Recommendation
+
+**Redesign the core of the estimate: lines, pricing, versions and approval.
+Keep the modules around it and adapt them.**
+
+| Option | Verdict |
+| --- | --- |
+| A. Patch the estimate (old E1-E5) | No. It adds IICL fields to a price model and an approval flow that are themselves wrong (section 2) |
+| **B. Redesign the core, adapt the rest** | **Recommended** |
+| C. Rewrite all of M&R | No. Survey codes, location, work orders, QC, tax and GL posting work |
+
+**Why now:** the copy of Abans taken on 26 Nov 2026 (data to 14:09) holds **no**
+surveys, estimates, work orders or repair invoices, and no tariff rules. There
+is nothing to convert, and the rates have still to be entered. Check live again
+before starting: it may have been used since.
+
+## 2. What is wrong today
+
+### Proven on the testing database (throwaway test, rolled back, deleted)
+
+| # | What happens |
+| --- | --- |
+| 1 | The customer rejects one line and approves the other: the status stays `under_review`, and work orders need `approved`. If the customer then presses *Approve*, the estimate becomes `approved` while the line stays `rejected`. **The rejected line goes on the work order and the repair invoice.** |
+| 2 | **Approved at 300.00, invoiced at 100.00.** The estimate totals `qty x unit_price`; the invoice adds up labour + material + ancillary. The save accepts both figures from the browser and never compares them. |
+| 3 | A rejected estimate can be approved internally: its lines stay `pending` and no approval is logged. An approved estimate with an open work order can be rejected. |
+| 4 | Editing after a line was approved deletes and recreates the lines. The approved line is gone, and its approval record no longer points to any line. |
+| 5 | EUR fails at save (`Data truncated for column 'currency'`). GBP and AUD are also offered but missing from the column. |
+| 6 | Saving a **draft** sets the survey to `estimate_sent`. Two estimates can be made for one survey, and an estimate can name a different box from its survey. |
+
+### Read in the code (not run)
+
+- Nothing after approval reads `approval_status`: not work orders, the repair
+  invoice, periodic repair billing or `CycleBilling`.
+- A resend adds 1 to `version_no` and resets every line to pending. The version
+  the customer saw is not kept. `parent_estimate_id` is never set to a parent.
+- *Amended* records no amount. `is_override` and its reason are never written.
+- On the screen, changing the quantity of a line that has a breakdown changes
+  the unit price so that the total stays the same. Typing a unit price leaves
+  the breakdown alone, which is how problem 2 can arise in normal use.
+- Tariff choice ignores the damage code, the box size (`applicable_sizes`),
+  `valid_from` and the estimate date (it uses today). Slab items are tried
+  before rules, so a general slab beats an exact rule.
+- A rule's minimum / maximum applies per unit, then is multiplied by quantity.
+- Slab labour uses a customer rate (`mr_tariff_customer_rates`) that no screen
+  or seeder writes. Without one, labour is priced at 0.
+
+### Pricing data
+
+- Demo (rebuilt 27 Nov): none of the 88 slab items has an IICL component, and
+  all 41 rules are priced per piece. 42 of the 95 damages are in feet.
+  **42 of the 106 estimate lines are priced at 0**, so the demo's M&R amounts
+  are not realistic.
+- Abans copy (26 Nov): 88 slab items, no rules, no customer labour rates.
+
+## 3. What the standard says
+
+**Source read:** IICL TB 002, *Preferred EDIS for the Container Industry*,
+**February 2003**, reproduced in Florens' *Procedure to Transmit EDI*
+(https://www.florens.com/data/Procedure_to_Transmit_EDI.pdf). Florens is a
+container lessor; its own required fields come first in the document.
+
+**Limits.** A 12 May 2022 revision exists, but IICL's copy returned a server
+error, so **it has not been read: get it before fixing any list**. ISO 9897
+itself (Annexes E to H) and the IICL inspection guides were not read either.
+Some field positions in the extracted file layout are visibly misaligned:
+check those against a clean copy. Component, damage and repair codes keep
+coming from the current IICL ECS files. TB 002's 2003 lists of those are older,
+so do not import them.
+
+**A line** (WESTIMDT, TB 002 section 4.3) has: line number, repair, repeats,
+damage, component, location, length, width, unit, hours, material cost, party
+responsible and labour rate. The full file also has component material, height
+and work scale.
+
+- There is **no unit price and no ancillary amount**. Hours and material cost
+  are described as "for line item", read here as the whole line. Confirm that
+  with the first EDI partner when repeats is above 1.
+- **Repeats** is the number of damages of the same type, size and cost in the
+  same location area. It is separate from the size.
+- The size units are CMT, FOT, INH, MTR and MMT. **There is no area unit**: an
+  area is length x width.
+- The EDIFACT material cost may instead hold a **"repair flat rate per damage
+  line"**. This fits the decision to price reefer machinery per repair.
+- Material is the **component's** material, not a spare part.
+
+**Totals** are kept **per responsible party**: labour (hours x rate), material,
+handling, tax and total, then a grand total.
+
+**Header** fields include estimate number, revision, estimate date and original
+date, ISO equipment code, build date, CSC, condition, owner, lessee, depot,
+currency, labour rate, DPP amount, and work authorisation (number, amount,
+party, date). IICL's preferred minimum set is shorter, and authorisation is
+used only once the estimate is approved.
+
+| Responsibility (TB 002 section 5.3) | |
+| --- | --- |
+| `O` Owner / lessor | `U` User / lessee |
+| `D` Depot | `I` DPP / insurance |
+| `T` Third party | `J` Joint survey allocation assigned |
+| `R` Lessee refused | `S` Central billing |
+
+**Material (section 5.5):** AU aluminium, AP aluminium pre-painted, PM plymetal,
+PP plywood, RU rubber, SU steel, ST carbon steel, SK corten, SG galvanised,
+WU wood, LH hard laminated plank, WH hard plank, LS soft laminated plank,
+WS soft plank.
+
+**Messages:** TB 002 defines WESTIM in EDIFACT and as a pair of fixed-width text
+files (WESTIM header, WESTIMDT lines). DESTIM is the separate UN/EDIFACT
+*damage and repair estimate* message. Each partner chooses a format and tests
+it first (Florens accepts EDIFACT or the text files).
+
+## 4. Proposed design
+
+1. **One line is one IICL repair**: location, component, damage, repair,
+   component material (optional), repeats, size of one (ft, in or sq ft), hours,
+   material cost, responsible party.
+   `line total = hours x the line's labour rate + material cost`. No typed unit price, no
+   ancillary. `repair_type` is no longer entered; a category still groups the
+   work, worked out from component and repair code.
+2. **A labour rate on each line** (decision 12), copied from the tariff on the
+   estimate date. A missing rate or price blocks sending until
+   it is entered, or deliberately set to 0 with a reason.
+3. **The server sets every price** in one pricing service. An estimator's
+   change to hours or material is an override with a reason. Totals, PDF,
+   portal and invoice all read the same stored amounts.
+4. **One tariff model**: a header (customer, validity, currency, labour rate)
+   and entries by component + repair, narrowed where needed by damage, box
+   family and size. Each entry has size steps giving hours and material cost,
+   or a flat price per repair. The most specific entry wins, and the line
+   records which one priced it. This replaces both rules and slab items.
+5. **Versions.** A draft can be edited. Sending freezes that version. Any later
+   change is a new version with a reason, and all earlier versions stay
+   readable. Each decision belongs to one version.
+6. **Approval by line and party.** Each line is approved or rejected; a request
+   for a change leads to a new version. Authorisation number, amount, party and
+   date are recorded. **Only approved lines go to work orders and invoices**,
+   so part approval works.
+7. **Each party maps to a customer to bill**, proposed from the job and custody
+   (architecture Rules 1 and 8) and confirmed on the estimate. A responsibility
+   code alone never decides who is billed. Depot (`D`) lines are proposed as
+   the yard's own cost, not invoiced.
+8. **One lifecycle service** makes every status change, as
+   `JobLifecycleService` does for jobs. It also sets the survey's status and
+   releases a box held only by a rejected estimate or a deleted survey.
+9. **Local tax stays**: SSCL and VAT per line, totalled per party, with the
+   existing tax codes and GL posting.
+10. **Washing** becomes coded lines on `MCO` (cargo container), e.g. `DY` / `WW`,
+    which IICL allows on dry vans and reefer boxes. Location `IXXX` is proposed
+    for interior washing and `EXXX` for exterior. Washing tariffs still set the
+    flat price.
+
+### Survey changes this needs
+
+- **Size.** Today one quantity holds either pieces or length, so "2 dents of
+  3 ft" cannot be recorded. Record how many, plus the size of one in feet,
+  inches or square feet. No length or width is entered (decision 3, section 7),
+  so the 25 Nov decision "measured, not dimensioned" still holds.
+- **Responsibility and material** move to the IICL lists, once the 2022
+  revision has been checked. The seven yard responsibility codes need an
+  agreed mapping (Cargo Damage, N/A and Unknown have no direct match). The
+  spare-part "materials" (hinge, locking rod...) have no IICL material code.
+
+### Keep, adapt, replace
+
+| Keep | Adapt | Replace |
+| --- | --- | --- |
+| IICL codes, families, combinations; location; code pickers; assessment rules | Survey size, responsibility, material | Estimate line and price model |
+| Customer links (tokens), e-mail, approver evidence | Portal decisions; PDF, view and e-mail as one coded layout | Create and edit screens (1,601 and 1,490 lines), as one shared screen |
+| Work order steps and QC | Work orders: approved lines only | Tariff rules and slab items, as one tariff |
+| Tax codes, numbering, GL posting | Both repair billing routes: approved lines, stored amounts, per party | Resend in place, as frozen versions |
+
+Keep the `estimates` and `estimate_line_items` tables. Add versions beside them
+(17 files under `app/` refer to the lines), so existing links still work.
+
+## 5. Phases
+
+| Phase | What |
+| --- | --- |
+| **R0 Safeguards, now** | Fixes to today's module, needed whatever is decided: rejected lines never reach a work order or either billing route, and part approval can proceed; saving refuses a price that disagrees with its breakdown; status checks on approve and reject; no edit that destroys a decision; a draft no longer marks the survey as sent; the estimate's box must match its survey; currency column. Each with a test |
+| **R1 Foundation** | Read the 2022 bulletin; responsibility and material lists; survey size; the tariff model and pricing service, tested on worked examples agreed with the yard. **Then** the tariff Excel import (CEDEX plan Phase 7), built for this model |
+| **R2 Estimate** | Versions, lines, lifecycle service, the single screen |
+| **R3 Approval and documents** | Portal decisions by line and party, authorisation, coded PDF / view / e-mail |
+| **R4 Work orders and invoices** | Approved lines only; invoices per party; periodic billing; job P&L checks |
+| **R5 Exchange** | WESTIM / WESTIMDT files, or WESTIM in EDIFACT, tested with the first partner |
+
+**Cut-over:** R0 to R4 go live in one release (decision 9), so live never runs
+half of each. Until then live keeps the module it has, **without R0**. If real estimates
+exist by then, they finish in the old flow and stay readable. The demo is
+rebuilt after R4 (`demo:build` updated).
+
+**Do not enter M&R rates on live in today's rule / slab format** unless
+estimates are needed before R4: they would have to be entered again.
+
+## 6. Corrections to the 28 Nov review
+
+| It said | Correct |
+| --- | --- |
+| Responsibility and material lists can only come from a line's EDI spec (also decision 12 of `mr-cedex-plan.md`) | IICL publishes both. A line's spec is still needed for its own EDI variations |
+| WESTIM / DESTIM are the estimate and its approval | Both are estimate messages. TB 002's WESTIM also exists as text files |
+| Quantity and unit are "aligned" | They are not: repeats and size are separate, and there is no area unit |
+| Hours, material and **ancillary** are "aligned" | An IICL line has no ancillary; handling is a total per party |
+| Inspection criteria (IICL-6, UCIRC) are a standard header field | They are not in the WESTIM layout read. They can be an optional yard field |
+| Slab items use the customer's labour rate, or 0 | The code reads that rate, but nothing writes it, so slab labour is 0 unless rates are put straight into the database |
+| Per-line portal approval was listed with no gap | It is recorded, but nothing afterwards uses it (problem 1) |
+
+## 7. Decisions (30 Nov 2026)
+
+| # | Question | Decision |
+| --- | --- | --- |
+| 1 | Redesign (B) or patch (A)? | **B, redesign the core** |
+| 2 | Do R0 now? | **Yes** (built 30 Nov, section 8) |
+| 3 | Survey size | **Square feet entered as one figure; no length or width.** The number of damages stays separate from the size (see below) |
+| 4 | Responsibility and material codes | **IICL's lists**, after the 2022 check. Still open: where Cargo Damage, N/A and Unknown go |
+| 5 | Who is billed? | **`O` and `U` proposed from the job; `I`, `T`, `J`, `R`, `S` chosen by hand; `D` is the yard's own cost** |
+| 6 | Invoices | **One per billed party** |
+| 7 | Reefer machinery | **Fixed price per repair**, as a flat-price tariff entry |
+| 8 | Minimum charge | **Replaced by decision 14**: none for now. If minimums return, they apply per line, not per unit |
+| 9 | Release | **One release** for the whole survey and estimate update, R0 included |
+| 10 | Length and width | **Optional per survey**: "Dimensions required?", default No (M&R Settings). Yes asks for them on square-feet damages only. Extends decision 3 (section 9) |
+| 11 | Which tariff | **The existing general M&R tariff.** Customer tariffs only if needed later |
+| 12 | Labour | **Each line has its own hours and rate**, so an estimate can have several rates. Replaces "one labour rate per estimate" (section 4, item 2). Where the tariff keeps the rates is still open (section 10) |
+| 13 | Size between two steps, and repeats | **The lower step plus the extra**: with 3 ft and 6 ft steps, 4 ft is 3 ft plus one extra foot. **Each damage is priced on its own**: two 3 ft dents are 3 ft priced twice (pieces: see section 10). To be refined with real examples |
+| 14 | Minimum and maximum charges | **Ignored for now** |
+| 15 | Tariff structure and rates | **Redefined from the yard's workbook**, replacing the seeded sample rates in the demo and the Abans copy (section 12) |
+| 16 | What the workbook does not say | **Default rates the yard can change**, until it sends real samples. **M&R tariffs are in USD** (section 13) |
+
+### Size without length x width (decision 3)
+
+A damage records **how many** (repeats, default 1) and **the size of one**:
+feet, inches or square feet, or no size for a part counted in pieces. "2 dents
+of 3 ft" is 2 x 3 ft; "2 patches of 4 sq ft" is 2 x 4 sq ft. Tariffs price in
+the same units, so nothing in the yard needs a length or a width.
+
+Only the R5 files do, because IICL has no area unit. A survey with dimensions
+(section 9) sends its real length and width. On any other, an area can go out
+as **length = the square feet, width = 1 ft** (`FOT`): 4 sq ft becomes 4 x 1.
+The area stays exact, but the shape is not the real one, so **agree this with
+each partner while testing**. A partner that validates real dimensions would
+need them entered for its estimates only.
+
+## 8. R0 as built (30 Nov 2026)
+
+Migration 000330, `App\Services\EstimateApprovalService`, and
+`EstimateSafeguardsTest` (21 tests).
+
+| Problem (section 2) | Now |
+| --- | --- |
+| 1 Rejected lines repaired and billed; part approval stuck | Work orders and both billing routes read `EstimateLineItem::clearedForRepair()` (approved lines only). When the last line is decided, the status follows from the lines: approved, partially approved, returned or rejected. A partially approved estimate can have work orders and invoices |
+| 2 Invoice differs from the approved amount | Saving refuses a line whose quantity x unit price disagrees with its breakdown (unit-price rounding allowed). Invoices bill `billableAmount()`, the approved line amount. On both screens a breakdown makes the unit price read-only |
+| 3 No status checks | Portal and staff use one service. Only a sent or under-review estimate can be decided, each line once, and not once it has a work order or invoice. Staff decisions are logged per line |
+| 4 Edits lose decisions | No edit or delete while the customer is deciding or after approval. An estimate that holds decisions cannot be deleted. Each decision keeps a copy of its line (`line_snapshot`). Sending again mid-review keeps the decisions; after a return or rejection it starts a new round. Editing saves all or nothing |
+| 5 EUR, GBP and AUD fail | `estimates.currency` is `CHAR(3)` |
+| 6 Draft marks the survey; wrong box | The survey is marked when the estimate is sent. The estimate's box must be its survey's |
+
+**Added because part approval now works:** the refused lines go on a second
+estimate of the same survey, so a damage or wash already approved on another
+estimate is left out of the import and refused at save.
+
+**Older data:** on an estimate already `approved`, lines still `pending` count
+as approved, because staff approval did not record lines before. Rejected lines
+already on a work order or invoice are not changed.
+
+**Not in R0 (waits for R2 to R4):**
+
+- A *sent* estimate can still be edited before the customer decides, and
+  earlier versions are still not kept.
+- Pricing itself: the tariff match, missing rates, and minimum charges, which
+  still apply per unit.
+- A box can still be stuck `in_repair` after a rejected estimate or a deleted
+  survey.
+- *Amended* still records no amount.
+
+## 9. Survey sizes and dimensions as built (R1, 30 Nov 2026)
+
+Migration 000331, `App\Support\DamageSize` (the only place sizes are checked
+and worked out), `DamageSizeTest`, `SurveyDimensionsTest`,
+`SurveyDamageSizesMigrationTest`, and Playwright `survey-sizes.spec.js`.
+
+- **Damages** record `repeats` (how many) and `size` (of one; none for pieces).
+  `quantity` is kept as the total. It is what the estimate import prices, so
+  prices did not change. Existing damages keep their totals.
+- **"Dimensions required?"** is saved per survey
+  (`surveys.dimensions_required`). New surveys start from
+  `company_settings.mr_dimensions_required` (M&R Settings, default No).
+- **Yes** affects square feet only: length and width in feet (up to 60 each)
+  are required, and the save works out the area, whatever was sent. They are
+  stored in `dim_length` / `dim_width` (`dim_uom` = `ft`).
+- **No to Yes** needs the sides before saving. **Yes to No** warns, keeps the
+  area and clears the sides.
+- **Locked** while the survey has any estimate, a draft included. A changed
+  choice sent anyway is ignored.
+- Quick entry: `3 lft` is one of 3 ft, `2x3 lft` two of 3 ft, and a number
+  alone is pieces.
+- The survey view and PDF, and *Surveyed ...* on New Estimate, show e.g.
+  `2 × 5 SQFT (2.5 × 2 ft) = 10 SQFT`. The estimate's own view and PDF follow
+  in R2 / R3, when each version keeps its own copy of the sizes.
+
+**Also fixed, because R0's double-charging check depends on it:** editing a
+survey deleted and recreated every damage. The database then blanked
+`estimate_line_items.damage_id`, so a damage already approved could be charged
+again. Damages are now updated in place by `damages.*.id`, and one approved on
+an estimate cannot be removed.
+
+**For the R1 pricing service:** the total is still priced in one step, so two
+3 ft dents are priced as 6 ft. The new service prices 3 ft twice (decision 13). A later idea (R5) is a default
+for "Dimensions required?" per customer.
+
+## 10. The general tariff, checked before building R1 pricing (30 Nov 2026)
+
+**Superseded by section 11.** The 88 items below are sample data, not the
+yard's tariff. Read on the demo database; the Abans copy (26 Nov) holds the
+same items and prices.
+
+- **Labour rates are not set by repair category.** Each simple rule has its own
+  (demo: 41 rules, USD 12 to 25). **The slab items have hours but no rate.**
+  Repair categories are areas of the box (Structural, Doors, Floor...), while
+  the demo's rates mostly follow the kind of work: cleaning 12, paint 15,
+  general 18, weld / insert / section 20, recondition 25, with a few exceptions
+  (corner post work 20 or 22, resecuring a locking bar handle 15).
+- **None of the 88 items has a component or repair code** (both databases), so
+  importing a survey never finds one. They can only be picked by hand. Codes
+  have to be added before the general tariff can price a survey.
+- **Some steps are ranges, but only their start is stored.** *Floor weld*,
+  "2-5 spots" = 1.0 h + 8.00; today 5 spots price as 1.45 h + 12.50, because
+  the extra is added from 2 instead of after 5.
+- **An extra can be a block.** *Floor board* adds 22.00 per extra 5 sq ft;
+  today 7 sq ft adds 2/5 of that (38.80 material).
+- **Some steps are box sizes** (*full exterior paint* 20' / 40' / 45'). All
+  start at 1, so today the last one, 45', is always used.
+
+- **Pieces have steps of their own** ("1 pc / 2 pcs / 3 pcs"). Two cross
+  members together are 1.5 h + 85.00; one priced twice is 2.0 h + 90.00.
+  Decision 13's "each damage on its own" was asked about dents in feet. Applied
+  to pieces, it would leave these steps unused.
+
+**Proposed, not yet agreed:** pieces on one line priced together, and only
+feet, inches and square feet priced one damage at a time; labour rates by kind of work on the tariff, with
+an optional rate on an entry; steps that store both ends; part blocks charged
+in proportion; one entry per box size where the price depends on it.
+
+## 11. The yard's tariff workbook (30 Nov 2026)
+
+*Repair Tarrif New.xlsx*, which the yard's rates are based on (kept outside the
+repository). Every sheet was read. It has no hidden sheets, rows or columns.
+
+**CYMS does not hold this tariff.** The workbook has **249 items** (479 price
+rows); CYMS has 88. Only 16 tariff codes are in both, and most of those name a
+different part (`WD-01-01` is a cross member in the workbook, a floor weld in
+CYMS). **No item has the same prices.** The note in `MrTariffItemSeeder` that
+its data comes from the yard's Excel is wrong.
+
+| Question | What the workbook shows |
+| --- | --- |
+| Labour rates | Items have hours and material, no rate. The *WASHING* sheet has one `LR` per customer (3.00 or 3.50), most likely the labour rate: CYMS's unused `mr_tariff_customer_rates` also uses the code `LR`, and a side note works out 3.5 x 20. **Nothing varies by kind of work**, so the proposal in section 10 is dropped. No currency is given |
+| Pieces | Priced by count: 69 of the 96 items that price both 1 and 2 pieces charge less for two than for one twice (hours, material or both). Supports pricing pieces together |
+| Dents in feet | No evidence for pricing together or one at a time. Decision 13 stands |
+| Ranges | None. Every quantity is one figure, so no range ends are needed |
+| Extras | "Each additional" is always the last row, so it clearly covers sizes above the last one. The *PAINT* side note confirms first + extras: 10 sq ft = 1.0 h + 5.00 |
+| Between two listed sizes | Not stated. Lower size + extra (decision 13) can cost more than the next listed size (`IT-15-05`, 0.75 sq ft). Some measured items have no extra at all |
+| Part of an extra block | Not stated. Blocks are 0.5 or 1 ft, 0.5 or 1 sq ft, 1 or 6 inches, and 1, 5 or 10 pieces |
+| Box length | Where the price depends on it, 20' and 40' are separate items |
+| Minimum / maximum | None (the first listed size acts as one) |
+| Flat price, reefer machinery | Neither. Three items have 0 hours and a material cost, so **0 hours can be correct**. No planned hours |
+
+**`LIFT` is linear feet, not a crane lift** (the sizes are 0.5, 1, 4 and 8, and
+the material is gasket, rails and timber). CYMS counts its `lift` unit as
+pieces. Import it as `lft`.
+
+**Codes.** The first part is the repair, as in IICL: GS, IT, SN, RP, WD, RM, PS,
+RE, FR, PT (older rows use 30, 31 and 33 for straighten, insert and replace).
+The middle part is the yard's own part number, not an IICL component. Its 114
+numbers are mostly consistent between sheets, but a few name different parts
+(15, 35, 54), so map each part number **and** name.
+
+**To correct or confirm before import:** two prices for `CORNER FITTINGS`
+replace (`33-10-04`, `RP-10-04`) and for `PANEL BEHIND VENTILATOR (1X1)` insert
+(`IT-54-17`, `IT-BA-15`); similar pairs such as side panel 8x4 (`RP-15-09`,
+`RP-BG-09`); `RP-28-06`, where each extra costs more material than the first;
+`1..0` in `WD-52-01`, whose next row is not marked as an extra; no extra
+quantity on `30-AL-01`, `PS-69-03`, `PS-70-03`, `PS-78-04` and `PS-BB-06`; a
+different unit on the extra in `WD-24-06` and `PS-BB-06`; missing units in
+`FR-23-06`; an unlabelled last row in `PT-33-10`; two items with no code; sizes
+out of order in `IT-86-07`; KG and SET units; a stray `#REF!` beside
+`IT-50-11`. *SANDINGD* is empty. This is not a full price check.
+
+**Proposed, then built on the user's instruction (30 Nov, section 12):**
+
+1. Replace the 88 sample items with the workbook's items, through a report and
+   then a separate, deliberate import.
+2. One general labour rate, with an optional rate per customer (also on the
+   general tariff). Each line keeps its own copy, which can be changed with a
+   reason.
+3. Pieces priced together by count.
+4. Below the first size: the first price. Between sizes: lower size + extra,
+   but never more than the next listed size; if there is no extra, the next
+   listed size. Above the last size with no extra: not priced, the estimator
+   enters it. Only exact counts are priced for pieces with no extra.
+5. A part of a block is charged as a whole block.
+6. Reefer machinery prices entered separately, with optional planned hours.
+
+## 12. Tariff and pricing as built (R1, 30 Nov 2026)
+
+Migration 000332, `MrTariffMatcher` (which item), `TariffRateCalculator` (what
+price), `MrTariffImporter` / `mr-tariff:import`, and the yard's tariff in
+`database/data/mr-tariff/`. Tests: `TariffRateCalculatorTest`, `MrTariffTest`,
+Playwright `mr-tariff.spec.js`.
+
+**One kind of entry.** An item (`mr_tariff_items`) has sizes and at most one
+"each additional" (`mr_tariff_slabs`), **or** a flat price with optional planned
+hours that are not charged. The simple rules (`mr_tariff_rules`) are no longer
+priced or shown. Their rows stay, because old estimate lines link to them.
+
+**Which item.** Component **and** repair must match; an item without both is
+only picked by hand (*Get Rate*). It can be limited to a damage, box type, box
+size, location face and location row. The item with the most limits that fits
+wins.
+
+- IICL's `RLA` covers every rail, header and sill, and `CPA` every corner post,
+  so **the location chooses**: a top side rail is faces `L,R` row `H`, a bottom
+  side rail row `G`, headers and sills faces `F` or `D`, front and rear posts
+  faces `F` or `D`.
+- **A survey with only the face cannot choose between rails.** The line is left
+  at 0 with the choices. Faces X, E and I, and row X, count as not recorded.
+- Items that fit equally at different prices are listed, not chosen.
+
+**What price.** A listed size has its listed price. Otherwise:
+
+| Size | Price |
+| --- | --- |
+| Below the first | The first |
+| Between two | Lower + extra, at most the next size's total; the next size if there is no extra |
+| Above the last | Last + extra; no price if there is no extra |
+
+Pieces are priced together, by count (only listed counts when there is no
+extra). Other units price one damage, times how many. Part of a block is a full
+block (`mr_tariff_headers.charge_full_block`; pieces always). Hours are rounded
+to 2 decimals before the rate is applied, as estimates store them.
+
+**Labour rate.** Each line keeps its own. On the general tariff, the customer's
+rate (`mr_tariff_customer_rates`, `LR`) comes before the tariff's; on a
+customer's own tariff, that tariff's rate comes first. **Without a rate, an item
+that has any hours is not priced at all**, not even its material. An item
+without hours needs no rate.
+
+**Which tariff.** The customer's own, else the general one. It must be active,
+within its dates **today** (not yet the estimate's date), right for the box
+size, and have items in use. `applicable_sizes` is a MySQL SET column that the
+old array cast could not write; it can now be saved.
+
+**The import** makes a new tariff and switches off the old general one, and any
+customer tariff with no items. It deletes nothing. A file with any error is
+refused whole.
+
+| Workbook items | 249 |
+| --- | --- |
+| Price survey damages by themselves | 162 |
+| Picked by hand: no certain IICL component, or a whole floor, roof or side that must not price one part | 69 |
+| Held (switched off) until the yard confirms them (7 of them also have no component) | 18 |
+
+Every imported price was compared with the workbook. They all match, apart from
+held rows: the incomplete ones, the second rows of `WD-24-06` and `WD-52-01`
+(left out), and the `1..0` in `WD-52-01` (read as 1). Two repairs differ from
+their sheet: *remove & refit* items are `RR`, not `RE`, and *container number
+set* has none. 15 items have a repair IICL does not list for their component.
+
+**First import, 30 Nov (replaced the same evening, section 13):** demo (labour rate 3.50, a placeholder for the demo only) and
+the Abans copy (**no labour rate**; only 000332 was run there, so 000330 and
+000331 are still pending). Both were backed up first. Live is unchanged.
+
+**Still open**
+
+- *From the yard (defaults in section 13 until then):* is `LR` the labour rate; the general rate; the
+  customers' rates; the 18 held items; the component matches; a full or part
+  block; reefer machinery prices. *SW* on the WASHING sheet is probably steam
+  washing (user, 30 Nov). Washing prices have their own tariff and were not
+  changed.
+- *For R2:* choose an item for an imported line that could not be priced. For
+  now its price goes in the line's breakdown. *Get Rate* adds a separate line
+  without the link to the damage, so the double-charging check does not see it.
+- *For R2:* choose the tariff on the estimate's date; require a reason when a
+  rate or price is changed; refuse to send a line with no price.
+- Changing a quantity on the estimate does not price it again (R2).
+
+## 13. Default rates (30 Nov 2026)
+
+Decision 16. Migration 000333 (`mr_tariff_items.is_default_price`,
+`mr_tariff_headers.labour_rate_is_default`). Tests are in `MrTariffTest`.
+
+A default is used like any other price, **but it is not agreed with the yard**.
+It shows as *Default* on the tariff page (filter *Default prices*), in *Get
+Rate* and on imported estimate lines. Changing the price removes the mark, and
+so does confirming it (*Confirm this default price* / *rate*). A change of
+notes, codes or limits does not.
+
+| Subject | Default |
+| --- | --- |
+| Currency | USD (decided, not a default) |
+| General labour rate | 3.50, as for four of the workbook's five customers. No customer rates: the workbook is another yard's, and only an inactive, seeded ZIM record is in the Abans copy |
+| Part of a block | A full block. A setting on the tariff, with no default mark |
+| 18 unclear workbook items | 15 used with a default. Of each pair of prices one is used and the other is off: `RP-10-04` (not `33-10-04`), `IT-54-17` (not `IT-BA-15`), `RP-15-09` (not `RP-BG-09`). Each item's note says what was assumed |
+| Reefer machinery | 77 flat prices with planned hours (`REEFER-<component>-<repair>`, box types RF and RH), each an IICL combination. **These are starting figures with no source in the workbook or any quotation**, and parts prices vary most. Other repairs are left unpriced |
+| Washing, standard (WW) | 5 / 10 / 10 for 20' / 40' / 45', internal and external, as the Abans copy already had |
+| Washing, steam (SW) | 20.00, the higher of the workbook's two rates (12 and 20). SW as steam is likely, not confirmed |
+| Washing, chemical (CC) | 25.00, a starting figure: the workbook's column is empty |
+
+Washing rates have no default mark: the new ones say so in their notes.
+
+**The yard's file is now 326 items:** 249 from the workbook and 77 for reefer
+machinery. 249 price damages by themselves (172 workbook, 77 reefer), 74 are
+picked by hand and 3 are off; 92 have default prices. (249 is a coincidence.)
+Figures in section 12 are from before the defaults.
+
+**`WashingTariffSeeder` could overwrite the yard's own rates.** It was listed as
+safe for live, but put its sample rates (25 to 65) back over them, such as the
+5 and 10 set by hand in the Abans copy on 13 Jul. It now only adds what is
+missing and never changes a rate.
+
+**Applied 30 Nov** to the demo and the Abans copy, both backed up first. The
+first import, unused and unedited, was removed from both. In the demo, the six
+sample standard washing rates became 5 / 10 / 10. In the Abans copy no existing
+washing rate changed. 000330 and 000331 are still pending there. Live is
+unchanged.

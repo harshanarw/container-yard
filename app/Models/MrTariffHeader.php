@@ -2,12 +2,13 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 
 class MrTariffHeader extends Model
 {
     protected $fillable = [
-        'customer_id', 'name', 'valid_from', 'valid_to', 'currency',
+        'customer_id', 'name', 'valid_from', 'valid_to', 'currency', 'labour_rate', 'labour_rate_is_default', 'charge_full_block', 'import_hash',
         'applicable_sizes', 'is_active', 'notes', 'created_by', 'updated_by',
     ];
 
@@ -15,8 +16,19 @@ class MrTariffHeader extends Model
         'valid_from'       => 'date',
         'valid_to'         => 'date',
         'is_active'        => 'boolean',
-        'applicable_sizes' => 'array',
+        'labour_rate'       => 'decimal:2',
+        'charge_full_block' => 'boolean',
+        'labour_rate_is_default' => 'boolean',
     ];
+
+    /** A MySQL SET column ("20,40"), read and written as a list; null = every size. */
+    protected function applicableSizes(): Attribute
+    {
+        return Attribute::make(
+            get: fn ($v) => $v ? explode(',', $v) : null,
+            set: fn ($v) => $v ? implode(',', (array) $v) : null,
+        );
+    }
 
     public function customer()
     {

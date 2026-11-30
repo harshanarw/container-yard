@@ -6,6 +6,8 @@ use Illuminate\Foundation\Http\FormRequest;
 
 class StoreEstimateRequest extends FormRequest
 {
+    use \App\Http\Requests\Concerns\ChecksEstimateLines;
+
     public function authorize(): bool
     {
         return true;
@@ -20,6 +22,15 @@ class StoreEstimateRequest extends FormRequest
     public function withValidator($validator): void
     {
         $validator->after(function ($validator) {
+            $this->checkBreakdowns($validator);
+            $this->checkNotAlreadyApproved($validator, $this->integer('survey_id') ?: null);
+
+            $survey = \App\Models\Survey::find($this->input('survey_id'));
+            if ($survey && (int) $survey->container_id !== (int) $this->input('container_id')) {
+                $validator->errors()->add('container_id',
+                    "Survey {$survey->survey_no} is for container {$survey->container_no}. The estimate must be for the same container.");
+            }
+
             $currency = strtoupper((string) $this->input('currency'));
             $rate     = (float) $this->input('exchange_rate', 0);
 

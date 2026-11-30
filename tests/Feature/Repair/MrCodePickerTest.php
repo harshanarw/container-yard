@@ -106,7 +106,7 @@ class MrCodePickerTest extends FeatureTestCase
         $this->assertSame($this->code('component', 'PAA'), $row['component']['id']);
         $this->assertSame($this->code('damage', 'DT'), $row['damage']['id']);
         $this->assertSame($this->code('repair', 'GS'), $row['repair']['id']);
-        $this->assertSame(2.0, (float) $row['quantity']);
+        $this->assertSame([1, 2.0], [$row['repeats'], (float) $row['size']], 'One of 2 ft.');
         $this->assertSame('lft', $row['measure_unit']);
         $this->assertFalse($row['outside']);
 
@@ -117,6 +117,24 @@ class MrCodePickerTest extends FeatureTestCase
         $this->assertSame([], $face['errors']);
         $this->assertSame('R', $face['location_cedex'], 'The face alone is a location.');
         $this->assertSame($this->code('component', 'PAA'), $face['component']['id']);
+    }
+
+    public function test_quick_entry_reads_the_number_and_the_size(): void
+    {
+        $box  = $this->box('40', 'GP');
+        $read = function (string $end) use ($box) {
+            $row = $this->getJson(route('surveys.codes.quick', ['container_id' => $box->id, 'line' => 'paa dt gs ' . $end]))->assertOk()->json();
+
+            return [$row['repeats'], $row['size'], $row['measure_unit'], count($row['errors'])];
+        };
+
+        $this->assertEquals([2, 3, 'lft', 0], $read('2x3 lft'));
+        $this->assertEquals([2, 4.5, 'sqft', 0], $read('2 x 4.5 sqft'));
+        $this->assertEquals([1, 4.5, 'inches', 0], $read('4.5in'));
+        $this->assertEquals([3, null, 'nos', 0], $read('3'), 'A number alone is pieces.');
+        $this->assertEquals([3, null, 'nos', 0], $read('3 pcs'));
+        $this->assertEquals([null, null, null, 1], $read('2x3'), 'A size needs its unit.');
+        $this->assertSame(1, $read('1.5 pcs')[3], 'Pieces are whole numbers.');
     }
 
     public function test_the_edit_screen_shows_saved_codes_in_family_wording(): void

@@ -12,6 +12,7 @@ use App\Models\Survey;
 use App\Models\MrCode;
 use App\Models\MrCodeChargeMapping;
 use App\Models\MrCodeCombination;
+use App\Models\MrTariffItem;
 use App\Models\MrTariffRule;
 use App\Models\RepairCategoryMapping;
 use App\Services\RepairCategoryResolver;
@@ -60,7 +61,7 @@ class MrCedexSwitchTest extends FeatureTestCase
         $this->assertSame(0, DB::table('portal_tokens')->where('tokenable_type', Estimate::class)->count());
         $this->assertNotNull(Container::find($container), 'Containers are kept.');
         $this->assertGreaterThan(0, MrCode::count(), 'Masters are kept.');
-        $this->assertGreaterThan(0, MrTariffRule::count(), 'Tariff rules are kept.');
+        $this->assertGreaterThan(0, MrTariffItem::count(), 'The tariff is kept.');
     }
 
     public function test_the_purge_refuses_over_an_issued_repair_invoice(): void
@@ -163,14 +164,12 @@ class MrCedexSwitchTest extends FeatureTestCase
         $this->assertSame('DR', $category?->code, 'A door gasket is door work.');
     }
 
-    public function test_every_tariff_rule_uses_iicl_codes(): void
+    public function test_every_tariff_item_uses_iicl_codes(): void
     {
-        $this->assertGreaterThan(0, MrTariffRule::count());
+        $ids = MrTariffItem::get(['component_code_id', 'repair_code_id'])
+            ->flatMap(fn ($i) => [$i->component_code_id, $i->repair_code_id])->filter()->unique();
 
-        $ids = MrTariffRule::get(['component_code_id', 'damage_code_id', 'repair_code_id'])
-            ->flatMap(fn ($r) => [$r->component_code_id, $r->damage_code_id, $r->repair_code_id])
-            ->filter()->unique();
-
+        $this->assertNotEmpty($ids);
         $this->assertSame(0, MrCode::whereIn('id', $ids)->where('is_iicl', false)->count());
     }
 

@@ -44,7 +44,8 @@ nothing duplicate. These carry the master data the app needs to function.
 | `MrCodeSeeder` | M&R codes: ten ISO location faces, the IICL codes from `database/data/iicl`, material, responsibility. **On a database that still holds the old codes, run `mr-codes:align-cedex` instead** (the seeder would add the IICL codes beside them) |
 | `MrCodeChargeMappingSeeder` | M&R code → charge code rules on IICL codes (upsert) |
 | `RepairCategorySeeder` | Repair categories |
-| `ReeferElectricityTariffSeeder`, `WashingTariffSeeder` | Default tariffs |
+| `ReeferElectricityTariffSeeder` | Default tariffs |
+| `WashingTariffSeeder` | **Only from the 000333 release on.** Adds missing default washing rates and changes none. **Before that it overwrites the yard's rates: never run it on live** |
 | `WorkingHourSeeder`, `HolidaySeeder`, `OtTariffSeeder` | Overtime masters |
 | `Finance\DefaultCoaSeeder`, `Finance\AccountMappingSeeder` | Chart of accounts, GL mappings |
 | `PermissionSeeder`, `RoleSeeder`, `SystemAdminSeeder` | Access control baseline |
@@ -71,15 +72,16 @@ deliberate reset, never as part of a routine deploy.
 | --- | --- |
 | `RepairCategoryMappingSeeder` | **All** rows in `repair_category_mappings` |
 | `DamageAssessmentRuleSeeder` | **All** rows in `damage_assessment_rules`; rebuilds one rule per IICL dry-van, reefer-box and reefer-machinery combination (4,929). To add reefer rules on live use `mr-rules:add-iicl` |
-| `MrTariffItemSeeder` | All tariff items under the seeded header |
 | `EquipmentTypeSeeder` | Merges duplicate equipment types, repoints FKs, deletes the loser |
 
 ### Duplicates on re-run — no upsert guard
 
 Safe the first time, doubles the rows every time after. Run once per instance.
 
-`HandlingTariffSeeder` · `StorageTariffSeeder` · `MrTariffItemSeeder`
-(also destructive, above)
+`HandlingTariffSeeder` · `StorageTariffSeeder`
+
+`MrTariffItemSeeder` does nothing when any M&R tariff exists. On live use
+`mr-tariff:import`.
 
 ### One-time backfills — run once, then never again
 
@@ -935,9 +937,8 @@ php artisan cache:clear
 posted. `mr-codes:align-cedex` refuses while any record still uses an old code.
 
 **Tariff rules:** `align-cedex` clears every M&R tariff rule (headers stay).
-Re-enter the real rates under *Setup → Tariffs → M&R*. `MrTariffSeeder` puts back
-the sample rows (Standard and Maersk 2024) on IICL codes; run it only if those
-sample prices are wanted. The old rules are listed in the review workbook
+Simple rules are no longer priced from 000332 on, and `MrTariffSeeder` (the
+sample rows) is gone: load the yard's tariff with `mr-tariff:import`. The old rules are listed in the review workbook
 (`E:\CYMS DEPLOYMENTS6-11-25_M&R CEDEX - mapping for review`).
 
 ### Survey: one module, and damages measured by unit (migrations 000325, 000326)
@@ -1225,3 +1226,192 @@ php artisan mr-rules:add-iicl --fix
 
 Check: *Masters → Assessment Rules* shows about 4,929 rules; Surveys → New
 on a reefer box → Pull From Rules: *Rules for Reefer box + Reefer machinery*.
+
+### Demo database rebuild: `demo:build` (no migration)
+
+**Needs:** no migration, seeder or permission; code and `composer dump-autoload`
+(new classes in `app/Services/Demo`). For the **demo instance only**.
+
+`php artisan demo:build --force` (`--dry-run` first) rebuilds a demonstration
+database. It refuses unless the database name contains `demo`.
+
+1. `cyms:reset-transactions --reset-containers`: every transaction cleared.
+   The reset now also covers leases, rate tiers, cargo transfers, holds,
+   bookings, gate-check reviews, PTI inspections, OT receipts, general
+   invoices, and the `file_assets` rows of cleared uploads (company, user and
+   customer files kept).
+2. The old customers, containers, drivers, storage / handling tariffs and
+   exchange rates are deleted.
+3. M&R switched to IICL / CEDEX: `align-cedex --fix` and the rule, mapping
+   and sample tariff seeders.
+4. Fresh masters: 14 fictional Sri Lankan parties (e-mail on example.com),
+   tariffs, daily USD → LKR rates, two bank accounts.
+5. From `--from` (default 1 Aug 2026) to now, `--boxes` (default 140) plus 16
+   hire boxes are played through the app's own routes, each step at its date:
+   gate in / out, surveys on IICL codes, estimates, approvals, work orders,
+   QC, repair invoices, reefer plug-in / temperature logs / plug-out, leases,
+   rentals, returns, off-hire, month-end storage & handling invoices, issue
+   (posting to the GL) and receipts.
+
+E-mail goes to a null transport, nothing is broadcast, outside HTTP is faked,
+and nothing is uploaded, so neither the SMTP account nor Dropbox is reached.
+The same `--seed` gives the same story.
+
+The demo's roles do not hold every permission: the run lists the steps the
+System Administrator did instead (issuing invoices, receipts by the billing
+clerk).
+
+### Estimate safeguards, R0 (migration 000330)
+
+> **Do not deploy on its own.** It goes out in one release with the rest of
+> the survey and estimate changes (`docs/estimate-iicl-plan.md`, decision 9).
+
+**Needs:** a migration, **no seeder**, **no permission**, no manual UI step.
+`composer dump-autoload` for the new classes. Deploy the code and the migration
+together: every approval writes the new `line_snapshot` column.
+
+**What changes** (why: `docs/estimate-iicl-plan.md`, sections 2 and 8):
+
+- **Only lines the customer approved** go to work orders, repair invoices and
+  periodic repair billing. **Partially approved** estimates can now have them.
+- **The invoice is the approved amount.** Saving refuses a line whose quantity
+  x unit price disagrees with its breakdown. When a line has a breakdown, its
+  unit price is read-only and is changed in the breakdown.
+- **Approve and reject** (portal and staff) work only while the estimate is
+  *Sent* or *Under Review*, so staff send an estimate before recording its
+  approval. Staff decisions are logged per line. On the portal, *Approve
+  Remaining Lines* leaves out lines already refused, and *Reject Estimate* also
+  declines lines approved earlier.
+- **Editing:** Draft, Sent, Returned or Rejected only, never with a work order
+  or invoice. An estimate that holds decisions cannot be deleted.
+- A refused line goes on a **new estimate of the same survey**. What is already
+  approved is left out of the import and refused at save.
+- Estimates can be saved in EUR, GBP and AUD. The survey shows *Estimate Sent*
+  only once the estimate is sent. The estimate's box must match its survey's.
+
+**Before deploying**, this lists rejected lines already on a work order or an
+invoice. Nothing changes them, so review each one (read-only):
+
+```sql
+SELECT e.estimate_no, l.id AS line_id, l.component, l.line_amount,
+       (SELECT COUNT(*) FROM work_order_lines w WHERE w.estimate_line_item_id = l.id) AS on_work_orders,
+       (SELECT COUNT(*) FROM repair_invoice_lines r WHERE r.estimate_line_item_id = l.id) AS on_invoices
+FROM estimate_line_items l JOIN estimates e ON e.id = l.estimate_id
+WHERE l.approval_status IN ('rejected', 'amended')
+HAVING on_work_orders > 0 OR on_invoices > 0;
+```
+
+**On live:**
+
+```bash
+composer dump-autoload                       # NOT --no-dev
+php artisan migrate:status | grep -i pending # 000330
+php artisan migrate --force
+php artisan cache:clear && php artisan view:clear
+```
+
+**Rollback:** `migrate:rollback --step=1` drops the line copies saved with
+decisions. It refuses, changing nothing, if any estimate uses a currency the
+old column cannot hold.
+
+### Survey damage sizes and "Dimensions required?", R1 (migration 000331)
+
+> **Same single release as R0 above.** Do not deploy on its own.
+
+**Needs:** a migration (it also converts existing damages), **no seeder**, **no
+permission**, `composer dump-autoload`. Optional, in the app: *Settings → M&R
+Settings → Dimensions required by default* (off).
+
+**What changes** (`docs/estimate-iicl-plan.md`, section 9):
+
+- Each damage row has a **number** and the **size of one**, with its total. A
+  size in feet, inches or square feet must now be entered (it used to start
+  at 1). Prices do not change.
+- **Dimensions required? Yes / No** on the survey. Yes asks for length and
+  width, in feet, on square-feet damages and works out the area. It locks once
+  the survey has an estimate.
+- Quick entry also takes `2x3 lft` (two of 3 ft).
+- Editing a survey keeps its damage records. A damage approved on an estimate
+  cannot be removed from the survey.
+
+A survey page opened before the release still saves a **new** survey. Editing
+one from such a page replaces its damages, as before, and is refused if any of
+them is approved, so **ask users to reload open surveys after the release**.
+
+**After migrating** (read-only; expect 0):
+
+```sql
+SELECT COUNT(*) FROM damages WHERE ABS(quantity - repeats * COALESCE(size, 1)) > 0.005;
+```
+
+A row it finds was saved before pieces had to be whole numbers (e.g. 1.5
+pieces). Its total is unchanged until the survey is next saved.
+
+**Rollback:** `migrate:rollback --step=1` drops the number, the size and each
+survey's choice. Totals stay in `quantity`.
+
+### M&R tariff, pricing and default rates, R1 (migrations 000332 and 000333)
+
+> **Same single release as R0 above.** Do not deploy on its own.
+
+**Needs:** two migrations, a **data command** (`mr-tariff:import`, report
+first), **one seeder** (`WashingTariffSeeder`, **only from this release on**: it
+used to overwrite the yard's washing rates), **no permission**, `composer dump-autoload`, and manual steps in
+*Setup → Tariffs → M&R*. **Do not run `MrTariffItemSeeder`.**
+
+**What changes** (`docs/estimate-iicl-plan.md`, section 12):
+
+- The yard's tariff (249 workbook items) and 77 default reefer machinery prices
+  replace the 88 sample items. Old tariffs
+  are switched off, not deleted. Existing estimates keep their prices.
+- Simple rules are no longer used. Items price survey damages by component,
+  repair, box and location, or are picked by hand with *Get Rate*.
+- **For rails, headers, sills and corner posts, record the location**: both face
+  and row for rails, headers and sills; the front or door face for corner posts.
+- Labour rates are set on the tariff page: a general rate, and rates for
+  individual customers. Without a rate, nothing with labour hours is priced by
+  size.
+- **92 items and the labour rate are defaults, not agreed prices**
+  (`docs/estimate-iicl-plan.md`, section 13). They are used and marked
+  *Default*. Review them in *Setup → Tariffs → M&R* (filter *Default prices*),
+  **starting with reefer machinery**, before estimates are sent to customers.
+
+**Before the import, settle with the yard** (section 12, *Still open*): the
+labour rate and the component matches if possible (`--details` lists them). What
+is not settled goes in as a default, to change later.
+
+**Check for tariffs entered by hand** (read-only). The import switches off every
+active general tariff, and every customer tariff with no items, **including one
+with only simple rules**:
+
+```sql
+SELECT h.id, h.name, h.customer_id, h.is_active,
+       (SELECT COUNT(*) FROM mr_tariff_items i WHERE i.mr_tariff_header_id = h.id) AS items,
+       (SELECT COUNT(*) FROM mr_tariff_rules r WHERE r.mr_tariff_header_id = h.id) AS rules
+FROM mr_tariff_headers h;
+```
+
+**On live, after the migrations** (the IICL codes must already be in use):
+
+```bash
+php artisan mr-tariff:import --details                          # report: read it first
+php artisan mr-tariff:import --fix                              # 3.50, marked as a default
+# or, with a rate the yard has agreed:
+#   php artisan mr-tariff:import --labour-rate=<rate> --fix
+
+# Washing: adds missing steam and chemical rates; changes none. Check this
+# release's seeder is the one on the server first (expect a match):
+grep -c "NEVER changes an existing rate" database/seeders/WashingTariffSeeder.php
+php artisan db:seed --class=WashingTariffSeeder --force
+```
+
+Then, in *Setup → Tariffs → M&R*, add the customer labour rates, and change or
+confirm the defaults. Check the new rates in *Setup → Tariffs → Washing* too. Ask users to reload any open estimate pages.
+
+**Rollback:** switch the old tariff on and the new one off on the tariff page.
+That does not bring back the old pricing: simple rules stay unused, and the 88
+sample items have no component or repair, so they are only picked by hand.
+`migrate:rollback --step=2` also drops the default marks, labour rates on
+tariffs, flat prices and item limits. Flat-price items are then left with no
+price. It keeps the items, so roll back the code with it. Customer labour
+rates and washing rates stay.

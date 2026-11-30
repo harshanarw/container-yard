@@ -150,14 +150,15 @@ class SurveyController extends Controller
                     'wash_required'         => $request->boolean('wash_required'),
                     'wash_scope'            => $request->boolean('wash_required') ? $request->wash_scope : null,
                     'wash_type'             => $request->boolean('wash_required') ? ($request->wash_type ?: 'standard') : null,
+                    'dimensions_required'   => $request->dimensionsRequired(),
                     'status'                => 'open',
                 ]);
                 \Log::debug('[StoreSurvey] Survey created: id=' . $_survey->id . ' no=' . $_survey->survey_no);
 
-                // Save damages: each measured in its own unit, the figure in quantity.
+                // Save damages: how many, the size of one and the total.
                 if ($request->damages) {
                     foreach ($request->damages as $damage) {
-                        $dmg   = $_survey->damages()->create($this->damageAttributes($damage));
+                        $dmg   = $_survey->damages()->create($this->damageAttributes($damage, $_survey->dimensions_required));
                         $cedex = $dmg->buildCedexCode();
                         if ($cedex) $dmg->update(['cedex_code' => $cedex]);
                     }
@@ -288,6 +289,10 @@ class SurveyController extends Controller
         ]);
 
         try {
+            // Read before anything is saved, as the checks did.
+            $dimensions = $request->dimensionsRequired();
+
+            DB::transaction(function () use ($request, $survey, $dimensions) {
             $survey->update($request->only([
                 'inspector_id', 'inspection_date', 'priority',
                 'overall_condition', 'findings', 'recommended_action',
@@ -296,19 +301,26 @@ class SurveyController extends Controller
                 'wash_required' => $request->boolean('wash_required'),
                 'wash_scope'    => $request->boolean('wash_required') ? $request->wash_scope : null,
                 'wash_type'     => $request->boolean('wash_required') ? ($request->wash_type ?: 'standard') : null,
+                'dimensions_required' => $dimensions,
             ]);
             \Log::debug('[UpdateSurvey] Survey fields updated');
 
-            // Replace damages: each measured in its own unit, the figure in quantity.
+            // A damage keeps its record: estimate lines point at it, and the
+            // database blanks that link when the record is deleted.
             if ($request->has('damages')) {
-                $survey->damages()->delete();
+                $saved = $survey->damages()->get()->keyBy('id');
+                $kept  = [];
                 foreach ($request->damages as $damage) {
-                    $dmg   = $survey->damages()->create($this->damageAttributes($damage));
-                    $cedex = $dmg->buildCedexCode();
-                    if ($cedex) $dmg->update(['cedex_code' => $cedex]);
+                    $attributes = $this->damageAttributes($damage, $dimensions);
+                    $dmg = $saved->get((int) ($damage['id'] ?? 0));
+                    $dmg ? $dmg->update($attributes) : $dmg = $survey->damages()->create($attributes);
+                    $dmg->unsetRelations();   // the codes may have changed
+                    $dmg->update(['cedex_code' => $dmg->buildCedexCode() ?: null]);
+                    $kept[] = $dmg->id;
                 }
+                $survey->damages()->whereNotIn('id', $kept)->delete();
             }
-            \Log::debug('[UpdateSurvey] Damages replaced');
+            \Log::debug('[UpdateSurvey] Damages saved');
 
             // Rebuild checklist from current master items so additions/removals are reflected
             $masterItems = ChecklistMasterItem::active()->get();
@@ -321,6 +333,7 @@ class SurveyController extends Controller
                 ]);
             }
             \Log::debug('[UpdateSurvey] Checklist rebuilt');
+            });
 
             $redirectUrl = route('surveys.show', $survey);
             \Log::debug('[UpdateSurvey] Success - redirect=' . $redirectUrl . ' wants_json=' . ($request->wantsJson() ? 'yes' : 'no'));
@@ -378,13 +391,13 @@ class SurveyController extends Controller
         }
     }
 
-    private function damageAttributes(array $damage): array
+    /** A submitted row with its size worked out here, whatever the page sent. */
+    private function damageAttributes(array $damage, bool $dimensionsRequired): array
     {
-        unset($damage['dim_length'], $damage['dim_width'], $damage['dim_depth'], $damage['dim_area'], $damage['dim_uom']);
-        $damage['measure_unit'] = $damage['measure_unit'] ?? \App\Support\MeasureUnit::PIECES;
-        $damage['quantity']     = $damage['quantity'] ?? 1;
+        $size = \App\Support\DamageSize::attributes($damage, $dimensionsRequired);
+        unset($damage['id'], $damage['survey_id'], $damage['dim_depth'], $damage['dim_area']);
 
-        return $damage;
+        return array_merge($damage, $size);
     }
 
     /**

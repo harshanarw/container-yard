@@ -41,8 +41,8 @@
         'fully_approved'     => ['label' => 'Fully approved',        'icon' => 'bi-check-circle',   'color' => 'success'],
         'returned'           => ['label' => 'Returned for amendment','icon' => 'bi-arrow-return-left','color' => 'dark'],
     ];
-    $canSend = in_array($estimate->status, ['draft','sent','under_review','returned','rejected','partially_approved']);
-    $isResend = in_array($estimate->status, ['sent','under_review','returned','rejected','partially_approved']);
+    $canSend = $can['send'];
+    $isResend = in_array($estimate->status, ['sent','under_review','returned','rejected']);
 @endphp
 
 <div class="page-header d-flex align-items-center justify-content-between">
@@ -64,7 +64,7 @@
             <i class="bi bi-file-pdf me-1"></i>PDF
         </a>
         @can('estimates.edit')
-        @if(in_array($estimate->status, ['draft', 'sent', 'under_review', 'returned']))
+        @if($can['edit'])
         <a href="{{ route('estimates.edit', $estimate) }}" class="btn btn-primary btn-sm">
             <i class="bi bi-pencil me-1"></i>Edit
         </a>
@@ -76,11 +76,11 @@
         </a>
         @endif
         @can('estimates.approve')
-        @if($estimate->status === 'sent')
+        @if(in_array($estimate->status, \App\Models\Estimate::WITH_CUSTOMER_STATUSES, true))
         <form method="POST" action="{{ route('estimates.approve', $estimate) }}" class="d-inline">
             @csrf @method('PATCH')
             <button type="submit" class="btn btn-success btn-sm"
-                    data-confirm="Mark this estimate as approved internally?"
+                    data-confirm="Record the customer's approval? Every line still waiting is approved. Lines already rejected or sent back stay out."
                     data-confirm-title="Approve Estimate"
                     data-confirm-class="btn-success"
                     data-confirm-label="Approve">
@@ -340,7 +340,7 @@
         </div>
 
         <!-- Work Orders -->
-        @if($estimate->status === 'approved')
+        @if(in_array($estimate->status, \App\Models\Estimate::REPAIRABLE_STATUSES, true))
         @php
             $woStatusColors = ['pending'=>'secondary','in_progress'=>'primary','on_hold'=>'warning','completed'=>'info','closed'=>'success','cancelled'=>'danger'];
         @endphp
@@ -447,7 +447,11 @@
                     </div>
                     <div class="flex-grow-1 small">
                         <div class="fw-semibold">{{ $am['label'] }}
-                            @if($action->lineItem)
+                            @if($action->line_snapshot)
+                                {{-- As decided: the line itself may have been replaced since. --}}
+                                <span class="text-muted">- {{ $action->line_snapshot['component'] ?? '' }}
+                                    ({{ $action->line_snapshot['currency'] ?? '' }} {{ number_format((float) ($action->line_snapshot['line_amount'] ?? 0), 2) }})</span>
+                            @elseif($action->lineItem)
                                 <span class="text-muted">- {{ $action->lineItem->component }}</span>
                             @endif
                         </div>
@@ -757,7 +761,7 @@
 
         <!-- Delete -->
         @can('estimates.delete')
-        @if(!in_array($estimate->status, ['approved', 'completed']))
+        @if($can['delete'])
         <form method="POST" action="{{ route('estimates.destroy', $estimate) }}"
               data-confirm="Delete estimate {{ $estimate->estimate_no }}? This cannot be undone."
               data-confirm-title="Delete Estimate"
@@ -777,7 +781,7 @@
 
 {{-- Reject Modal --}}
 @can('estimates.approve')
-@if($estimate->status === 'sent')
+@if(in_array($estimate->status, \App\Models\Estimate::WITH_CUSTOMER_STATUSES, true))
 <div class="modal fade" id="rejectModal" tabindex="-1">
     <div class="modal-dialog">
         <div class="modal-content">

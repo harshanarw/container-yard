@@ -230,6 +230,14 @@ class ContainerMrStatusService
             return [Cat::ESTIMATE_REJECTED, Cat::LANE_REPAIR, $est->updated_at ?? $est->estimate_date];
         }
 
+        // 10b — The customer asked for changes: it is being priced again. Before
+        //       rung 11, whose survey check would still read "estimate sent".
+        if ($ctx->latestEstimate()?->status === 'returned') {
+            $est = $ctx->latestEstimate();
+
+            return [Cat::ESTIMATE_PENDING, Cat::LANE_REPAIR, $est->updated_at ?? $est->estimate_date];
+        }
+
         // 11 — With the customer, awaiting a decision.
         if ($est = $ctx->estimateWithStatus('sent', 'under_review')) {
             return [Cat::ESTIMATE_SENT, Cat::LANE_REPAIR, $est->sent_at ?? $est->estimate_date];

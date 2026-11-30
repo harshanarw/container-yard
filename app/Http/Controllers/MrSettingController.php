@@ -28,17 +28,31 @@ class MrSettingController extends Controller
         abort_unless($this->may($request, 'edit'), 403);
 
         $settings = CompanySetting::current();
-        $old = ['mr_show_severity' => (bool) $settings->mr_show_severity];
-        $new = ['mr_show_severity' => $request->boolean('mr_show_severity')];
+
+        // setting => what the audit log says for [on, off]
+        $choices = [
+            'mr_show_severity'       => ['damage severity shown', 'damage severity hidden'],
+            'mr_dimensions_required' => ['dimensions required by default', 'dimensions not required by default'],
+        ];
+
+        $old = $new = $said = [];
+        foreach ($choices as $key => [$on, $off]) {
+            $old[$key] = (bool) $settings->{$key};
+            // A setting the request does not carry keeps its value.
+            $new[$key] = $request->has($key) ? $request->boolean($key) : $old[$key];
+            if ($old[$key] !== $new[$key]) {
+                $said[] = $new[$key] ? $on : $off;
+            }
+        }
 
         $settings->update($new);
         CompanySetting::flushCache();
 
-        if ($old !== $new) {
+        if ($said) {
             AuditService::log(
                 event: 'updated',
                 module: 'settings',
-                description: 'M&R Settings: damage severity ' . ($new['mr_show_severity'] ? 'shown' : 'hidden') . '.',
+                description: 'M&R Settings: ' . implode(', ', $said) . '.',
                 subject: $settings,
                 properties: ['old' => $old, 'new' => $new],
             );

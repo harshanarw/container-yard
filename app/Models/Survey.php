@@ -17,13 +17,14 @@ class Survey extends Model
         'customer_id', 'survey_type', 'inspector_id', 'inspection_date',
         'gate_in_ref', 'priority', 'overall_condition', 'findings',
         'recommended_action', 'status', 'estimated_repair_cost',
-        'wash_required', 'wash_scope', 'wash_type',
+        'wash_required', 'wash_scope', 'wash_type', 'dimensions_required',
     ];
 
     protected $casts = [
         'inspection_date'      => 'date',
         'estimated_repair_cost' => 'decimal:2',
         'wash_required'        => 'boolean',
+        'dimensions_required'  => 'boolean',
     ];
 
     // Relationships
@@ -52,6 +53,15 @@ class Survey extends Model
     public function inspector()
     {
         return $this->belongsTo(User::class, 'inspector_id');
+    }
+
+    /**
+     * Its "Dimensions required?" choice is fixed once it has an estimate, so
+     * the survey goes on matching the sizes the estimate was made from.
+     */
+    public function dimensionsLocked(): bool
+    {
+        return Estimate::where('survey_id', $this->id)->exists();
     }
 
     public function damages()

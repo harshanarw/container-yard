@@ -196,10 +196,11 @@
                 const m = row.querySelector('select[name$="[measure_unit]"]');
                 if (m) { m.value = d.measure_unit; m.dispatchEvent(new Event('change', { bubbles: true })); }
             }
-            if (d.quantity != null) {
-                const q = row.querySelector('input[name$="[quantity]"]');
-                if (q) { q.value = d.quantity; q.dispatchEvent(new Event('change', { bubbles: true })); }
-            }
+            [['repeats', d.repeats], ['size', d.size]].forEach(([name, value]) => {
+                const el = value != null && row.querySelector(`input[name$="[${name}]"]`);
+                // With dimensions on, an area comes from its length and width.
+                if (el && !el.disabled && !el.readOnly) { el.value = value; el.dispatchEvent(new Event('input', { bubbles: true })); }
+            });
         }
 
         // A filter picker outside the rows (Pull From Rules): the box's family;

@@ -58,8 +58,7 @@ class DatabaseSeeder extends Seeder
             TariffCargoStatusSeeder::class, // backfill cargo_status on tariff details — needs storage tariff
             HandlingTariffSeeder::class,    // handling tariff rates — needs customers, charge codes
             TariffChargeCodeBackfillSeeder::class, // link charge_code_id on tariff rows — needs charge codes + tariffs
-            MrTariffSeeder::class,          // M&R tariff headers + rules — needs customers, mr codes
-            MrTariffItemSeeder::class,      // Slab-based tariff items + slabs — needs mr_tariff_headers
+            MrTariffItemSeeder::class,      // The yard's general M&R tariff - needs mr codes + combinations
             WashingTariffSeeder::class,     // default internal/external washing rates — needs charge codes
             WorkingHourSeeder::class,       // default weekly working hours (OT module)
             HolidaySeeder::class,           // default mercantile holidays (OT module)

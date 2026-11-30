@@ -6,6 +6,9 @@ use Illuminate\Database\Eloquent\Model;
 
 class MrTariffCustomerRate extends Model
 {
+    /** Labour rate per hour, in the general tariff's currency. */
+    public const LABOUR = 'LR';
+
     protected $fillable = [
         'customer_id',
         'rate_code',

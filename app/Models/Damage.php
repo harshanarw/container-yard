@@ -16,7 +16,7 @@ class Damage extends Model
         'repair_code_id', 'material_code_id', 'responsibility_code_id',
         'location', 'damage_type', 'severity',
         'dimensions', 'dim_length', 'dim_width', 'dim_depth', 'dim_area', 'dim_uom',
-        'quantity', 'measure_unit', 'cedex_code', 'description',
+        'repeats', 'size', 'quantity', 'measure_unit', 'cedex_code', 'description',
         'repair_cost', 'repaired',
     ];
 
@@ -28,7 +28,17 @@ class Damage extends Model
         'dim_depth'   => 'decimal:2',
         'dim_area'    => 'decimal:4',
         'quantity'    => 'decimal:2',
+        'repeats'     => 'integer',
+        'size'        => 'decimal:2',
     ];
+
+    /** How many, how big and the total: "2 × 3 LFT = 6 LFT" (App\Support\DamageSize). */
+    public function sizeLabel(): string
+    {
+        return \App\Support\DamageSize::label(
+            $this->repeats ?? 1, $this->size, $this->quantity, $this->measure_unit, $this->dim_length, $this->dim_width
+        );
+    }
 
     public function survey()
     {

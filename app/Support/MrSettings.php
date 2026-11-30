@@ -20,4 +20,14 @@ final class MrSettings
     {
         return (bool) (CompanySetting::current()->mr_show_severity ?? true);
     }
+
+    /**
+     * The default of a new survey's "Dimensions required?". Each survey keeps
+     * its own choice (surveys.dimensions_required), so read that for a saved
+     * survey, never this.
+     */
+    public static function dimensionsRequiredByDefault(): bool
+    {
+        return (bool) (CompanySetting::current()->mr_dimensions_required ?? false);
+    }
 }

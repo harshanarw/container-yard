@@ -4,6 +4,8 @@ namespace App\Http\Requests\Concerns;
 
 use App\Models\MrCode;
 use App\Support\CedexLocation;
+use App\Support\DamageSize;
+use Illuminate\Validation\Validator;
 
 trait StripsBlankDamages
 {
@@ -30,6 +32,7 @@ trait StripsBlankDamages
             if (! is_array($d)) {
                 continue;
             }
+            $d = DamageSize::fromQuantity($d);
             if (filled($d['location_cedex'] ?? null)) {
                 $d['location_cedex'] = CedexLocation::normalise($d['location_cedex']);
                 $faces ??= MrCode::ofType('location')->pluck('id', 'code');
@@ -52,6 +55,16 @@ trait StripsBlankDamages
         }
 
         $this->merge(['damages' => $rows]);
+    }
+
+    /** Each row's number of damages and size (App\Support\DamageSize). */
+    protected function checkDamageSizes(Validator $validator, bool $dimensionsRequired): void
+    {
+        foreach (array_values((array) $this->input('damages', [])) as $i => $row) {
+            foreach (DamageSize::errors((array) $row, $dimensionsRequired) as $field => $message) {
+                $validator->errors()->add("damages.{$i}.{$field}", 'Damage ' . ($i + 1) . ': ' . $message);
+            }
+        }
     }
 
     /** The rule for damages.*.location_cedex on a box of this size ('20', '40', '45'). */
