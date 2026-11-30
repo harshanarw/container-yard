@@ -87,7 +87,7 @@ class CedexLocationFlowTest extends FeatureTestCase
         $line = $this->getJson(route('estimates.import-damages', $survey) . '?container_size=40&currency=USD&exchange_rate=1')
             ->assertOk()->json('lines.0');
         $this->assertSame('TX9N', $line['location_cedex']);
-        $this->assertStringContainsString('Roof · both halves · section 9', $line['_location']);
+        $this->assertStringStartsWith('TX9N/', $line['cedex_code']);
     }
 
     public function test_the_work_order_and_repair_invoice_copy_the_location(): void

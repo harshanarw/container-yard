@@ -23,4 +23,15 @@ trait HasCedexLocation
     {
         return CedexLocation::describe($this->cedexLocation());
     }
+
+    /** "RB23/PAA/DT/GS": the location (a face alone as RXXX), component, damage and repair codes. */
+    public function buildCedexCode(): string
+    {
+        return implode('/', array_filter([
+            $this->cedexLocation(),
+            $this->componentCode?->code,
+            $this->damageCode?->code,
+            $this->repairCode?->code,
+        ]));
+    }
 }

@@ -165,11 +165,16 @@ Route::middleware(['auth'])->group(function () {
     // Container Inquiries (legacy — kept for backward compatibility with estimates)
 
     // Repair Estimates
-    Route::get('estimates/resolve-charge-code', [EstimateController::class, 'resolveChargeCode'])->name('estimates.resolve-charge-code');
     Route::get('estimates/exchange-rate',        [EstimateController::class, 'exchangeRateLookup'])->name('estimates.exchange-rate');
-    Route::get('estimates/washing-lookup',       [EstimateController::class, 'washingLookup'])->name('estimates.washing-lookup');
+    Route::get('estimates/washing-rows',         [EstimateController::class, 'washingRows'])->name('estimates.washing-rows');
+    Route::get('estimates/tariff-items',         [EstimateController::class, 'tariffItems'])->name('estimates.tariff-items');
+    Route::post('estimates/price',               [EstimateController::class, 'price'])->name('estimates.price');
     Route::resource('estimates', EstimateController::class);
     Route::get('estimates/import-damages/{survey}',   [EstimateController::class, 'importDamages'])->name('estimates.import-damages');
+    Route::get('estimates/{estimate}/versions/{versionNo}', [EstimateController::class, 'version'])
+        ->whereNumber('versionNo')->name('estimates.version');
+    Route::post('estimates/{estimate}/revise',         [EstimateController::class, 'revise'])->name('estimates.revise');
+    Route::post('estimates/{estimate}/cancel',         [EstimateController::class, 'cancel'])->name('estimates.cancel');
     Route::post('estimates/{estimate}/send',           [EstimateController::class, 'send'])->name('estimates.send');
     Route::post('estimates/{estimate}/send-reminder',  [EstimateController::class, 'sendReminder'])->name('estimates.send-reminder');
     Route::patch('estimates/{estimate}/revoke-token',  [EstimateController::class, 'revokeToken'])->name('estimates.revoke-token');
@@ -600,8 +605,6 @@ Route::middleware(['auth'])->group(function () {
             Route::get('/',                          [MrTariffController::class, 'index'])->name('index');
             Route::post('/',                         [MrTariffController::class, 'store'])->name('store');
             // AJAX endpoints MUST come before the {mrTariff} wildcard to avoid route shadowing
-            Route::get('item-search',    [MrTariffController::class, 'itemSearch'])->name('item-search');
-            Route::get('rate-lookup',    [MrTariffController::class, 'rateLookup'])->name('rate-lookup');
             Route::post('customer-rates', [MrTariffController::class, 'storeCustomerRate'])->name('customer-rates.store');
             Route::delete('customer-rates/{customerRate}', [MrTariffController::class, 'destroyCustomerRate'])->name('customer-rates.destroy');
             Route::get('{mrTariff}',                 [MrTariffController::class, 'show'])->name('show');

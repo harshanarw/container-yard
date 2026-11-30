@@ -618,21 +618,26 @@ final class DemoScenario
     {
         $survey = Survey::findOrFail($this->state[$key]['survey']);
         $import = $this->client->as($this->users['inspector'])->json('estimates.import-damages',
-            ['container_size' => $b['eq']->size, 'currency' => 'USD', 'exchange_rate' => 1], ['survey' => $survey->id], 'GET');
-        $resolver = app(\App\Services\RepairCategoryResolver::class);
+            ['currency' => 'USD', 'exchange_rate' => 1], ['survey' => $survey->id], 'GET');
         $categories = \App\Models\RepairCategory::pluck('id', 'name');
-        $lines = collect($import['lines'] ?? [])
-            ->map(fn ($l) => collect($l)->reject(fn ($v, $k) => str_starts_with((string) $k, '_') || $v === null || is_array($v))->all())
-            // A line the mappings leave without a category gets one picked on
-            // the screen, as the estimator would: the resolver, else by family.
-            ->map(function ($l) use ($resolver, $categories, $b) {
-                if (empty($l['repair_category_id']) && empty($l['washing_tariff_id'])) {
-                    $l['repair_category_id'] = $resolver->resolve($l['component_code_id'] ?? null, $l['repair_type'] ?? null)?->id
-                        ?? $categories[$b['reefer'] ? 'Mechanical' : 'Structural'] ?? $categories->first();
-                }
-                return $l;
-            })
-            ->values()->all();
+        $fields = ['damage_id', 'location_cedex', 'location_code_id', 'component_code_id', 'damage_code_id', 'repair_code_id',
+                   'component', 'repeats', 'size', 'measure_unit', 'charge_code_id', 'tax_code_id', 'repair_category_id',
+                   'wash_scope', 'wash_type'];
+        $lines = collect($import['lines'] ?? [])->map(function ($l) use ($fields, $categories, $b) {
+            $line = array_filter(array_intersect_key($l, array_flip($fields)), fn ($v) => $v !== null);
+            // The form sends a face alone in the location field.
+            if (empty($line['location_cedex']) && ! empty($l['location'])) {
+                $line['location_cedex'] = $l['location'];
+            }
+            // As the estimator would: a category where the mappings have none,
+            // and a price by hand where the tariff has none.
+            $line['repair_category_id'] ??= $categories[$b['reefer'] ? 'Mechanical' : 'Structural'] ?? $categories->first();
+            if ($l['price_source'] === 'none') {
+                $line += ['price_typed' => 1, 'std_labor_hours' => 1, 'labor_rate' => 3.5, 'material_amount' => 10];
+            }
+
+            return $line;
+        })->values()->all();
         if (! $lines) {
             throw new DemoStepFailed("No estimate lines came from survey {$survey->survey_no}.");
         }
@@ -663,6 +668,7 @@ final class DemoScenario
             'send_to_email' => $estimate->customer->email,
             'email_message' => 'Please review and approve the repair estimate.',
             'expiry_days'   => 14,
+            'confirm_defaults' => 1,
         ], ['estimate' => $estimate->id]);
     }
 

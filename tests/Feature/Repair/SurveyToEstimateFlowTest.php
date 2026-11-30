@@ -59,10 +59,11 @@ class SurveyToEstimateFlowTest extends FeatureTestCase
                 'attach_pdf'        => 0,
                 'attach_photos'     => 0,
                 'line_items'        => [[
-                    'component'   => 'Door panel',
-                    'repair_type' => 'repair',
-                    'qty'         => 1,
-                    'unit_price'  => 500,
+                    'component'       => 'Door panel',
+                    'repeats'         => 1,
+                    'measure_unit'    => 'nos',
+                    'price_typed'     => 1,
+                    'material_amount' => 500,
                 ]],
             ]);
 

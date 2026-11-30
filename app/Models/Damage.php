@@ -79,21 +79,4 @@ class Damage extends Model
     {
         return $this->hasOne(EstimateLineItem::class, 'damage_id');
     }
-
-    /**
-     * Generate CEDEX-compatible code string from the selected codes.
-     *
-     * The location is the four-character ISO 9897 code (location_cedex,
-     * e.g. RB23); a damage recorded with only its face is written as the
-     * whole face, D -> DXXX (HasCedexLocation).
-     */
-    public function buildCedexCode(): string
-    {
-        return implode('/', array_filter([
-            $this->cedexLocation(),
-            optional($this->componentCode)->code,
-            optional($this->damageCode)->code,
-            optional($this->repairCode)->code,
-        ]));
-    }
 }

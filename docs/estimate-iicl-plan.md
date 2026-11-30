@@ -1,8 +1,9 @@
 # Repair estimate: redesign on the IICL model
 
-Proposal of 30 Nov 2026, **agreed the same day** (section 7). **R0 is built**
-(section 8), and so are the **survey sizes** (section 9) and the **tariff and pricing**
-(sections 12 and 13) of R1. The rest is not.
+Proposal of 30 Nov 2026, **agreed the same day** (section 7). **Built: R0**
+(section 8), the **survey sizes** (section 9) and the **tariff and pricing**
+(sections 12 and 13) of R1, and **R2** (section 14). R1's responsibility and
+material lists, and R3 to R5, are not.
 **Nothing is deployed until the survey and estimate changes are complete**: one
 release (decision 9). Section 2 describes the module before R0. It replaces
 the 28 Nov review (phases E1-E5), which patched the existing estimate and had
@@ -270,7 +271,7 @@ estimate is left out of the import and refused at save.
 as approved, because staff approval did not record lines before. Rejected lines
 already on a work order or invoice are not changed.
 
-**Not in R0 (waits for R2 to R4):**
+**Not in R0** (the first three were done in R1 and R2; section 14):
 
 - A *sent* estimate can still be edited before the customer decides, and
   earlier versions are still not kept.
@@ -484,12 +485,7 @@ the Abans copy (**no labour rate**; only 000332 was run there, so 000330 and
   block; reefer machinery prices. *SW* on the WASHING sheet is probably steam
   washing (user, 30 Nov). Washing prices have their own tariff and were not
   changed.
-- *For R2:* choose an item for an imported line that could not be priced. For
-  now its price goes in the line's breakdown. *Get Rate* adds a separate line
-  without the link to the damage, so the double-charging check does not see it.
-- *For R2:* choose the tariff on the estimate's date; require a reason when a
-  rate or price is changed; refuse to send a line with no price.
-- Changing a quantity on the estimate does not price it again (R2).
+- The points left for R2 here are done (section 14).
 
 ## 13. Default rates (30 Nov 2026)
 
@@ -530,3 +526,117 @@ first import, unused and unedited, was removed from both. In the demo, the six
 sample standard washing rates became 5 / 10 / 10. In the Abans copy no existing
 washing rate changed. 000330 and 000331 are still pending there. Live is
 unchanged.
+
+## 14. The new estimate as built (R2, 1 Dec 2026)
+
+Migration 000334. Tests: `EstimateRedesignTest`, and Playwright
+`estimates.spec.js` (YES-001 to 008). `EstimateSafeguardsTest` still covers
+decisions, work orders and invoices.
+
+| Part | Where |
+| --- | --- |
+| Every price: preview, import and save | `EstimatePricing`, priced on an `EstimateBasis` |
+| Saving a draft; a survey's lines | `EstimateDraftService`, `SaveEstimateRequest` |
+| Send, revise, cancel, delete; versions; the survey and the box | `EstimateLifecycleService` |
+| The customer's decisions | `EstimateApprovalService` |
+| One screen for new and edit | `estimates/form`, `_form_js`, `_form_css` |
+| Lines, read only (the estimate and its versions) | `estimates/_lines`, from `EstimateLineItem::snapshot()` |
+
+**Lines.** One line is one IICL repair: location, component, damage, repair,
+how many, the size of one, hours, labour rate, material. `qty` is the total **in
+the unit it was measured in**: it is no longer converted to the tariff's unit.
+`line_amount` is labour + material. `unit_price` is worked out from it, only for
+the PDF, portal and e-mail (R3). `repair_type` comes from the repair code
+(`RepairType`). There is no ancillary amount: older ones become part of the
+material when the line is edited. Length and width are copied from the damage
+while the size is the same.
+
+**Prices.** Nothing the browser worked out is used. Hours, rate and material
+count only on a line marked `price_typed`. The tariff's own figures stay beside
+a typed price (`tariff_hours`, `tariff_labor_rate`, `tariff_material`), and
+`price_source` says where the price came from.
+
+- **The estimate date chooses the tariff**, its labour rate and the washing
+  rates. A draft is priced again each time it is opened or saved, and says when
+  a line's price has moved. A sent version never changes.
+- The box's size and type come from the container master, not from the screen.
+- **A reason is needed** to change a tariff price, to choose another item than
+  the one that matches, to charge nothing, or to charge no rate for hours. The
+  save refuses a line without it. Pricing by hand what the tariff cannot price
+  needs none.
+- *Choose item* (was *Get Rate*) sets the item **on the line**, so the line keeps
+  its damage. Items for another box type or size are not offered.
+- A tariff in a currency with no rate to the estimate's gives no price. It used
+  to be taken as if it were in the estimate's currency.
+- Typed amounts follow a change of currency or exchange rate on the screen.
+
+**Washing** lines are coded: `IXXX` or `EXXX`, `MCO`, `DY`, and `WW` (standard,
+food grade), `SC` (steam) or `CC` (chemical). Degas has no clear code, so the
+estimator picks one. The washing tariff sets a flat price. `DY` with `SC` or `CC` is
+not an IICL combination on a dry van: the screen notes it, as for any line.
+
+**A draft can be incomplete. It cannot be sent** until every line has its four
+codes (a face alone is enough for the location), a work category (a line
+without one could never go on a work order) and a price, and nothing on it is
+already approved on another estimate. **Default prices and labour rates have to
+be confirmed** with a tick when sending, so they do not reach a customer
+unnoticed. Default washing rates have no mark, so they are not included.
+
+**Import** adds what is missing and leaves the lines already there. Each damage
+or wash can be on an estimate once, and a damage must be the survey's own.
+
+**Life.** Only a draft can be edited.
+
+| From | To | How |
+| --- | --- | --- |
+| Draft | Sent | *Send*, or *Mark as Sent (no e-mail)* to share the link another way. The version is kept whole (`estimate_versions`) |
+| Sent, returned, rejected | Draft, the next version | *Revise*, with a reason |
+| Draft, sent, returned, rejected | Cancelled | *Cancel*, with a reason. Needs the delete permission. The customer's link stops working |
+| Draft never sent | Deleted | Anything sent is cancelled instead |
+
+- Sending a sent estimate again is only a new link: same version, same
+  decisions, same sent date. **A returned or rejected estimate must be revised
+  first.** It used to be sent again unchanged, as a new version.
+- Each decision keeps its version (`estimate_approval_actions.version_no`). While
+  revising, each line shows what the customer said about it.
+- An estimate sent before versions were kept gets its copy before its next
+  change or decision.
+- **The customer's link shows nothing while the estimate is a draft**, new or
+  being revised. R0 already refused decisions on one, but still showed it.
+- If the e-mail fails, nothing is sent and the draft stays a draft.
+
+**Also fixed**
+
+- Two estimates of one survey could both be sent, and both approve the same
+  damage. The second approval is now refused.
+- **The survey's status follows its estimates:** *Estimate Sent*, *Approved*, or
+  back to *In Progress*. *Closed* is never changed.
+- **Boxes stuck in repair.** A survey that recommends repair puts its box in
+  repair. Nothing released it when the estimate was refused or the survey
+  deleted, and a box in repair cannot be gated out. It now returns to *In Yard*
+  when the estimate is rejected or cancelled, or the survey is deleted, unless
+  something else on the visit still has to be priced, decided or repaired.
+  Boxes already stuck: `containers:fix-repair-status` (report first).
+- *New Estimate* from the list opened with no box and could never be saved. It
+  now asks for a survey or a container.
+- **A refused save keeps everything on the screen.** The form saves in the
+  background, as New Survey does. It used to reload without its lines, and after a
+  reload the page's other requests can use up the messages and entries first. A cancelled estimate no longer affects
+  what a box is waiting for.
+
+**Older estimates:** 000334 gives each line its number and size from its old
+quantity, and marks its price as typed, or as missing. Amounts do not change.
+
+**Local databases:** 000334 was run on the demo (backed up first; all 47
+estimates open with their own totals) and on the Playwright database, which now
+has the survey `SRV-PW-0001` for the tests. The Abans copy is unchanged:
+000330, 000331 and 000334 are pending there.
+
+**Left for later**
+
+- *R3:* the PDF, portal and e-mail still use the old layout (repair type,
+  quantity, unit price), with correct amounts. Approval by party; authorisation.
+- *R3 / R4:* the responsible party on each line, once the lists are settled.
+- *R4:* `demo:build` was changed for the new screen but **has not been run**.
+- The two databases above hold test data only, so none of this has been tried
+  with a yard's own estimates.

@@ -642,7 +642,7 @@ class ContainerMrStatusService
             gateOut:         $gateOut,
             jobType:         $this->jobTypeFor($gateIn),
             surveys:       $this->cycleScoped(Survey::where('container_id', $container->id), 'created_at', $from, $until)->get(),
-            estimates:       $this->cycleScoped(Estimate::where('container_id', $container->id), 'estimate_date', $from, $until)->get(),
+            estimates:       $this->cycleScoped(Estimate::where('container_id', $container->id)->where('status', '!=', 'cancelled'), 'estimate_date', $from, $until)->get(),
             workOrders:      $this->cycleScoped(WorkOrder::where('container_id', $container->id), 'created_at', $from, $until)->get(),
             activeHolds:     ContainerHold::where('container_id', $container->id)->whereNull('cleared_at')->get(),
             activeHire:      ContainerHire::where('container_id', $container->id)->where('status', 'active')->first(),
@@ -697,7 +697,7 @@ class ContainerMrStatusService
         }
 
         $surveys  = $ofBoxes(Survey::class);
-        $estimates  = $ofBoxes(Estimate::class);
+        $estimates  = $ofBoxes(Estimate::class)->map(fn ($rows) => $rows->where('status', '!=', 'cancelled')->values());
         $workOrders = $ofBoxes(WorkOrder::class);
 
         $holds = ContainerHold::whereIn('container_id', $containerIds)

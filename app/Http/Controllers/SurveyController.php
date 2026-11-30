@@ -456,10 +456,13 @@ class SurveyController extends Controller
             @unlink(public_path($photo->photo_path));
         }
 
+        $container = $survey->container;
         $survey->delete();
+        // A survey that recommended repair holds its box in repair.
+        $freed = app(\App\Services\EstimateLifecycleService::class)->releaseBox($container);
 
         return redirect()->route('surveys.index')
-            ->with('success', 'Survey deleted successfully.');
+            ->with('success', 'Survey deleted successfully.' . ($freed ? " {$container->container_no} returned to In Yard." : ''));
     }
 
     // saveSurveyPhoto removed — uploads now handled by DocumentManager

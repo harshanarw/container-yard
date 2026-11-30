@@ -39,7 +39,7 @@ class MrPurgeTransactionsCommand extends Command
     private const TABLES = [
         'repair_invoice_lines', 'repair_invoices',
         'work_order_lines', 'work_orders',
-        'estimate_approval_actions', 'estimate_line_items', 'estimates',
+        'estimate_approval_actions', 'estimate_versions', 'estimate_line_items', 'estimates',
         'damages', 'survey_checklists', 'survey_photos', 'surveys',
     ];
 

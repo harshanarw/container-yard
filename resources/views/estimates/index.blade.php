@@ -154,9 +154,9 @@
                                     <i class="bi bi-file-pdf"></i>
                                 </a>
 
-                                {{-- Edit (not while the customer is deciding, nor once approved) --}}
+                                {{-- Edit (a draft only; a sent one is revised from its page) --}}
                                 @can('estimates.edit')
-                                @if(in_array($estimate->status, ['draft', 'sent', 'returned', 'rejected']))
+                                @if($estimate->status === 'draft')
                                 <a href="{{ route('estimates.edit', $estimate) }}"
                                    class="btn btn-sm btn-outline-primary" title="Edit">
                                     <i class="bi bi-pencil"></i>
@@ -182,9 +182,9 @@
                                 @endif
                                 @endcan
 
-                                {{-- Delete (the save also refuses one that holds decisions) --}}
+                                {{-- Delete (only a draft never sent; others are cancelled from their page) --}}
                                 @can('estimates.delete')
-                                @if(in_array($estimate->status, ['draft', 'sent', 'cancelled']))
+                                @if($estimate->status === 'draft' && ($estimate->version_no ?? 1) === 1)
                                 <button type="button" class="btn btn-sm btn-outline-danger" title="Delete"
                                         data-bs-toggle="modal" data-bs-target="#deleteModal"
                                         data-url="{{ route('estimates.destroy', $estimate) }}"

@@ -293,7 +293,7 @@
 
         // Fetch the box's catalog ahead of the first click.
         // (and the rules, so Pull From Rules opens at once).
-        const preload = () => { catalog().catch(() => {}); ruleSet().catch(() => {}); };
+        const preload = (rules = true) => { catalog().catch(() => {}); if (rules) ruleSet().catch(() => {}); };
 
         return { init, set, sel, staticSel, check, recheckAll, quick, fill, initFilter, preload, filterRules, TYPES };
     })();

@@ -2,8 +2,8 @@
 
 namespace App\Http\Requests\Concerns;
 
-use App\Models\MrCode;
 use App\Support\CedexLocation;
+use App\Support\CedexLocationInput;
 use App\Support\DamageSize;
 use Illuminate\Validation\Validator;
 
@@ -26,24 +26,9 @@ trait StripsBlankDamages
             return;
         }
 
-        $faces = null;
-        $rows  = [];
-        foreach ($this->damages as $d) {
-            if (! is_array($d)) {
-                continue;
-            }
+        $rows = [];
+        foreach (CedexLocationInput::tidy(array_values(array_filter($this->damages, 'is_array'))) as $d) {
             $d = DamageSize::fromQuantity($d);
-            if (filled($d['location_cedex'] ?? null)) {
-                $d['location_cedex'] = CedexLocation::normalise($d['location_cedex']);
-                $faces ??= MrCode::ofType('location')->pluck('id', 'code');
-                $d['location_code_id'] = $faces[CedexLocation::face($d['location_cedex'])] ?? null;
-                // The face alone (R): saved as the face only, read as RXXX.
-                if (CedexLocation::isFaceOnly($d['location_cedex'])) {
-                    $d['location_cedex'] = null;
-                }
-            } else {
-                $d['location_cedex'] = null;
-            }
             if (! empty($d['location_code_id'])
                 || ! empty($d['component_code_id'])
                 || ! empty($d['damage_code_id'])

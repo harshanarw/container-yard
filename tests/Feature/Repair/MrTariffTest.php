@@ -134,17 +134,17 @@ class MrTariffTest extends FeatureTestCase
     {
         $line = $this->importOne('RLA', 'DT', 'GS', 'lft', 1, 1, ['location_code_id' => $this->code('location', 'R')]);
 
-        $this->assertFalse($line['_tariff_matched']);
+        $this->assertSame('none', $line['price_source']);
         $this->assertEqualsWithDelta(0, $line['unit_price'], 0.0001);
-        $this->assertStringContainsString('row of the location', $line['_unit_note']);
-        $this->assertStringContainsString('GS-64-03 TOP SIDE RAIL; GS-66-03 BOTTOM SIDE RAIL', $line['_unit_note']);
+        $this->assertStringContainsString('row of the location', $line['price_note']);
+        $this->assertStringContainsString('GS-64-03 TOP SIDE RAIL; GS-66-03 BOTTOM SIDE RAIL', $line['price_note']);
     }
 
     public function test_the_box_size_chooses_the_replacement_rail(): void
     {
         $this->assertSame('RP-65-03', $this->itemCode($this->importOne('RLA', 'DT', 'RP', 'nos', 1, null, ['location_cedex' => 'RHXX'], '40')));
         $this->assertSame('RP-64-03', $this->itemCode($this->importOne('RLA', 'DT', 'RP', 'nos', 1, null, ['location_cedex' => 'RHXX'], '20')));
-        $this->assertFalse($this->importOne('RLA', 'DT', 'RP', 'nos', 1, null, ['location_cedex' => 'RHXX'], '45')['_tariff_matched']);
+        $this->assertSame('none', $this->importOne('RLA', 'DT', 'RP', 'nos', 1, null, ['location_cedex' => 'RHXX'], '45')['price_source']);
     }
 
     public function test_the_box_type_chooses_between_tarp_bow_and_roof_bow(): void
@@ -157,19 +157,19 @@ class MrTariffTest extends FeatureTestCase
     {
         // Two extension plates with different insert prices, but the same weld prices.
         $insert = $this->importOne('HEP', 'HO', 'IT', 'sqft', 1, 1);
-        $this->assertFalse($insert['_tariff_matched']);
-        $this->assertStringContainsString('More than one tariff item fits', $insert['_unit_note']);
+        $this->assertSame('none', $insert['price_source']);
+        $this->assertStringContainsString('More than one tariff item fits', $insert['price_note']);
 
-        $this->assertTrue($this->importOne('HEP', 'CK', 'WD', 'inches', 1, 3)['_tariff_matched']);
+        $this->assertSame('tariff', $this->importOne('HEP', 'CK', 'WD', 'inches', 1, 3)['price_source']);
     }
 
     public function test_held_and_hand_picked_items_never_price_a_damage(): void
     {
         MrTariffItem::where('tariff_code', 'RP-10-04')->update(['is_active' => false]);
-        $this->assertFalse($this->importOne('CFG', 'DT', 'RP', 'nos', 1, null)['_tariff_matched'], 'Both corner fitting prices are off.');
+        $this->assertSame('none', $this->importOne('CFG', 'DT', 'RP', 'nos', 1, null)['price_source'], 'Both corner fitting prices are off.');
         $floor = $this->importOne('FPP', 'BR', 'RP', 'nos', 1, null);
-        $this->assertFalse($floor['_tariff_matched']);
-        $this->assertStringContainsString('no item for this component and repair', $floor['_unit_note']);
+        $this->assertSame('none', $floor['price_source']);
+        $this->assertStringContainsString('no item for this component and repair', $floor['price_note']);
     }
 
     public function test_two_damages_of_one_size_are_priced_one_at_a_time(): void
@@ -192,11 +192,10 @@ class MrTariffTest extends FeatureTestCase
         // WD-01-01: 6 in = 0.5 h + 2; each extra 6 in = 0.25 h + 1. 1 ft = 0.75 h + 3.
         $line = $this->importOne('CMA', 'CK', 'WD', 'lft', 2, 1);
 
-        $this->assertSame('inches', $line['measure_unit']);
-        $this->assertEqualsWithDelta(24, $line['qty'], 0.001);
+        $this->assertSame(['lft', 2], [$line['measure_unit'], $line['repeats']], 'The line keeps what was surveyed.');
         $this->assertEqualsWithDelta(1.5, $line['std_labor_hours'], 0.001);
         $this->assertEqualsWithDelta(6, $line['material_amount'], 0.001);
-        $this->assertStringContainsString('Measured 2 LFT, priced as 24 IN', $line['_unit_note']);
+        $this->assertStringContainsString('Measured 2 LFT, priced as 24 IN', $line['price_note']);
     }
 
     // ── Labour rates ────────────────────────────────────────────────────────
@@ -228,9 +227,9 @@ class MrTariffTest extends FeatureTestCase
         MrTariffHeader::query()->update(['labour_rate' => null]);
         $line = $this->importOne('CMA', 'DT', 'GS', 'lft', 1, 1);
 
-        $this->assertFalse($line['_tariff_matched']);
+        $this->assertSame('none', $line['price_source']);
         $this->assertEqualsWithDelta(0, $line['unit_price'] + $line['material_amount'], 0.0001);
-        $this->assertStringContainsString('No labour rate is set', $line['_unit_note']);
+        $this->assertStringContainsString('No labour rate is set', $line['price_note']);
     }
 
     public function test_amounts_follow_the_estimate_currency(): void
@@ -262,22 +261,23 @@ class MrTariffTest extends FeatureTestCase
 
     // ── Screens ─────────────────────────────────────────────────────────────
 
-    public function test_get_rate_lists_the_current_tariff_and_prices_like_the_import(): void
+    public function test_choose_item_lists_what_the_current_tariff_has_for_the_box(): void
     {
         $this->makeItem($this->makeTariff(['is_active' => false]), 'CMA', 'GS', ['description' => 'CROSS MEMBER OLD']);
 
-        $found = $this->getJson(route('masters.mr-tariff.item-search', ['q' => 'cross member', 'operation_type' => 'straight']))->assertOk();
+        $container = Container::factory()->create(['size' => '40', 'type_code' => 'HC', 'equipment_type_id' => null]);
+        $find = fn (array $q) => $this->getJson(route('estimates.tariff-items', $q + ['container_id' => $container->id]))->assertOk();
+
+        $found = $find(['q' => 'cross member straight']);
         $this->assertSame(['GS-01-01'], $found->json('items.*.tariff_code'));
-        $this->assertEqualsWithDelta(3.5, $found->json('labour_rate'), 0.001);
         $this->assertSame('0.5 = 1 h + 2.00 · 1 = 1 h + 3.00 · each extra 1 = 0.5 h + 1.00', $found->json('items.0.prices'));
-        $this->assertSame([], $this->getJson(route('masters.mr-tariff.item-search', ['q' => '33-10-04']))->json('items'), 'Off.');
+        $this->assertSame([], $find(['q' => '33-10-04'])->json('items'), 'Off.');
 
-        $lookup = fn (array $q) => $this->getJson(route('masters.mr-tariff.rate-lookup', ['item_id' => $found->json('items.0.id')] + $q));
-        $this->assertEqualsWithDelta(13, $lookup(['qty' => 1, 'repeats' => 2])->assertOk()->json('total'), 0.001);
-        $this->assertEqualsWithDelta(8, $lookup(['qty' => 1, 'labor_rate' => 5])->json('total'), 0.001, 'A typed rate wins.');
-
-        $hinges = MrTariffItem::where('tariff_code', 'RP-20-06')->firstOrFail();
-        $this->getJson(route('masters.mr-tariff.rate-lookup', ['item_id' => $hinges->id, 'qty' => 1.5]))->assertStatus(422);
+        // Those for the line's own codes come first; another box's are left out.
+        $own = $find(['component_code_id' => $this->code('component', 'CFG'), 'repair_code_id' => $this->code('repair', 'RP')]);
+        $this->assertSame(['RP-10-04', true], [$own->json('items.0.tariff_code'), $own->json('items.0.suggested')]);
+        $this->assertSame([], $find(['q' => 'REEFER-MVS'])->json('items'));
+        $this->assertSame([], $find(['q' => 'RP-64-03'])->json('items'), "The 20' rail.");
     }
 
     public function test_the_tariff_page_shows_prices_and_what_is_held(): void
@@ -352,9 +352,9 @@ class MrTariffTest extends FeatureTestCase
         $line = $this->importOne('CFG', 'DT', 'RP', 'nos', 2, null);
         $this->assertSame('RP-10-04', $this->itemCode($line));
         $this->assertEqualsWithDelta(101.00, $line['labor_amount'] + $line['material_amount'], 0.001);
-        $this->assertStringContainsString('Default price, not yet confirmed', $line['_unit_note']);
+        $this->assertTrue($line['is_default_price']);
 
-        $this->assertNull($this->importOne('CMA', 'DT', 'GS', 'lft', 1, 1)['_unit_note'], 'A workbook price has no note.');
+        $this->assertFalse($this->importOne('CMA', 'DT', 'GS', 'lft', 1, 1)['is_default_price'], 'From the workbook.');
     }
 
     public function test_reefer_machinery_has_a_flat_price_on_reefers_only(): void
@@ -365,7 +365,7 @@ class MrTariffTest extends FeatureTestCase
         $this->assertEqualsWithDelta(5, $line['std_labor_hours'], 0.001, 'Planned, not charged.');
         $this->assertEqualsWithDelta(0, $line['labor_amount'], 0.001);
 
-        $this->assertFalse($this->importOne('MVS', 'BR', 'RP', 'nos', 1, null, [], '40', 'HC')['_tariff_matched']);
+        $this->assertSame('none', $this->importOne('MVS', 'BR', 'RP', 'nos', 1, null, [], '40', 'HC')['price_source']);
     }
 
     public function test_changing_or_confirming_a_default_price_removes_the_mark(): void
@@ -440,7 +440,7 @@ class MrTariffTest extends FeatureTestCase
         $this->assertSame('12.00', WashingTariff::resolve(null, 'external', 'steam', '40')->rate);
     }
 
-    /** An imported line saves as it came: its breakdown agrees with its price (ChecksEstimateLines). */
+    /** An imported line saves at the price it was shown with. */
     public function test_an_imported_line_saves_on_an_estimate(): void
     {
         $line = $this->importOne('CMA', 'DT', 'IT', 'lft', 3, 1.3);
@@ -467,7 +467,7 @@ class MrTariffTest extends FeatureTestCase
 
     private function itemCode(array $line): ?string
     {
-        $this->assertTrue($line['_tariff_matched'], (string) $line['_unit_note']);
+        $this->assertSame('tariff', $line['price_source'], (string) $line['price_note']);
 
         return MrTariffItem::find($line['mr_tariff_item_id'])?->tariff_code;
     }

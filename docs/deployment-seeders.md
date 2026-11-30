@@ -1365,7 +1365,7 @@ used to overwrite the yard's washing rates), **no permission**, `composer dump-a
   replace the 88 sample items. Old tariffs
   are switched off, not deleted. Existing estimates keep their prices.
 - Simple rules are no longer used. Items price survey damages by component,
-  repair, box and location, or are picked by hand with *Get Rate*.
+  repair, box and location, or are picked by hand with *Choose item*.
 - **For rails, headers, sills and corner posts, record the location**: both face
   and row for rails, headers and sills; the front or door face for corner posts.
 - Labour rates are set on the tariff page: a general rate, and rates for
@@ -1415,3 +1415,77 @@ sample items have no component or repair, so they are only picked by hand.
 tariffs, flat prices and item limits. Flat-price items are then left with no
 price. It keeps the items, so roll back the code with it. Customer labour
 rates and washing rates stay.
+
+### The new estimate screen, versions and Revise, R2 (migration 000334)
+
+> **Same single release as R0 above.** Do not deploy on its own. Where this
+> differs from the R0 notes, this is right.
+
+**Needs:** a migration (it also fills in the new fields on existing lines),
+**no seeder**, **no permission** (*Cancel* uses the existing estimate delete
+permission), `composer dump-autoload`. No manual step.
+
+**What changes** (`docs/estimate-iicl-plan.md`, section 14):
+
+- **One screen** for new and edit. Each line has a location, component, damage,
+  repair, number, size, hours, labour rate and material. Repair type, unit price
+  and ancillary are no longer entered. *New Estimate* from the list asks for a
+  survey or container first.
+- **The server sets every price**, using the tariff for the estimate date. A
+  changed tariff price needs a reason. *Choose item* replaces *Get Rate* and
+  sets the item on the line. *Import from Survey* adds what is missing and leaves
+  the lines already there.
+- **A draft can be saved incomplete, but not sent.** Each line needs its location
+  (a face is enough), component, damage, repair, work category and price.
+  Default prices and labour rates are confirmed with a tick when sending.
+- **Only a draft can be edited.** Each version sent is kept. *Revise* (with a
+  reason) makes the next one. A returned or rejected estimate must be revised
+  before it is sent again. *Send the Link Again* keeps the same version.
+- **Mark as Sent (no e-mail)** is for sharing the customer's link another way. A
+  draft's link now only says the estimate is not ready.
+- **Anything that was sent is cancelled (with a reason), not deleted.**
+- The survey's status follows its estimates. A box that a survey put in repair
+  returns to *In Yard* when its estimate is rejected or cancelled, or the survey
+  is deleted, unless other repair work is waiting.
+
+**After migrating** (read-only; expect 0 for both):
+
+```sql
+SELECT COUNT(*) FROM estimate_line_items
+WHERE ABS(qty - repeats * COALESCE(size, 1)) > 0.005;
+
+SELECT COUNT(*) FROM estimate_line_items WHERE price_source = 'none' AND line_amount > 0;
+```
+
+A row the first one finds has an unusual old quantity, such as 1.5 pieces. Its
+amount is unchanged until that draft is next saved. Estimates already sent get
+their version copy the first time they are decided, revised, cancelled or sent
+again.
+
+**Boxes already stuck in repair** (report only; read it before using `--fix`).
+It lists every box in repair with no open work order, **including any still
+waiting for an estimate or a work order**, so fix only the boxes you have
+checked, one at a time with `--container=`:
+
+```bash
+php artisan containers:fix-repair-status
+```
+
+**On live:**
+
+```bash
+composer dump-autoload                       # NOT --no-dev
+php artisan migrate:status | grep -i pending # 000330 to 000334
+php artisan migrate --force
+php artisan cache:clear && php artisan route:clear && php artisan view:clear
+```
+
+Ask users to **reload open estimate pages**. One opened before the release
+cannot save.
+
+**Rollback:** roll back the code with the migrations. `migrate:rollback --step=1`
+drops every kept version, the reasons for revising and cancelling, and each
+line's number, size and price details. Amounts stay. **Back up first: the kept
+versions cannot be rebuilt.** The step numbers in the R0 and R1 notes count from
+their own migration as the newest. For the whole release, count from 000334:
+1 = 000334, 3 = down to 000332, 4 = 000331, 5 = 000330.

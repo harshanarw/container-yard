@@ -8,8 +8,6 @@ use App\Models\MrTariffCustomerRate;
 use App\Models\MrTariffHeader;
 use App\Models\MrTariffItem;
 use App\Models\MrTariffSlab;
-use App\Services\MrTariffMatcher;
-use App\Services\TariffRateCalculator;
 use App\Support\CedexLocation;
 use App\Support\MeasureUnit;
 use Illuminate\Http\Request;
@@ -20,7 +18,7 @@ class MrTariffController extends Controller
 {
     public function __construct()
     {
-        $this->middleware('can:masters.mr-tariff.view')->only(['index', 'show', 'itemSearch', 'rateLookup']);
+        $this->middleware('can:masters.mr-tariff.view')->only(['index', 'show']);
         $this->middleware('can:masters.mr-tariff.create')->only(['store', 'storeItem', 'storeSlab']);
         $this->middleware('can:masters.mr-tariff.edit')->only(['update', 'toggleActive', 'updateItem', 'updateSlab', 'storeCustomerRate', 'destroyCustomerRate']);
         $this->middleware('can:masters.mr-tariff.delete')->only(['destroy', 'destroyItem', 'destroySlab']);
@@ -299,62 +297,5 @@ class MrTariffController extends Controller
         $slab->delete();
         $item->update(['is_default_price' => false]);
         return back()->with('success', 'Price deleted.');
-    }
-
-    // ── AJAX: item search for the estimate's Get Rate ─────────────────────────
-
-    public function itemSearch(Request $request, MrTariffMatcher $matcher)
-    {
-        $customerId = $request->integer('customer_id') ?: null;
-        $header = $matcher->header($customerId);
-        $search = mb_strtolower(trim((string) $request->q));
-
-        $items = ($header?->items ?? collect())
-            ->when($search !== '', fn ($c) => $c->filter(fn ($i) => str_contains(mb_strtolower("{$i->tariff_code} {$i->description}"), $search)))
-            ->when($request->filled('operation_type'), fn ($c) => $c->where('operation_type', $request->operation_type))
-            ->when($request->filled('unit_type'), fn ($c) => $c->where('unit_type', $request->unit_type));
-
-        return response()->json([
-            'labour_rate' => $matcher->labourRate($header, $customerId),
-            'items' => $items->map(fn ($i) => [
-                'id'             => $i->id,
-                'tariff_code'    => $i->tariff_code,
-                'description'    => $i->description,
-                'operation_type' => $i->operation_type,
-                'unit_type'      => $i->unit_type,
-                'flat'           => $i->flat_price !== null,
-                'prices'         => ($i->is_default_price ? 'Default: ' : '') . $i->priceLabel(),
-            ])->values(),
-        ]);
-    }
-
-    // ── AJAX: price one item ──────────────────────────────────────────────────
-
-    /** `qty`: the count for pieces, otherwise the size of one; `repeats`: how many of that size. */
-    public function rateLookup(Request $request, MrTariffMatcher $matcher, TariffRateCalculator $calculator)
-    {
-        $request->validate([
-            'item_id'     => 'required|exists:mr_tariff_items,id',
-            'qty'         => 'required|numeric|min:0.01|max:99999',
-            'repeats'     => 'nullable|integer|min:1|max:999',
-            'customer_id' => 'nullable|exists:customers,id',
-            'labor_rate'  => 'nullable|numeric|min:0',
-        ]);
-
-        $item = MrTariffItem::with('slabs', 'tariffHeader')->findOrFail($request->item_id);
-        $qty  = (float) $request->qty;
-        $pieces = MeasureUnit::convert(1, $item->unit_type, MeasureUnit::PIECES) !== null;
-        if ($pieces && fmod($qty, 1.0) !== 0.0) {
-            return response()->json(['message' => 'Pieces are counted in whole numbers.'], 422);
-        }
-
-        // A rate typed on the screen wins over the tariff's.
-        $rate = (float) $request->labor_rate > 0
-            ? (float) $request->labor_rate
-            : $matcher->labourRate($item->tariffHeader, $request->integer('customer_id') ?: null);
-
-        return response()->json($calculator->calculate(
-            $item, $pieces ? (int) $qty : (int) ($request->repeats ?: 1), $pieces ? null : $qty, $rate
-        ));
     }
 }

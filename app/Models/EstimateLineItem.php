@@ -11,12 +11,14 @@ class EstimateLineItem extends Model
     use HasFactory, HasCedexLocation;
 
     protected $fillable = [
-        'estimate_id', 'damage_id', 'mr_tariff_rule_id', 'mr_tariff_item_id',
-        'washing_tariff_id', 'wash_scope',
+        'estimate_id', 'line_no', 'damage_id', 'mr_tariff_rule_id', 'mr_tariff_item_id', 'item_chosen',
+        'washing_tariff_id', 'wash_scope', 'wash_type',
         'location_code_id', 'location_cedex', 'component_code_id', 'damage_code_id',
         'repair_code_id', 'material_code_id',
-        'component', 'repair_type',
+        'component', 'repair_type', 'repeats', 'size',
         'qty', 'measure_unit', 'unit_price', 'tax_percentage', 'line_amount',
+        'price_source', 'price_is_flat', 'is_default_price', 'is_default_rate', 'price_note',
+        'tariff_hours', 'tariff_labor_rate', 'tariff_material',
         'std_labor_hours', 'labor_rate', 'labor_amount',
         'material_qty', 'material_rate', 'material_amount',
         'ancillary_amount',
@@ -28,6 +30,16 @@ class EstimateLineItem extends Model
     ];
 
     protected $casts = [
+        'line_no'         => 'integer',
+        'repeats'         => 'integer',
+        'size'            => 'decimal:2',
+        'item_chosen'       => 'boolean',
+        'price_is_flat'     => 'boolean',
+        'is_default_price'  => 'boolean',
+        'is_default_rate'   => 'boolean',
+        'tariff_hours'      => 'decimal:2',
+        'tariff_labor_rate' => 'decimal:2',
+        'tariff_material'   => 'decimal:2',
         'qty'             => 'decimal:2',
         'unit_price'      => 'decimal:4',
         'tax_percentage'  => 'decimal:2',
@@ -96,6 +108,76 @@ class EstimateLineItem extends Model
             ->whereHas('estimate', fn ($e) => $e->where('survey_id', $surveyId))
             ->when($exceptEstimateId, fn ($q) => $q->where('estimate_id', '!=', $exceptEstimateId))
             ->pluck('wash_scope')->unique()->values()->all();
+    }
+
+    /** "2 x 3 LFT = 6 LFT" (App\Support\DamageSize). */
+    public function sizeLabel(): string
+    {
+        return \App\Support\DamageSize::label(
+            $this->repeats ?? 1, $this->size, $this->qty, $this->measure_unit, $this->dim_length, $this->dim_width
+        );
+    }
+
+    /**
+     * What still has to be filled in before the estimate can be sent. A
+     * draft can be saved without it.
+     *
+     * @return list<string>
+     */
+    public function sendProblems(): array
+    {
+        $missing = array_keys(array_filter([
+            'location'  => ! $this->location_code_id && ! $this->location_cedex,
+            'component' => ! $this->component_code_id,
+            'damage'    => ! $this->damage_code_id,
+            'repair'    => ! $this->repair_code_id,
+        ]));
+
+        return array_values(array_filter([
+            $missing ? 'add the ' . implode(', ', $missing) : null,
+            $this->repair_category_id ? null : 'choose the work category',
+            match (true) {
+                $this->price_source === 'none' => 'set a price',
+                (float) $this->line_amount <= 0 && blank($this->override_reason) => 'set a price, or give the reason for charging nothing',
+                $this->is_override && blank($this->override_reason) => 'give the reason for changing the price',
+                default => null,
+            },
+        ]));
+    }
+
+    /** What snapshot() reads, to load once for all the lines. */
+    public const SNAPSHOT_RELATIONS = [
+        'locationCode', 'componentCode', 'damageCode', 'repairCode', 'tariffItem',
+        'taxCode', 'chargeCode', 'repairCategory', 'overrideBy',
+    ];
+
+    /** The line as shown on the estimate and kept in each version sent. */
+    public function snapshot(): array
+    {
+        $code = fn ($c) => $c ? ['code' => $c->code, 'name' => $c->name] : null;
+        $item = $this->tariffItem;
+
+        return [
+            'location'       => $this->cedexLocation(),
+            'location_label' => $this->cedexLocationLabel(),
+            'component_code' => $code($this->componentCode),
+            'damage_code'    => $code($this->damageCode),
+            'repair_code'    => $code($this->repairCode),
+            'size_label'     => $this->sizeLabel(),
+            'tax_code'       => $this->taxCode?->code,
+            'charge_code'    => $this->chargeCode?->code,
+            'category'       => $this->repairCategory?->name,
+            'tariff_item'    => $item ? trim("{$item->tariff_code} {$item->description}") : null,
+            'override_by_name' => $this->overrideBy?->name,
+        ] + $this->only([
+            'id', 'line_no', 'damage_id', 'cedex_code', 'component', 'repair_type',
+            'repeats', 'size', 'qty', 'measure_unit', 'dim_length', 'dim_width', 'unit_price',
+            'std_labor_hours', 'labor_rate', 'labor_amount', 'material_amount', 'ancillary_amount', 'line_amount',
+            'tax1_rate', 'tax2_rate', 'tax1_amount', 'tax2_amount', 'gross_amount',
+            'wash_scope', 'wash_type', 'washing_tariff_id', 'mr_tariff_item_id', 'item_chosen',
+            'price_source', 'price_is_flat', 'price_note', 'is_default_price', 'is_default_rate',
+            'tariff_hours', 'tariff_labor_rate', 'tariff_material', 'is_override', 'override_reason',
+        ]);
     }
 
     public function estimate()

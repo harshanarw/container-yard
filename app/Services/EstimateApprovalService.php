@@ -6,23 +6,30 @@ use App\Exceptions\EstimateRefused;
 use App\Models\Estimate;
 use App\Models\EstimateApprovalAction;
 use App\Models\EstimateLineItem;
+use App\Models\Survey;
 use Illuminate\Support\Facades\DB;
 
 /**
  * The one place an estimate is decided, for the customer portal and for staff
- * recording the customer's answer (docs/estimate-iicl-plan.md, R0).
+ * recording the customer's answer (docs/estimate-iicl-plan.md, R0). Every
+ * other change of status is EstimateLifecycleService's.
  *
  * - Only an estimate that is with the customer (sent, under review) can be
  *   decided, and a line is decided once.
  * - The estimate's status follows from its lines (see settle()).
- * - Every decision is logged with a copy of the line it was about, so the
+ * - Every decision is logged with its version and a copy of its line, so the
  *   record outlives a later edit.
+ * - A damage or wash approved on one estimate cannot be approved on another.
  *
  * $by says who decided: `actioned_by` for staff, or the portal's approver
  * name, designation, e-mail, IP address and browser.
  */
 class EstimateApprovalService
 {
+    public function __construct(private EstimateLifecycleService $lifecycle)
+    {
+    }
+
     /** Approve every line still waiting. A line already refused stays refused. */
     public function approveRemaining(Estimate $estimate, array $by, ?string $notes = null): Estimate
     {
@@ -64,54 +71,6 @@ class EstimateApprovalService
         });
     }
 
-    // ── What the decisions allow afterwards ─────────────────────────────────
-
-    /** Why the estimate cannot be edited, or null. */
-    public function editBlocker(Estimate $estimate): ?string
-    {
-        if (in_array($estimate->status, ['approved', 'partially_approved', 'completed', 'cancelled'], true)) {
-            return 'This estimate is ' . $this->label($estimate) . ' and cannot be changed. '
-                . 'Raise a new estimate for any other work.';
-        }
-        if ($estimate->status === 'under_review') {
-            return 'The customer has started deciding this estimate. Wait until every line is decided, or mark it rejected first.';
-        }
-
-        return $this->workBlocker($estimate, 'changed');
-    }
-
-    /** Why the estimate cannot be sent (again), or null. Sending again is allowed mid-review: it keeps the decisions. */
-    public function sendBlocker(Estimate $estimate): ?string
-    {
-        return in_array($estimate->status, ['draft', 'sent', 'under_review', 'returned', 'rejected'], true)
-            ? $this->workBlocker($estimate, 'sent again')
-            : 'This estimate is ' . $this->label($estimate) . ' and cannot be sent again.';
-    }
-
-    /** Why the estimate cannot be deleted, or null. */
-    public function deleteBlocker(Estimate $estimate): ?string
-    {
-        if (in_array($estimate->status, ['approved', 'partially_approved', 'completed'], true)) {
-            return 'This estimate is ' . $this->label($estimate) . ' and cannot be deleted.';
-        }
-        if ($estimate->approvalActions()->exists()) {
-            return 'This estimate holds the customer\'s decisions and cannot be deleted.';
-        }
-
-        return $this->workBlocker($estimate, 'deleted');
-    }
-
-    /**
-     * A rejected or returned estimate sent again starts a new round: every
-     * line waits for the customer. Otherwise the decisions so far are kept.
-     */
-    public function startRound(Estimate $estimate): void
-    {
-        if (in_array($estimate->status, ['returned', 'rejected'], true)) {
-            $estimate->lineItems()->update(['approval_status' => 'pending']);
-        }
-    }
-
     // ── Internals ───────────────────────────────────────────────────────────
 
     private function decide(Estimate $estimate, \Closure $step): Estimate
@@ -119,18 +78,21 @@ class EstimateApprovalService
         return DB::transaction(function () use ($estimate, $step) {
             // Locked, so two people deciding at once cannot both act on the old state.
             $locked = Estimate::whereKey($estimate->getKey())->lockForUpdate()->firstOrFail();
+            // The survey too: two of its estimates could approve the same damage at once.
+            Survey::whereKey($locked->survey_id)->lockForUpdate()->first();
             $locked->load('lineItems');
 
             if (! in_array($locked->status, Estimate::WITH_CUSTOMER_STATUSES, true)) {
-                throw new EstimateRefused('This estimate is ' . $this->label($locked)
+                throw new EstimateRefused('This estimate is ' . $this->lifecycle->label($locked)
                     . '. Only an estimate that is with the customer can be approved or rejected.');
             }
             if ($locked->lineItems->isEmpty()) {
                 throw new EstimateRefused('This estimate has no lines to decide.');
             }
-            if ($reason = $this->workBlocker($locked, 'decided again')) {
+            if ($reason = $this->lifecycle->workBlocker($locked, 'decided again')) {
                 throw new EstimateRefused($reason);
             }
+            $this->lifecycle->keepVersion($locked, $locked->send_to_email);
 
             $step($locked);
 
@@ -140,15 +102,20 @@ class EstimateApprovalService
 
     private function setLine(Estimate $e, EstimateLineItem $line, string $status, array $by, ?string $notes): void
     {
+        if ($status === 'approved' && $this->approvedElsewhere($e, $line)) {
+            throw new EstimateRefused("{$line->component} is already approved on another estimate for this survey. Reject it here.");
+        }
         $line->update(['approval_status' => $status]);
 
         EstimateApprovalAction::create($by + [
             'estimate_id'           => $e->id,
+            'version_no'            => $e->version_no ?? 1,
             'estimate_line_item_id' => $line->id,
             'line_snapshot'         => [
                 'version_no'   => $e->version_no ?? 1,
                 'component'    => $line->component,
                 'cedex_code'   => $line->cedex_code,
+                'size'         => $line->sizeLabel(),
                 'qty'          => (float) $line->qty,
                 'measure_unit' => $line->measure_unit,
                 'unit_price'   => (float) $line->unit_price,
@@ -190,26 +157,17 @@ class EstimateApprovalService
         $action = ['approved' => 'fully_approved', 'partially_approved' => 'partially_approved',
                    'returned' => 'returned', 'rejected' => 'returned'][$status] ?? null;
         if ($action) {
-            EstimateApprovalAction::create($by + ['estimate_id' => $e->id, 'action' => $action, 'notes' => $notes]);
+            EstimateApprovalAction::create($by + [
+                'estimate_id' => $e->id, 'version_no' => $e->version_no ?? 1, 'action' => $action, 'notes' => $notes,
+            ]);
+            $this->lifecycle->decided($e);
         }
     }
 
-    /** Work orders and live invoices point at the lines, so they must stay as they are. */
-    private function workBlocker(Estimate $estimate, string $verb): ?string
+    private function approvedElsewhere(Estimate $e, EstimateLineItem $line): bool
     {
-        if ($estimate->workOrders()->where('status', '!=', 'cancelled')->exists()) {
-            return "This estimate has a work order, so it cannot be {$verb}.";
-        }
-        if (\App\Models\RepairInvoiceLine::whereIn('estimate_line_item_id', $estimate->lineItems()->select('id'))
-            ->whereHas('invoice', fn ($q) => $q->whereNotIn('status', ['cancelled', 'void']))->exists()) {
-            return "This estimate has been invoiced, so it cannot be {$verb}.";
-        }
-
-        return null;
-    }
-
-    private function label(Estimate $estimate): string
-    {
-        return str_replace('_', ' ', $estimate->status);
+        return ($line->damage_id && EstimateLineItem::approvedDamageIds([$line->damage_id], $e->id) !== [])
+            || ($line->wash_scope && $e->survey_id
+                && in_array($line->wash_scope, EstimateLineItem::approvedWashScopes($e->survey_id, $e->id), true));
     }
 }

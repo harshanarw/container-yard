@@ -53,7 +53,7 @@ before you start, push before you stop, one environment active at a time.**
 - **The first test in a file takes about 70 seconds.** That is
   `RefreshDatabase` migrating the schema and running the full `DatabaseSeeder`
   (`$seed = true` in `Tests\Support\FeatureTestCase`). It is not a hang.
-- **Full suite: about 6 minutes, 1,503 passing, 1 skipped.** Fewer passing
+- **Full suite: about 6 minutes, 1,534 passing, 1 skipped.** Fewer passing
   means a regression; do not report it as "mostly green". More skips usually
   means a missing dependency on this host (several export tests
   `markTestSkipped` when openspout is absent or cannot write a styled
@@ -309,8 +309,8 @@ dispatches on it.
   together; other units one damage at a time. LFT ↔ IN convert. What cannot be
   priced, or fits two items, is left at 0 with a reason, never guessed. No
   labour rate = no price, but 0 hours is valid. Each line has its own rate.
-  `mr_tariff_rules` are not priced. The `dim_*` columns on estimate lines are
-  not written.
+  `mr_tariff_rules` are not priced. An estimate line's `dim_*` are its damage's
+  sides, kept while the size is the same.
 - **The yard's M&R tariff** is `database/data/mr-tariff/general-tariff.csv`,
   loaded with `mr-tariff:import` (report, then `--fix`): a new tariff each time,
   nothing deleted; USD. The yard's `LIFT` is **linear feet**, not a crane lift.
@@ -318,13 +318,25 @@ dispatches on it.
   used but not agreed; changing or confirming one removes the mark. All reefer
   machinery prices are defaults, with no source. Never present one as the
   yard's rate (plan section 13).
+- **Estimates (000334, plan section 14):** `EstimatePricing` sets every price
+  (preview, import and save); hours, rate and material from the browser count
+  only on a line marked `price_typed`. `EstimateDraftService` saves drafts.
+  `line_amount` is labour + material; `unit_price` is only derived for
+  documents. `qty` is in the measured unit, never converted to the tariff's.
+  The estimate date chooses the tariff. Changing a tariff price needs a reason.
+- **An estimate's status is written only by `EstimateLifecycleService`** (send,
+  revise, cancel, delete) **and `EstimateApprovalService`** (decisions). Only a
+  draft can be edited. Sending keeps the version whole (`estimate_versions`,
+  never changed), and any later change is *Revise*: the next version, with a
+  reason. Never show a draft to the customer. A draft may be incomplete:
+  `EstimateLineItem::sendProblems()` is checked when it is sent.
 - **An estimate is decided only through `EstimateApprovalService`** (portal and
   staff), only while `sent` or `under_review`, and its status follows from its
   lines. Work orders and invoices take only
   `EstimateLineItem::clearedForRepair()` lines, and invoices bill
   `billableAmount()`. Never filter on the estimate's status alone: a
-  `partially_approved` estimate has refused lines. `editBlocker()`,
-  `sendBlocker()` and `deleteBlocker()` say what is still allowed. The estimate
+  `partially_approved` estimate has refused lines. The lifecycle
+  service's `...Blocker()` methods say what is still allowed. The estimate
   is being redesigned: `docs/estimate-iicl-plan.md` (one release, not deployed yet).
 - `CompanySetting::current()` is cached for an hour. Run `php artisan cache:clear`
   after a migration that adds settings columns.
@@ -345,7 +357,7 @@ dispatches on it.
   (`.claude/settings.local.json`, permission allowlists) stay under `.claude/`,
   which `.gitignore` excludes. Keep `git commit`, `git push` and anything
   touching `.env` out of those allowlists.
-- Migrations are numbered `2024_01_01_000NNN_*`; the latest is 000333.
+- Migrations are numbered `2024_01_01_000NNN_*`; the latest is 000334.
   Laravel tracks migrations but not seeders, so which seeders a release needs
   comes from the release notes in `docs/deployment-seeders.md`.
 - `docs/*-plan.md` files are design records: findings, decisions, phases.
@@ -377,7 +389,8 @@ a permission and a manual UI step.
 - `docs/mr-cedex-plan.md`: M&R codes moving to IICL / CEDEX (phases 1–5);
   IICL data files and how to import a new revision in `database/data/iicl/`
 - `docs/estimate-iicl-plan.md`: the estimate redesign on the IICL model
-  (decisions, phases R0–R5; R0, the R1 survey sizes, tariff and pricing built)
+  (decisions, phases R0–R5; R0, R2 and the R1 survey sizes, tariff and pricing
+  built)
 - `docs/local-development-setup.md`: Windows and macOS setup
 - `tests/README.md`: test layers, the fixture traps in full, the coverage map
 - `SEEDER_GUIDE.md`: what the core and optional demo seeders create (local

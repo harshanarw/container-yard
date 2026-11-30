@@ -119,6 +119,7 @@ class MrCodePickerController extends Controller
     private function authorizePicker(Request $request): void
     {
         $u = $request->user();
-        abort_unless($u && ($u->can('surveys.create') || $u->can('surveys.edit')), 403);
+        abort_unless($u && collect(['surveys.create', 'surveys.edit', 'estimates.create', 'estimates.edit'])
+            ->contains(fn ($permission) => $u->can($permission)), 403);
     }
 }

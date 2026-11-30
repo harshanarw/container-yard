@@ -119,28 +119,6 @@ class EstimateSafeguardsTest extends FeatureTestCase
 
     // ── The invoice is the approved amount ──────────────────────────────────
 
-    public function test_a_price_that_disagrees_with_its_breakdown_is_refused(): void
-    {
-        $line = ['component' => 'Panel', 'repair_type' => 'repair', 'qty' => 2, 'unit_price' => 150,
-                 'labor_amount' => 60, 'material_amount' => 40, 'ancillary_amount' => 0];
-
-        $this->postEstimate(['line_items' => [$line]])->assertSessionHasErrors('line_items.0.unit_price');
-        $this->postEstimate(['line_items' => [['unit_price' => 50] + $line]])->assertSessionHasNoErrors();
-
-        // Edit applies the same check.
-        $this->put(route('estimates.update', $this->latestEstimate()), $this->payload(['line_items' => [$line]]))
-            ->assertSessionHasErrors('line_items.0.unit_price');
-    }
-
-    public function test_the_rounding_of_a_unit_price_is_not_a_disagreement(): void
-    {
-        // 100.00 ÷ 3 = 33.3333, and 1000.00 ÷ 700 = 1.4286 (x 700 = 1000.02).
-        $this->postEstimate(['line_items' => [
-            ['component' => 'A', 'repair_type' => 'repair', 'qty' => 3, 'unit_price' => 33.3333, 'labor_amount' => 100],
-            ['component' => 'B', 'repair_type' => 'repair', 'qty' => 700, 'unit_price' => 1.4286, 'labor_amount' => 1000],
-        ]])->assertSessionHasNoErrors();
-    }
-
     public function test_the_invoice_bills_the_amount_the_customer_approved(): void
     {
         [$estimate, $a] = $this->sentEstimate();
@@ -246,11 +224,13 @@ class EstimateSafeguardsTest extends FeatureTestCase
         $this->portalLine($estimate, $b, 'amended');
         $this->assertSame('returned', $estimate->fresh()->status, 'Nothing approved and one line to change.');
 
+        $this->revise($estimate);
         $this->put(route('estimates.update', $estimate), $this->payload(['line_items' => [
-            ['component' => 'Line B, cheaper', 'repair_type' => 'repair', 'qty' => 1, 'unit_price' => 80],
+            ['id' => $b->id] + $this->typedLine('Line B, cheaper', 80),
         ]]))->assertSessionHasNoErrors()->assertSessionMissing('error');
 
-        $this->assertNull($a->fresh(), 'Precondition: editing replaced the lines.');
+        $this->assertNull($a->fresh(), 'Precondition: line A was removed.');
+        $this->assertSame('Line B, cheaper', $b->fresh()?->component, 'A changed line keeps its record.');
         $record = EstimateApprovalAction::where('estimate_id', $estimate->id)->where('action', 'line_rejected')->firstOrFail();
         $this->assertNull($record->estimate_line_item_id);
         $this->assertSame('Line A', $record->line_snapshot['component']);
@@ -258,7 +238,7 @@ class EstimateSafeguardsTest extends FeatureTestCase
         $this->get(route('estimates.show', $estimate))->assertOk()->assertSee('Line A')->assertSee('USD 100.00');
     }
 
-    public function test_sending_again_keeps_decisions_mid_review_and_restarts_after_a_return(): void
+    public function test_sending_again_keeps_decisions_mid_review_and_a_return_needs_a_new_version(): void
     {
         [$estimate, $a, $b] = $this->sentEstimate();
         $this->portalLine($estimate, $a, 'rejected');
@@ -269,9 +249,13 @@ class EstimateSafeguardsTest extends FeatureTestCase
 
         $this->portalLine($estimate, $b, 'amended');
         $this->assertSame('returned', $estimate->fresh()->status);
+        $this->send($estimate)->assertSessionHas('error');
+        $this->assertSame('returned', $estimate->fresh()->status, 'The same version is not asked about twice.');
+
+        $this->revise($estimate);
         $this->send($estimate)->assertSessionHas('success');
-        $this->assertSame(['sent', 'pending', 'pending'],
-            [$estimate->fresh()->status, $a->fresh()->approval_status, $b->fresh()->approval_status], 'A new round.');
+        $this->assertSame(['sent', 2, 'pending', 'pending'], [$estimate->fresh()->status, $estimate->fresh()->version_no,
+            $a->fresh()->approval_status, $b->fresh()->approval_status], 'A new round, about version 2.');
     }
 
     public function test_an_approved_estimate_cannot_be_sent_again(): void
@@ -319,8 +303,8 @@ class EstimateSafeguardsTest extends FeatureTestCase
     {
         $survey = $this->makeSurvey(['wash_required' => true, 'wash_scope' => 'internal', 'wash_type' => 'standard']);
         [$one, $two] = [$this->makeDamage($survey, 'PAA'), $this->makeDamage($survey, 'GTA')];
-        $line = fn (Damage $d, string $name) => ['component' => $name, 'repair_type' => 'repair', 'qty' => 1, 'unit_price' => 100, 'damage_id' => $d->id];
-        $wash = ['component' => 'Internal wash', 'repair_type' => 'clean_and_treat', 'qty' => 1, 'unit_price' => 35, 'wash_scope' => 'internal'];
+        $line = fn (Damage $d, string $name) => ['damage_id' => $d->id] + $this->typedLine($name);
+        $wash = ['wash_scope' => 'internal', 'wash_type' => 'standard'] + $this->typedLine('Internal wash', 35);
 
         $this->postEstimate(['survey_id' => $survey->id, 'line_items' => [$line($one, 'One'), $line($two, 'Two'), $wash]])
             ->assertSessionHasNoErrors();
@@ -333,7 +317,7 @@ class EstimateSafeguardsTest extends FeatureTestCase
         // The import offers only what is still open ...
         $import = $this->getJson(route('estimates.import-damages', $survey) . '?currency=USD&exchange_rate=1')->assertOk();
         $this->assertSame([$two->id], collect($import->json('lines'))->pluck('damage_id')->filter()->values()->all());
-        $this->assertSame(0, $import->json('washing_count'));
+        $this->assertSame([], collect($import->json('lines'))->pluck('wash_scope')->filter()->values()->all());
         $this->assertSame(2, $import->json('already_approved'), 'One damage and the wash.');
 
         // ... and the save refuses the rest, however it got there.
@@ -360,18 +344,34 @@ class EstimateSafeguardsTest extends FeatureTestCase
 
     private function payload(array $over = []): array
     {
-        $line = fn (string $name) => [
-            'component' => $name, 'repair_type' => 'repair', 'qty' => 1, 'unit_price' => 100,
-            'repair_category_id' => RepairCategory::query()->value('id'),
-        ];
-
         return $over + [
             'container_id' => $this->container->id, 'customer_id' => $this->customer->id,
             'estimate_date' => now()->toDateString(), 'valid_until' => now()->addDays(30)->toDateString(),
             'currency' => 'USD', 'exchange_rate' => 1, 'tax_applicable' => 0, 'priority' => 'normal',
             'attach_pdf' => 0, 'attach_photos' => 0,
-            'line_items' => [$line('Line A'), $line('Line B')],
+            'line_items' => [$this->typedLine('Line A'), $this->typedLine('Line B')],
         ];
+    }
+
+    /** A complete line at a price the estimator typed. */
+    private function typedLine(string $name, float $amount = 100): array
+    {
+        $code = fn (string $type, string $code) => MrCode::where('type', $type)->where('code', $code)->value('id');
+
+        return [
+            'component' => $name, 'location_cedex' => 'RB23',
+            'component_code_id' => $code('component', 'PAA'), 'damage_code_id' => $code('damage', 'DT'),
+            'repair_code_id' => $code('repair', 'GS'),
+            'repeats' => 1, 'measure_unit' => 'nos',
+            'price_typed' => 1, 'material_amount' => $amount, 'override_reason' => 'Agreed with the customer',
+            'repair_category_id' => RepairCategory::query()->value('id'),
+        ];
+    }
+
+    private function revise(Estimate $estimate): void
+    {
+        $this->post(route('estimates.revise', $estimate), ['revision_reason' => 'Customer asked for changes'])
+            ->assertSessionHasNoErrors()->assertSessionHas('success');
     }
 
     private function postEstimate(array $over = []): \Illuminate\Testing\TestResponse

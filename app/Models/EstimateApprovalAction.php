@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 class EstimateApprovalAction extends Model
 {
     protected $fillable = [
-        'estimate_id', 'estimate_line_item_id', 'line_snapshot', 'action',
+        'estimate_id', 'version_no', 'estimate_line_item_id', 'line_snapshot', 'action',
         'amended_amount', 'notes', 'actioned_by', 'performed_by_email',
         'approver_name', 'approver_designation', 'ip_address', 'user_agent',
     ];

@@ -57,7 +57,7 @@ class MrPricingWiringTest extends FeatureTestCase
         $this->assertNotNull($line);
         $this->assertGreaterThan(0, (float) $line['unit_price'], 'Sectioning must be priced from the tariff.');
         $this->assertNotNull($line['charge_code_id'], 'The line must carry a charge code.');
-        $this->assertTrue($line['_tariff_matched']);
+        $this->assertSame('tariff', $line['price_source']);
     }
 
     public function test_a_combo_the_tariff_does_not_have_is_flagged_not_priced(): void
@@ -66,9 +66,9 @@ class MrPricingWiringTest extends FeatureTestCase
 
         $line = $this->importLine($this->surveyWithDamage('PAA', 'CK', 'SN'));
 
-        $this->assertFalse($line['_tariff_matched']);
+        $this->assertSame('none', $line['price_source']);
         $this->assertEqualsWithDelta(0, (float) $line['unit_price'], 0.0001);
-        $this->assertStringContainsString('no item for this component and repair', $line['_unit_note']);
+        $this->assertStringContainsString('no item for this component and repair', $line['price_note']);
     }
 
     public function test_a_component_resolves_to_a_repair_category(): void

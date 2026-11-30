@@ -8,6 +8,7 @@ use App\Mail\EstimateApprovalReceivedMail;
 use App\Models\CompanySetting;
 use App\Models\Document;
 use App\Exceptions\EstimateRefused;
+use App\Models\Estimate;
 use App\Models\EstimateLineItem;
 use App\Models\Survey;
 use App\Models\InternalNotificationEmail;
@@ -15,6 +16,7 @@ use App\Models\PortalToken;
 use App\Services\ConfiguredMailer;
 use App\Services\EstimateApprovalService;
 use App\Services\NotificationService;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 
 class PortalEstimateController extends Controller
@@ -25,6 +27,17 @@ class PortalEstimateController extends Controller
 
         if (!$pt || !$pt->isValid()) {
             abort(403, 'This link has expired or is no longer valid.');
+        }
+
+        // A draft is still being written (or revised), so it is not shown. A
+        // decision on one is refused by EstimateApprovalService.
+        $estimate = $pt->tokenable;
+        if ($estimate instanceof Estimate && $estimate->status === 'draft'
+            && (request()->isMethod('GET') || request()->routeIs('portal.estimate.upload-signed'))) {
+            throw new HttpResponseException(response()->view('portal.estimate.unavailable', [
+                'estimate' => $estimate,
+                'company'  => CompanySetting::current(),
+            ]));
         }
 
         $pt->markAccessed();

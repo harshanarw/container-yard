@@ -115,8 +115,8 @@ class SurveyDimensionsTest extends FeatureTestCase
         $same = ['qty', 'measure_unit', 'unit_price', 'labor_amount', 'material_amount'];
         $this->assertSame(array_intersect_key($no, array_flip($same)), array_intersect_key($yes, array_flip($same)));
         $this->assertEqualsWithDelta(10, $yes['qty'], 0.001);
-        $this->assertSame('2 × 5 SQFT (2.5 × 2 ft) = 10 SQFT', $yes['_survey_size']);
-        $this->assertSame('2 × 5 SQFT = 10 SQFT', $no['_survey_size']);
+        $this->assertSame('2 × 5 SQFT (2.5 × 2 ft) = 10 SQFT', $yes['_survey']);
+        $this->assertSame('2 × 5 SQFT = 10 SQFT', $no['_survey']);
     }
 
     // ── Changing the choice ─────────────────────────────────────────────────

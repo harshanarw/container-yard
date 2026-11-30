@@ -47,7 +47,7 @@ class ResetTransactions extends Command
         // Surveys / damage
         'survey_photos', 'survey_checklists', 'damages', 'surveys',
         // Estimates / work orders / repair
-        'estimate_approval_actions', 'estimate_line_items', 'estimates',
+        'estimate_approval_actions', 'estimate_versions', 'estimate_line_items', 'estimates',
         'work_order_lines', 'work_orders', 'repair_invoice_lines', 'repair_invoices',
         // Invoices (AR/AP) + settlements
         'storage_invoice_details', 'storage_invoices',

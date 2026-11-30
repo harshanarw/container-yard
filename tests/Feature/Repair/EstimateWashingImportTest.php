@@ -51,15 +51,12 @@ class EstimateWashingImportTest extends FeatureTestCase
         $res = $this->import($this->washingSurvey('both'));
         $res->assertOk();
 
-        $this->assertSame(0, $res->json('damage_count'));
-        $this->assertSame(2, $res->json('washing_count'));
-
-        $wash = collect($res->json('lines'))->where('_washing', true);
-        $this->assertCount(2, $wash);
+        $wash = collect($res->json('lines'));
+        $this->assertCount(2, $wash, 'No damages, so only the washing.');
         $this->assertEqualsCanonicalizing(['internal', 'external'], $wash->pluck('wash_scope')->all());
         // Seeded standard rates → priced, tariff matched, marked as washing repair type.
         $this->assertTrue($wash->every(fn ($l) => (float) $l['unit_price'] > 0));
-        $this->assertTrue($wash->every(fn ($l) => $l['_tariff_matched'] === true));
+        $this->assertTrue($wash->every(fn ($l) => $l['price_source'] === 'washing'));
         $this->assertTrue($wash->every(fn ($l) => $l['repair_type'] === 'clean_and_treat'));
 
         // Phase 3: washing rolls up under the Cleaning & Treatment (CLN) category.
@@ -75,8 +72,7 @@ class EstimateWashingImportTest extends FeatureTestCase
         $res = $this->import($this->washingSurvey('internal'));
         $res->assertOk();
 
-        $this->assertSame(1, $res->json('washing_count'));
-        $wash = collect($res->json('lines'))->where('_washing', true);
+        $wash = collect($res->json('lines'));
         $this->assertCount(1, $wash);
         $this->assertSame('internal', $wash->first()['wash_scope']);
     }
@@ -89,11 +85,10 @@ class EstimateWashingImportTest extends FeatureTestCase
         $res = $this->import($this->washingSurvey('external', 'degas'));
         $res->assertOk();
 
-        $this->assertSame(1, $res->json('washing_count'));
-        $line = collect($res->json('lines'))->firstWhere('_washing', true);
-        $this->assertNotNull($line);
+        $this->assertCount(1, $res->json('lines'));
+        $line = $res->json('lines.0');
         $this->assertSame(0.0, (float) $line['unit_price']);
-        $this->assertFalse($line['_tariff_matched']);
+        $this->assertSame('none', $line['price_source']);
         $this->assertNull($line['washing_tariff_id']);
     }
 }

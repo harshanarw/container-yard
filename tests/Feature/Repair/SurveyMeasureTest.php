@@ -127,14 +127,11 @@ class SurveyMeasureTest extends FeatureTestCase
     {
         $line = $this->importOne('PAA', 'GS', 'lft', 2);
 
-        $this->assertSame('inches', $line['measure_unit']);
-        $this->assertEqualsWithDelta(24, $line['qty'], 0.0001);
+        $this->assertSame('lft', $line['measure_unit'], 'The line keeps what was surveyed.');
+        $this->assertEqualsWithDelta(2, $line['qty'], 0.0001);
         $this->assertEqualsWithDelta(48.00, $line['qty'] * $line['unit_price'], 0.01);
-        $this->assertStringContainsString('Measured 2 LFT, priced as 24 IN', $line['_unit_note']);
-
-        // The screen shows what the surveyor recorded beside the converted quantity.
-        $this->assertEqualsWithDelta(2, $line['_survey_qty'], 0.0001);
-        $this->assertSame('lft', $line['_survey_unit']);
+        $this->assertStringContainsString('Measured 2 LFT, priced as 24 IN', $line['price_note']);
+        $this->assertSame('2 LFT', $line['_survey']);
     }
 
     public function test_a_unit_mismatch_is_flagged_not_guessed(): void
@@ -142,8 +139,8 @@ class SurveyMeasureTest extends FeatureTestCase
         $line = $this->importOne('CMA', 'GS', 'lft', 3);
 
         $this->assertEqualsWithDelta(0, $line['unit_price'], 0.0001);
-        $this->assertFalse($line['_tariff_matched']);
-        $this->assertStringContainsString('priced per SQFT', $line['_unit_note']);
+        $this->assertSame('none', $line['price_source']);
+        $this->assertStringContainsString('priced per SQFT', $line['price_note']);
     }
 
     // ── Fixtures ────────────────────────────────────────────────────────────

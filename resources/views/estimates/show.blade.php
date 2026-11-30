@@ -26,23 +26,17 @@
         'urgent'   => 'Urgent (3–5 days)',
         'critical' => 'Critical (Next day)',
     ];
-    $lineStatusColors = [
-        'pending'  => 'secondary',
-        'approved' => 'success',
-        'rejected' => 'danger',
-        'amended'  => 'warning',
-    ];
     $actionLabels = [
         'submitted'          => ['label' => 'Submitted to owner',    'icon' => 'bi-send',           'color' => 'info'],
         'line_approved'      => ['label' => 'Line approved',         'icon' => 'bi-check',          'color' => 'success'],
         'line_rejected'      => ['label' => 'Line rejected',         'icon' => 'bi-x',              'color' => 'danger'],
-        'line_amended'       => ['label' => 'Line amended',          'icon' => 'bi-pencil',         'color' => 'warning'],
+        'line_amended'       => ['label' => 'Line sent back',          'icon' => 'bi-pencil',         'color' => 'warning'],
         'partially_approved' => ['label' => 'Partially approved',    'icon' => 'bi-check-all',      'color' => 'warning'],
         'fully_approved'     => ['label' => 'Fully approved',        'icon' => 'bi-check-circle',   'color' => 'success'],
         'returned'           => ['label' => 'Returned for amendment','icon' => 'bi-arrow-return-left','color' => 'dark'],
     ];
     $canSend = $can['send'];
-    $isResend = in_array($estimate->status, ['sent','under_review','returned','rejected']);
+    $isResend = $estimate->status !== 'draft';
 @endphp
 
 <div class="page-header d-flex align-items-center justify-content-between">
@@ -68,6 +62,13 @@
         <a href="{{ route('estimates.edit', $estimate) }}" class="btn btn-primary btn-sm">
             <i class="bi bi-pencil me-1"></i>Edit
         </a>
+        @endif
+        @endcan
+        @can('estimates.edit')
+        @if($can['revise'])
+        <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#reviseModal">
+            <i class="bi bi-arrow-repeat me-1"></i>Revise
+        </button>
         @endif
         @endcan
         @if($hasUnassignedLines)
@@ -99,30 +100,27 @@
     </div>
 </div>
 
-@if(session('success'))
-<div class="alert alert-success alert-dismissible fade show py-2 small" role="alert">
-    <i class="bi bi-check-circle me-1"></i>{{ session('success') }}
-    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-</div>
-@endif
-@if(session('error'))
-<div class="alert alert-danger alert-dismissible fade show py-2 small" role="alert">
-    <i class="bi bi-exclamation-circle me-1"></i>{{ session('error') }}
-    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-</div>
-@endif
-
 @if($estimate->status === 'rejected' && $estimate->rejected_reason)
 <div class="alert alert-danger py-2 small">
     <i class="bi bi-x-circle me-1"></i><strong>Rejection Reason:</strong> {{ $estimate->rejected_reason }}
 </div>
 @endif
 
-@if($estimate->parentEstimate)
+@if($estimate->status === 'cancelled')
 <div class="alert alert-secondary py-2 small">
-    <i class="bi bi-arrow-return-right me-1"></i>This is a revision of
-    <a href="{{ route('estimates.show', $estimate->parentEstimate) }}" class="fw-semibold">{{ $estimate->parentEstimate->estimate_no }}</a>
-    (v{{ $estimate->parentEstimate->version_no ?? 1 }})
+    <i class="bi bi-slash-circle me-1"></i><strong>Cancelled:</strong> {{ $estimate->cancel_reason ?? '-' }}
+</div>
+@endif
+@if($estimate->status === 'draft' && $estimate->version_no > 1)
+<div class="alert alert-info py-2 small">
+    <i class="bi bi-arrow-repeat me-1"></i>Version {{ $estimate->version_no }} is being prepared, and the customer cannot see it yet.
+    <strong>Why:</strong> {{ $estimate->revision_reason }}
+</div>
+@endif
+@if($problems)
+<div class="alert alert-warning py-2 small">
+    <div class="fw-semibold"><i class="bi bi-exclamation-triangle me-1"></i>To complete before sending:</div>
+    <ul class="mb-0">@foreach($problems as $problem)<li>{{ $problem }}</li>@endforeach</ul>
 </div>
 @endif
 
@@ -205,137 +203,10 @@
                 <i class="bi bi-list-ul me-2 text-primary"></i>Repair Line Items
             </div>
             <div class="card-body p-0">
-                <div class="table-responsive">
-                    <table class="table align-middle mb-0">
-                        <thead class="table-light">
-                            <tr>
-                                <th class="ps-3">#</th>
-                                <th>Component / Location</th>
-                                <th>Repair Type</th>
-                                <th class="text-end">Qty</th>
-                                <th class="text-end">Unit Price</th>
-                                <th class="text-end text-primary">Labour Hrs</th>
-                                <th class="text-end text-primary">Labour Cost</th>
-                                <th class="text-end text-success">Materials</th>
-                                @if($estimate->tax_applicable)<th class="text-center">Tax</th>@endif
-                                <th class="text-end">Amount</th>
-                                <th class="text-center pe-3">Approval</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach($estimate->lineItems as $i => $item)
-                            <tr>
-                                <td class="ps-3 text-muted small">{{ $i + 1 }}</td>
-                                <td class="small">{{ $item->component }}</td>
-                                <td class="small">{{ ucfirst(str_replace('_', ' ', $item->repair_type)) }}</td>
-                                <td class="text-end small">{{ $item->qty }}</td>
-                                <td class="text-end small">{{ number_format($item->unit_price, 2) }}</td>
-                                <td class="text-end small">
-                                    @if($item->std_labor_hours > 0)
-                                        <span class="fw-semibold text-primary">{{ number_format($item->std_labor_hours, 2) }}</span>
-                                        <span class="text-muted" style="font-size:.75rem;">hrs</span>
-                                    @else
-                                        <span class="text-muted">-</span>
-                                    @endif
-                                </td>
-                                <td class="text-end small">
-                                    @if($item->labor_amount > 0)
-                                        <span class="text-primary">{{ number_format($item->labor_amount, 2) }}</span>
-                                    @else
-                                        <span class="text-muted">-</span>
-                                    @endif
-                                </td>
-                                <td class="text-end small">
-                                    @if($item->material_amount > 0)
-                                        <span class="text-success fw-semibold">{{ number_format($item->material_amount, 2) }}</span>
-                                        @if($item->ancillary_amount > 0)
-                                            <div class="text-muted" style="font-size:.72rem;" title="Ancillary">+{{ number_format($item->ancillary_amount, 2) }}</div>
-                                        @endif
-                                    @elseif($item->ancillary_amount > 0)
-                                        <span class="text-muted small">{{ number_format($item->ancillary_amount, 2) }}</span>
-                                    @else
-                                        <span class="text-muted">-</span>
-                                    @endif
-                                </td>
-                                @if($estimate->tax_applicable)
-                                <td class="text-center small">
-                                    @if($item->taxCode)
-                                        <span class="badge bg-light text-dark border" title="{{ $item->taxCode->description ?? '' }}">{{ $item->taxCode->code }}</span>
-                                        @php
-                                            $t1 = (float) ($item->tax1_rate ?? 0);
-                                            $t2 = (float) ($item->tax2_rate ?? 0);
-                                            $fmtPct = fn ($v) => rtrim(rtrim(number_format($v, 2), '0'), '.');
-                                        @endphp
-                                        @if($t1 > 0 || $t2 > 0)
-                                            <div class="text-muted" style="font-size:.66rem; white-space:nowrap;">
-                                                @if($t1 > 0)SSCL {{ $fmtPct($t1) }}%@endif
-                                                @if($t1 > 0 && $t2 > 0) · @endif
-                                                @if($t2 > 0)VAT {{ $fmtPct($t2) }}%@endif
-                                            </div>
-                                        @endif
-                                    @else
-                                        <span class="text-muted">-</span>
-                                    @endif
-                                </td>
-                                @endif
-                                <td class="text-end fw-semibold small">
-                                    {{ $estimate->currency }} {{ number_format($item->line_amount, 2) }}
-                                </td>
-                                <td class="text-center pe-3">
-                                    @php $las = $item->approval_status ?? 'pending'; @endphp
-                                    <span class="badge bg-{{ $lineStatusColors[$las] ?? 'secondary' }}">
-                                        {{ ucfirst($las) }}
-                                    </span>
-                                </td>
-                            </tr>
-                            @endforeach
-                        </tbody>
-                        @php $footColspan = $estimate->tax_applicable ? 9 : 8; @endphp
-                        <tfoot class="table-light">
-                            <tr>
-                                <td colspan="{{ $footColspan }}" class="text-end fw-semibold pe-3">Subtotal:</td>
-                                <td class="text-end fw-semibold pe-3">
-                                    {{ $estimate->currency }} {{ number_format($estimate->subtotal, 2) }}
-                                </td>
-                            </tr>
-                            @if($estimate->tax_applicable)
-                                @if($estimate->sscl_amount > 0)
-                                <tr>
-                                    <td colspan="{{ $footColspan }}" class="text-end pe-3 text-muted">SSCL:</td>
-                                    <td class="text-end pe-3">{{ $estimate->currency }} {{ number_format($estimate->sscl_amount, 2) }}</td>
-                                </tr>
-                                @endif
-                                @if($estimate->vat_amount > 0)
-                                <tr>
-                                    <td colspan="{{ $footColspan }}" class="text-end pe-3 text-muted">VAT:</td>
-                                    <td class="text-end pe-3">{{ $estimate->currency }} {{ number_format($estimate->vat_amount, 2) }}</td>
-                                </tr>
-                                @endif
-                                @if($estimate->sscl_amount <= 0 && $estimate->vat_amount <= 0)
-                                <tr>
-                                    <td colspan="{{ $footColspan }}" class="text-end fw-semibold pe-3">Tax:</td>
-                                    <td class="text-end fw-semibold pe-3">
-                                        {{ $estimate->currency }} {{ number_format($estimate->tax_amount, 2) }}
-                                    </td>
-                                </tr>
-                                @endif
-                            @else
-                            <tr>
-                                <td colspan="{{ $footColspan }}" class="text-end pe-3">
-                                    <span class="badge bg-secondary-subtle text-secondary border">Tax Exempt</span>
-                                </td>
-                                <td></td>
-                            </tr>
-                            @endif
-                            <tr class="table-primary">
-                                <td colspan="{{ $footColspan }}" class="text-end fw-bold pe-3 fs-6">TOTAL:</td>
-                                <td class="text-end fw-bold pe-3 fs-6">
-                                    {{ $estimate->currency }} {{ number_format($estimate->grand_total, 2) }}
-                                </td>
-                            </tr>
-                        </tfoot>
-                    </table>
-                </div>
+                @include('estimates._lines', [
+                    'totals' => $estimate->only(['subtotal', 'sscl_amount', 'vat_amount', 'grand_total']),
+                    'currency' => $estimate->currency, 'taxable' => $estimate->tax_applicable,
+                ])
             </div>
         </div>
 
@@ -446,7 +317,7 @@
                         </span>
                     </div>
                     <div class="flex-grow-1 small">
-                        <div class="fw-semibold">{{ $am['label'] }}
+                        <div class="fw-semibold">@if($estimate->version_no > 1 && $action->version_no)<span class="badge bg-secondary">v{{ $action->version_no }}</span> @endif{{ $am['label'] }}
                             @if($action->line_snapshot)
                                 {{-- As decided: the line itself may have been replaced since. --}}
                                 <span class="text-muted">- {{ $action->line_snapshot['component'] ?? '' }}
@@ -537,18 +408,18 @@
         <div class="card content-card mb-3 {{ $isResend ? 'border-warning' : 'border-primary' }}">
             <div class="card-header {{ $isResend ? 'bg-warning-subtle' : 'bg-primary-subtle' }}">
                 <i class="bi bi-send me-2 text-primary"></i>
-                {{ $isResend ? 'Re-send to Owner' : 'Send to Owner' }}
-                @if($isResend)
-                    <span class="badge bg-warning text-dark ms-1">Creates v{{ ($estimate->version_no ?? 1) + 1 }}</span>
-                @endif
+                {{ $isResend ? 'Send the Link Again' : 'Send to Owner' }}
             </div>
             <div class="card-body">
                 <form method="POST" action="{{ route('estimates.send', $estimate) }}">
                     @csrf
+                    @if($isResend)
+                    <p class="small text-muted">This is the same version with a new link. Any decisions already made are kept. To change the estimate, use Revise.</p>
+                    @endif
                     <div class="mb-3">
                         <label class="form-label fw-semibold small">To (Recipients) <span class="text-danger">*</span></label>
                         <textarea name="send_to_email" class="form-control form-control-sm" rows="2"
-                                  placeholder="owner@example.com&#10;another@example.com" required
+                                  placeholder="owner@example.com&#10;another@example.com" required maxlength="255"
                                   style="resize:vertical;">{{ old('send_to_email', $defaultSendToEmail) }}</textarea>
                         <div class="form-text">The first address receives the portal approval link. Separate multiple addresses with a comma, semicolon, or new line.</div>
                     </div>
@@ -569,10 +440,28 @@
                         <input type="number" name="expiry_days" class="form-control form-control-sm"
                                value="30" min="1" max="365">
                     </div>
-                    <button type="submit" class="btn btn-{{ $isResend ? 'warning' : 'primary' }} btn-sm w-100">
+                    @if($defaults)
+                    <div class="alert alert-warning py-2 px-2 small mb-3">
+                        <div class="mb-1"><i class="bi bi-exclamation-triangle me-1"></i>The yard has not agreed {{ $defaults }}. Only the tariff's default is used.</div>
+                        <div class="form-check mb-0">
+                            <input class="form-check-input" type="checkbox" name="confirm_defaults" id="confirmDefaults" value="1" required>
+                            <label class="form-check-label" for="confirmDefaults">I have checked them and want to send this estimate.</label>
+                        </div>
+                    </div>
+                    @endif
+                    <button type="submit" class="btn btn-{{ $isResend ? 'warning' : 'primary' }} btn-sm w-100" @disabled($problems)>
                         <i class="bi bi-send me-1"></i>
-                        {{ $isResend ? 'Re-send & Increment Version' : 'Send Estimate to Owner' }}
+                        {{ $isResend ? 'Send the Link Again' : 'Send Estimate to Owner' }}
                     </button>
+                    @unless($isResend)
+                    {{-- No e-mail: the To address is not needed for this button. --}}
+                    <button type="submit" name="without_email" value="1" class="btn btn-outline-secondary btn-sm w-100 mt-2" @disabled($problems)
+                            onclick="this.form.elements.send_to_email.required = false"
+                            title="Marks the estimate as sent. You then copy the portal link below and share it yourself.">
+                        <i class="bi bi-link-45deg me-1"></i>Mark as Sent (no e-mail)
+                    </button>
+                    @endunless
+                    @if($problems)<div class="form-text">Complete the points at the top of the page first.</div>@endif
                 </form>
 
                 {{-- Inline customer recipient shortcut (Phase 4) --}}
@@ -647,6 +536,9 @@
                     </form>
                 </div>
                 @endcan
+                @if($estimate->status === 'draft')
+                <div class="text-muted small mt-2"><i class="bi bi-info-circle me-1"></i>The customer sees the estimate here once it is sent. Until then the link only says it is not ready.</div>
+                @endif
                 <div class="mt-2">
                     <div class="text-muted small mb-1">Portal URL</div>
                     <div class="input-group input-group-sm">
@@ -736,26 +628,26 @@
             </div>
         </div>
 
-        <!-- Revisions -->
-        @if($estimate->revisions && $estimate->revisions->count())
+        <!-- Versions: each one as it was sent -->
+        @if($estimate->versions->isNotEmpty())
         <div class="card content-card mb-3">
-            <div class="card-header">
-                <i class="bi bi-arrow-repeat me-2 text-primary"></i>Revisions
-            </div>
-            <div class="card-body p-0">
-                <ul class="list-group list-group-flush">
-                    @foreach($estimate->revisions as $rev)
-                    <li class="list-group-item d-flex justify-content-between align-items-center py-2 small">
-                        <a href="{{ route('estimates.show', $rev) }}" class="text-decoration-none fw-semibold">
-                            {{ $rev->estimate_no }} <span class="text-muted">v{{ $rev->version_no }}</span>
-                        </a>
-                        <span class="badge bg-{{ $statusColors[$rev->status] ?? 'secondary' }}">
-                            {{ ucfirst(str_replace('_',' ',$rev->status)) }}
-                        </span>
-                    </li>
-                    @endforeach
-                </ul>
-            </div>
+            <div class="card-header"><i class="bi bi-arrow-repeat me-2 text-primary"></i>Versions Sent</div>
+            <ul class="list-group list-group-flush">
+                @foreach($estimate->versions as $version)
+                @php [$outcome, $outcomeColour] = $version->outcomeBadge(); @endphp
+                <li class="list-group-item py-2 small">
+                    <div class="d-flex justify-content-between align-items-center gap-2">
+                        <a href="{{ route('estimates.version', [$estimate, $version->version_no]) }}" class="fw-semibold text-decoration-none">
+                            Version {{ $version->version_no }}</a>
+                        <span class="badge bg-{{ $outcomeColour }}">{{ $outcome }}</span>
+                    </div>
+                    <div class="text-muted">
+                        {{ $version->currency }} {{ number_format($version->grand_total, 2) }} · sent {{ $version->sent_at?->format('d M Y H:i') }}
+                    </div>
+                    @if($version->reason)<div class="text-muted">{{ $version->reason }}</div>@endif
+                </li>
+                @endforeach
+            </ul>
         </div>
         @endif
 
@@ -773,11 +665,48 @@
                 <i class="bi bi-trash me-1"></i>Delete Estimate
             </button>
         </form>
+        @elseif($can['cancel'])
+        <button type="button" class="btn btn-outline-danger btn-sm w-100" data-bs-toggle="modal" data-bs-target="#cancelModal">
+            <i class="bi bi-slash-circle me-1"></i>Cancel Estimate
+        </button>
         @endif
         @endcan
 
     </div>
 </div>
+
+@foreach([
+    ['revise', 'estimates.edit', 'revision_reason', 'Revise', 'btn-primary', 'Make version ' . ($estimate->version_no + 1),
+     'Version ' . $estimate->version_no . ' is kept as it was sent, with any decisions. Until you send the new version, the customer\'s link only says it is being revised.',
+     'Why is it being changed?'],
+    ['cancel', 'estimates.delete', 'cancel_reason', 'Cancel', 'btn-danger', 'Cancel Estimate',
+     'The customer\'s link stops working. Versions already sent can still be viewed here.', 'Why is it cancelled?'],
+] as [$action, $permission, $name, $heading, $button, $submit, $explain, $ask])
+@can($permission)
+@if($can[$action])
+<div class="modal fade" id="{{ $action }}Modal" tabindex="-1" aria-labelledby="{{ $action }}ModalTitle">
+    <div class="modal-dialog">
+        <form method="POST" action="{{ route('estimates.' . $action, $estimate) }}" class="modal-content">
+            @csrf
+            <div class="modal-header">
+                <h5 class="modal-title" id="{{ $action }}ModalTitle">{{ $heading }} {{ $estimate->estimate_no }}</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p class="small text-muted">{{ $explain }}</p>
+                <label class="form-label fw-semibold" for="{{ $name }}">{{ $ask }} <span class="text-danger">*</span></label>
+                <textarea name="{{ $name }}" id="{{ $name }}" class="form-control" rows="3" maxlength="500" required></textarea>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                <button type="submit" class="btn {{ $button }}">{{ $submit }}</button>
+            </div>
+        </form>
+    </div>
+</div>
+@endif
+@endcan
+@endforeach
 
 {{-- Reject Modal --}}
 @can('estimates.approve')

@@ -18,13 +18,13 @@ class Estimate extends Model
     public const REPAIRABLE_STATUSES = ['approved', 'partially_approved'];
 
     protected $fillable = [
-        'estimate_no', 'version_no', 'parent_estimate_id', 'yard_job_id',
+        'estimate_no', 'version_no', 'revision_reason', 'parent_estimate_id', 'yard_job_id',
         'survey_id', 'container_id', 'equipment_type_id', 'container_no', 'customer_id',
         'size', 'type_code', 'estimate_date', 'valid_until', 'currency', 'exchange_rate', 'priority',
         'tax_applicable',
         'status', 'scope_of_work', 'terms', 'subtotal', 'sscl_amount', 'vat_amount',
         'tax_percentage', 'tax_amount', 'grand_total', 'send_to_email', 'send_cc_email', 'email_message', 'attach_pdf',
-        'attach_photos', 'created_by', 'updated_by', 'approved_by', 'approved_date', 'rejected_reason',
+        'attach_photos', 'created_by', 'updated_by', 'approved_by', 'approved_date', 'rejected_reason', 'cancel_reason',
         'sent_at',
     ];
 
@@ -69,6 +69,18 @@ class Estimate extends Model
     public function lineItems()
     {
         return $this->hasMany(EstimateLineItem::class);
+    }
+
+    /** The lines in the order they are shown. */
+    public function orderedLines()
+    {
+        return $this->lineItems()->orderBy('line_no')->orderBy('id');
+    }
+
+    /** Each version as it was sent, newest first. */
+    public function versions()
+    {
+        return $this->hasMany(EstimateVersion::class)->orderByDesc('version_no');
     }
 
     public function approvalActions()

@@ -1,0 +1,581 @@
+{{-- The estimate's lines (estimates/form). Include inside the page script,
+     after surveys/_location_js and surveys/_codes_js.
+
+     Prices come only from the server (estimates.price). Hours, rate and
+     material can be edited only after "Change price" (price_typed = 1), and
+     then they are the estimator's. A typed amount follows the currency: its
+     USD value is kept and converted, so editing the rate never adds up. --}}
+    const URLS = {
+        price: @json(route('estimates.price')),
+        items: @json(route('estimates.tariff-items')),
+        washing: @json(route('estimates.washing-rows')),
+        fx: @json(route('estimates.exchange-rate')),
+        importLines: {!! \Illuminate\Support\Js::from($survey ? route('estimates.import-damages', $survey) : null) !!},
+    };
+    const ESTIMATE_ID = @json($estimate?->id);
+    const CSRF = document.querySelector('meta[name="csrf-token"]').content;
+    const UNITS = @json(array_intersect_key(\App\Support\MeasureUnit::SHORT, \App\Support\MeasureUnit::CHOICES));
+    const CHARGES = @json($chargeCodes);
+    const TAXES = @json($taxCodes);
+    const CATEGORIES = @json($categories);
+    const ERRORS = @json($errors->keys());
+
+    const form  = document.getElementById('estimateForm');
+    const table = document.getElementById('lineTable');
+    const foot  = table.tFoot;
+    const $id   = id => document.getElementById(id);
+    const esc   = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const money = v => (Number(v) || 0).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    const num   = v => String(+(Number(v) || 0).toFixed(2));
+    const cents = v => (Number(v) || 0).toFixed(2);
+    const yes   = v => v === true || v === 1 || v === '1';
+    const lines = () => [...table.querySelectorAll('tbody.est-line')];
+    const field = (line, name) => line.querySelector(`[name$="[${name}]"]`);
+    const hasValue = v => v !== null && v !== undefined && v !== '';
+
+    const getJson = (url, params) => fetch(url + '?' + new URLSearchParams(params), { headers: { Accept: 'application/json' } })
+        .then(r => r.ok ? r.json() : Promise.reject(r));
+    const basis = () => ({
+        container_id: form.elements.container_id.value,
+        customer_id: form.elements.customer_id.value,
+        estimate_date: $id('estimateDate').value,
+        currency: $id('estimateCurrency').value,
+        exchange_rate: $id('estimateExchangeRate').value,
+        tax_applicable: $id('taxApplicable').value,
+    });
+
+    // USD to the estimate currency; null while a needed rate is missing.
+    function factor() {
+        if ($id('estimateCurrency').value === 'USD') return 1;
+        const rate = parseFloat($id('estimateExchangeRate').value);
+        return rate > 0 && Math.abs(rate - 1) > 1e-7 ? rate : null;
+    }
+
+    // ── One line ─────────────────────────────────────────────────────────────
+    let nextIndex = 0;
+
+    function options(list, selected, label, blank) {
+        return `<option value="">${esc(blank)}</option>` + list.map(o =>
+            `<option value="${o.id}"${String(o.id) === String(selected ?? '') ? ' selected' : ''}>${esc(label(o))}</option>`).join('');
+    }
+
+    function addLine(data = {}) {
+        const i = nextIndex++;
+        const n = name => `line_items[${i}][${name}]`;
+        const hidden = name => `<input type="hidden" name="${n(name)}" value="${esc(data[name])}">`;
+        const unit = data.measure_unit || 'nos';
+        const line = document.createElement('tbody');
+        line.className = 'est-line';
+        line.innerHTML = `
+            <tr class="line-main">
+                <td class="ps-2 text-muted small line-no"></td>
+                <td>${CedexLoc.cell(n('location_cedex'), '')}
+                    ${['id', 'damage_id', 'material_code_id', 'mr_tariff_item_id', 'wash_scope', 'wash_type'].map(hidden).join('')}
+                    <input type="hidden" name="${n('item_chosen')}" value="${yes(data.item_chosen) ? 1 : 0}">
+                    <input type="hidden" name="${n('price_typed')}" value="${yes(data.price_typed) ? 1 : 0}">
+                </td>
+                <td>${McPick.sel(n('component_code_id'), 'component')}</td>
+                <td>${McPick.sel(n('damage_code_id'), 'damage')}</td>
+                <td>${McPick.sel(n('repair_code_id'), 'repair')}</td>
+                <td><input type="number" name="${n('repeats')}" class="form-control form-control-sm" value="${esc(data.repeats || 1)}" min="1" max="999" step="1" aria-label="How many"></td>
+                <td><div class="line-size">
+                    <input type="number" name="${n('size')}" class="form-control form-control-sm" value="${hasValue(data.size) ? esc(num(data.size)) : ''}" min="0" step="0.01" placeholder="each" aria-label="Size of one">
+                    <select name="${n('measure_unit')}" class="form-select form-select-sm" aria-label="Unit">
+                        ${Object.entries(UNITS).map(([k, l]) => `<option value="${k}"${k === unit ? ' selected' : ''}>${l}</option>`).join('')}
+                    </select></div></td>
+                <td><input type="number" name="${n('std_labor_hours')}" class="form-control form-control-sm line-price" value="${esc(num(data.std_labor_hours))}" min="0" step="0.01" aria-label="Hours"></td>
+                <td><input type="number" name="${n('labor_rate')}" class="form-control form-control-sm line-price" value="${cents(data.labor_rate)}" min="0" step="0.01" aria-label="Labour rate per hour"></td>
+                <td><input type="number" name="${n('material_amount')}" class="form-control form-control-sm line-price" value="${cents(data.material_amount)}" min="0" step="0.01" aria-label="Material"></td>
+                <td class="text-end fw-semibold line-total">-</td>
+                <td class="pe-2"><button type="button" class="btn btn-sm btn-outline-danger remove-line" title="Remove this line"><i class="bi bi-trash"></i></button></td>
+            </tr>
+            <tr class="line-more"><td></td><td colspan="11">
+                <div class="line-extra">
+                    <div><label>Description</label><input type="text" name="${n('component')}" class="form-control form-control-sm" maxlength="255" value="${esc(data.component)}" placeholder="From the component"></div>
+                    <div><label>Charge code</label><select name="${n('charge_code_id')}" class="form-select form-select-sm">${options(CHARGES, data.charge_code_id, c => `${c.code} - ${c.description}`, '- none -')}</select></div>
+                    <div class="tax-col"><label>Tax code</label><select name="${n('tax_code_id')}" class="form-select form-select-sm">${options(TAXES, data.tax_code_id, t => `${t.code} (SSCL ${num(t.tax1_rate)}% + VAT ${num(t.tax2_rate)}%)`, '- none -')}</select></div>
+                    <div><label>Work category</label><select name="${n('repair_category_id')}" class="form-select form-select-sm">${options(CATEGORIES, data.repair_category_id, c => c.name, 'Automatic')}</select></div>
+                </div>
+                <div class="line-info mt-1 d-flex flex-wrap align-items-center gap-2">
+                    <span class="line-source"></span>
+                    <button type="button" class="btn btn-outline-success choose-item${data.wash_scope ? ' d-none' : ''}">Choose item</button>
+                    <button type="button" class="btn btn-outline-secondary match-item d-none" title="Go back to the item that matches the codes">Match by codes</button>
+                    <button type="button" class="btn btn-outline-secondary type-price"></button>
+                    ${data._survey ? `<span class="text-muted">Surveyed ${esc(data._survey)}</span>` : ''}
+                </div>
+                <div class="line-note line-info text-warning-emphasis"></div>
+                ${data._answer ? `<div class="line-note line-info text-danger-emphasis"><i class="bi bi-chat-left-text me-1"></i>Customer, last version: ${esc(data._answer)}</div>` : ''}
+                <div class="line-reason d-none mt-1">
+                    <input type="text" name="${n('override_reason')}" class="form-control form-control-sm" maxlength="255" value="${esc(data.override_reason)}">
+                </div>
+                <div class="line-problems line-info text-muted"></div>
+            </td></tr>`;
+        table.insertBefore(line, foot);
+
+        McPick.init(line);
+        ['component', 'damage', 'repair'].forEach(t => {
+            const code = data._codes?.[t];
+            if (code) McPick.set(field(line, `${t}_code_id`), code.id, code.code, code.name);
+        });
+        const location = field(line, 'location_cedex');
+        location.value = data.location || data.location_cedex || '';
+        location.dispatchEvent(new Event('input', { bubbles: true }));
+
+        // Charge and tax codes follow the repair until someone picks one.
+        line.dataset.autoCharge = '1';
+        showSize(line);
+        showTyped(line);
+        keepUsd(line);
+        renumber();
+        return line;
+    }
+
+    function renumber() {
+        lines().forEach((line, i) => { line.querySelector('.line-no').textContent = i + 1; });
+    }
+
+    function isBlank(line) {
+        return ['id', 'damage_id', 'wash_scope', 'mr_tariff_item_id', 'location_cedex', 'component_code_id', 'damage_code_id', 'repair_code_id', 'component']
+            .every(name => !field(line, name).value.trim()) && field(line, 'price_typed').value !== '1';
+    }
+
+    function removeBlank() { lines().filter(isBlank).forEach(line => line.remove()); }
+
+    function showSize(line) {
+        const unit = field(line, 'measure_unit').value, size = field(line, 'size');
+        size.disabled = unit === 'nos';
+        size.classList.toggle('invisible', unit === 'nos');
+        size.step = unit === 'inches' ? '0.5' : '0.01';
+    }
+
+    function showTyped(line) {
+        const typed = field(line, 'price_typed').value === '1';
+        ['std_labor_hours', 'labor_rate', 'material_amount'].forEach(name => {
+            field(line, name).readOnly = !typed;
+            field(line, name).tabIndex = typed ? 0 : -1;
+        });
+        line.querySelector('.type-price').textContent = typed ? 'Use the tariff price' : 'Change price';
+    }
+
+    // ── Typed amounts and the currency ───────────────────────────────────────
+    function keepUsd(line) {
+        const f = factor();
+        if (!f) return;
+        line._usd = Object.fromEntries(['labor_rate', 'material_amount'].map(name => [name, (parseFloat(field(line, name).value) || 0) / f]));
+    }
+
+    function convertTyped() {
+        const f = factor();
+        if (!f) return;
+        lines().filter(line => field(line, 'price_typed').value === '1' && line._usd).forEach(line =>
+            Object.entries(line._usd).forEach(([name, usd]) => { field(line, name).value = (usd * f).toFixed(2); }));
+    }
+
+    // ── Pricing (the server does it) ─────────────────────────────────────────
+    let timer = null, asked = 0;
+
+    function reprice(wait = 300) {
+        clearTimeout(timer);
+        // Anything still on its way is out of date.
+        asked++;
+        timer = setTimeout(price, wait);
+    }
+
+    function state(text, isError = false) {
+        $id('priceState').textContent = text;
+        $id('priceState').classList.toggle('text-danger', isError);
+        $id('priceState').classList.toggle('text-muted', !isError);
+    }
+
+    function rowData(line) {
+        const row = {};
+        line.querySelectorAll('[name]').forEach(el => { if (!el.disabled) row[el.name.match(/\[(\w+)\]$/)[1]] = el.value; });
+        return row;
+    }
+
+    async function price() {
+        if (!factor()) { state(`Enter the USD to ${$id('estimateCurrency').value} rate to see the prices.`, true); return; }
+        if (!$id('estimateDate').value) { state('Enter the estimate date to see the prices.', true); return; }
+
+        const request = asked, shown = lines();
+        state('Pricing…');
+        try {
+            const response = await fetch(URLS.price, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': CSRF },
+                body: JSON.stringify({ ...basis(), line_items: shown.map(rowData) }),
+            });
+            if (request !== asked) return;
+            if (!response.ok) throw new Error((await response.json().catch(() => ({}))).message || 'The server could not price the lines.');
+            const result = await response.json();
+            if (request !== asked) return;
+
+            shown.forEach((line, i) => showPrice(line, result.lines[i]));
+            showTotals(result.totals);
+            state(!result.tariff ? 'No active M&R tariff for this customer, box size and date.'
+                : result.tariff + (result.default_labour_rate ? ' · the labour rate is a default, not yet agreed' : ''));
+            // Defaults just filled in (charge, tax) change the totals.
+            if (shown.some(line => line._filled)) { shown.forEach(line => { line._filled = false; }); reprice(0); }
+        } catch (error) {
+            if (request === asked) state(`Not priced: ${error.message}`, true);
+        }
+    }
+
+    function showPrice(line, p) {
+        const typed = field(line, 'price_typed').value === '1';
+        if (!typed) {
+            field(line, 'std_labor_hours').value = num(p.std_labor_hours);
+            field(line, 'labor_rate').value = cents(p.labor_rate);
+            field(line, 'material_amount').value = cents(p.material_amount);
+            keepUsd(line);
+        }
+        field(line, 'mr_tariff_item_id').value = p.mr_tariff_item_id ?? '';
+        field(line, 'item_chosen').value = yes(p.item_chosen) ? 1 : 0;
+        line.querySelector('.match-item').classList.toggle('d-none', !yes(p.item_chosen));
+        line.querySelector('.line-total').textContent = p.price_source === 'none' ? '-' : money(p.line_amount);
+
+        const tariff = hasValue(p.tariff_material)
+            ? (Number(p.tariff_hours) > 0 && Number(p.tariff_labor_rate) > 0 ? `${num(p.tariff_hours)} h × ${money(p.tariff_labor_rate)} + ` : '') + money(p.tariff_material) : null;
+        const badge = (text, colour) => `<span class="badge bg-${colour}-subtle text-${colour}-emphasis border">${text}</span>`;
+        const parts = [];
+        if (p.price_source === 'none') parts.push(badge('No price', 'danger'));
+        if (p.price_source === 'typed') parts.push(badge('Typed price', 'primary') + (tariff ? ` <span class="text-muted">Tariff: ${tariff}</span>` : ''));
+        if (p.price_source === 'washing') parts.push('Washing tariff');
+        if (p.item) parts.push(`<span>${esc(p.item)}</span>`);
+        if (yes(p.item_chosen)) parts.push(badge('Chosen by hand', 'secondary'));
+        if (yes(p.is_default_price)) parts.push(badge('Default price, not yet agreed', 'warning'));
+        if (yes(p.price_is_flat) && p.price_source === 'tariff') {
+            parts.push('<span class="text-muted">Flat price' + (Number(p.std_labor_hours) > 0 ? '; the hours are planned, not charged' : '') + '</span>');
+        }
+        line.querySelector('.line-source').innerHTML = parts.join(' ');
+
+        // Compared once: later differences are the estimator's own.
+        const saved = line.dataset.saved;
+        delete line.dataset.saved;
+        const moved = hasValue(saved) && Math.abs(Number(saved) - Number(p.line_amount)) > 0.004
+            ? `This line was saved at ${money(saved)}. Its price is now ${money(p.line_amount)}.` : '';
+        if (moved) line.dataset.moved = moved;
+        // A typed price answers "no price", so its reason is not repeated.
+        line.querySelector('.line-note').textContent =
+            [line.dataset.moved, p.price_source === 'typed' && !hasValue(p.tariff_material) ? '' : p.price_note].filter(Boolean).join(' ');
+
+        const reason = field(line, 'override_reason');
+        const ask = !!p.needs_reason;
+        line.querySelector('.line-reason').classList.toggle('d-none', !ask && !(p.price_source === 'typed' && reason.value));
+        reason.required = ask;
+        reason.placeholder = ask ? `Reason (needed: ${p.needs_reason})` : 'Reason (optional)';
+        reason.setAttribute('aria-label', reason.placeholder);
+
+        line.querySelector('.line-problems').textContent = p.problems.length ? `Before sending: ${p.problems.join('; ')}.` : '';
+        field(line, 'repair_category_id').options[0].textContent = p.auto_category ? `Automatic: ${p.auto_category}` : 'Automatic: none found';
+        field(line, 'component').placeholder = p.component || 'From the component';
+
+        if (line.dataset.autoCharge === '1' && p.default_charge_code_id) {
+            const charge = field(line, 'charge_code_id'), tax = field(line, 'tax_code_id');
+            const before = charge.value + '|' + tax.value;
+            charge.value = p.default_charge_code_id;
+            tax.value = p.default_tax_code_id ?? '';
+            line._filled = before !== charge.value + '|' + tax.value;
+        }
+    }
+
+    function showTotals(t) {
+        const currency = $id('estimateCurrency').value;
+        $id('subtotal').textContent = money(t.subtotal);
+        $id('totalSscl').textContent = money(t.sscl_amount);
+        $id('totalVat').textContent = money(t.vat_amount);
+        $id('grandTotal').textContent = `${currency} ${money(t.grand_total)}`;
+    }
+
+    // ── What the estimator changes ───────────────────────────────────────────
+    // jQuery, because select2 reports its changes only through it.
+    $(table).on('input change', '.est-line [name]', function () {
+        const line = this.closest('.est-line');
+        const name = this.name.match(/\[(\w+)\]$/)[1];
+        delete line.dataset.moved;
+
+        if (name === 'measure_unit') showSize(line);
+        if (['charge_code_id', 'tax_code_id'].includes(name)) line.dataset.autoCharge = '0';
+        if (name === 'charge_code_id') {
+            field(line, 'tax_code_id').value = CHARGES.find(c => String(c.id) === this.value)?.tax_code_id ?? '';
+        }
+        if (['component_code_id', 'repair_code_id'].includes(name)) {
+            // Other work: its category and charge code are looked up again.
+            field(line, 'repair_category_id').value = '';
+            line.dataset.autoCharge = '1';
+        }
+        if (['labor_rate', 'material_amount'].includes(name)) keepUsd(line);
+        reprice();
+    });
+
+    table.addEventListener('click', e => {
+        const line = e.target.closest('.est-line');
+        if (!line) return;
+        if (e.target.closest('.remove-line')) {
+            line.remove();
+            renumber();
+            reprice(0);
+        } else if (e.target.closest('.choose-item')) {
+            chooseItem(line);
+        } else if (e.target.closest('.match-item')) {
+            field(line, 'item_chosen').value = 0;
+            field(line, 'mr_tariff_item_id').value = '';
+            reprice(0);
+        } else if (e.target.closest('.type-price')) {
+            const typed = field(line, 'price_typed');
+            typed.value = typed.value === '1' ? 0 : 1;
+            showTyped(line);
+            keepUsd(line);
+            if (typed.value === '1') field(line, 'std_labor_hours').select();
+            reprice(0);
+        }
+    });
+
+    $id('addLine').addEventListener('click', () => {
+        const line = addLine();
+        field(line, 'location_cedex').focus();
+        reprice(0);
+    });
+
+    $id('quickLine').addEventListener('keydown', e => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        const text = e.target.value.trim(), msg = $id('quickMsg');
+        if (!text) return;
+        McPick.quick(text, data => { removeBlank(); McPick.fill(addLine(), data); reprice(0); })
+            .then(d => {
+                msg.textContent = d.errors.length ? d.errors.join(' ') : `Added: ${text}`;
+                msg.classList.toggle('text-danger', d.errors.length > 0);
+                if (!d.errors.length) e.target.value = '';
+            })
+            .catch(() => { msg.textContent = 'Quick add did not work. Please try again.'; msg.classList.add('text-danger'); });
+    });
+
+    // ── Currency, rate, date, tax ────────────────────────────────────────────
+    function showRate() {
+        const currency = $id('estimateCurrency').value;
+        $id('estimateExchangeRate').readOnly = currency === 'USD';
+        if (currency === 'USD') $id('estimateExchangeRate').value = 1;
+        $id('rateNote').textContent = currency === 'USD' ? 'Tariffs are in USD' : `USD to ${currency}`;
+    }
+
+    let rateAsked = 0;
+    async function loadRate() {
+        const currency = $id('estimateCurrency').value, date = $id('estimateDate').value, request = ++rateAsked;
+        showRate();
+        if (currency !== 'USD') {
+            // Never the last currency's rate while the new one is looked up.
+            $id('estimateExchangeRate').value = '';
+            reprice(0);
+            const found = await getJson(URLS.fx, { currency: 'USD', target: currency, date }).catch(() => ({}));
+            if (request !== rateAsked) return;
+            if (found.rate && !$id('estimateExchangeRate').value) $id('estimateExchangeRate').value = Number(found.rate);
+            $id('rateNote').textContent = found.rate ? `Rate for ${date}` : `No rate for ${date}: enter it`;
+        }
+        convertTyped();
+        reprice(0);
+    }
+
+    $id('estimateCurrency').addEventListener('change', loadRate);
+    $('#estimateDate').on('change changeDate', function () {
+        if (this.value === this.dataset.seen) return;
+        this.dataset.seen = this.value;
+        // The date also chooses the tariffs.
+        if ($id('estimateCurrency').value === 'USD') reprice(0); else loadRate();
+    });
+    $id('estimateExchangeRate').addEventListener('input', () => { rateAsked++; convertTyped(); reprice(); });
+
+    function showTax() {
+        const on = $id('taxApplicable').value === '1';
+        table.querySelectorAll('.tax-row').forEach(el => el.classList.toggle('d-none', !on));
+    }
+    $id('taxApplicable').addEventListener('change', () => { showTax(); reprice(0); });
+
+    // ── Import from the survey ───────────────────────────────────────────────
+    function addRows(rows) {
+        const has = (name, value) => value && lines().some(line => String(field(line, name).value) === String(value));
+        const fresh = rows.filter(row => !has('damage_id', row.damage_id) && !has('wash_scope', row.wash_scope));
+        if (fresh.length) removeBlank();
+        fresh.forEach(load);
+        renumber();
+        reprice(0);
+        return fresh.length;
+    }
+
+    $id('importDamagesBtn')?.addEventListener('click', async function () {
+        const msg = $id('importMsg');
+        this.disabled = true;
+        msg.classList.remove('alert-danger', 'alert-success');
+        try {
+            const found = await getJson(URLS.importLines, { ...basis(), estimate_id: ESTIMATE_ID || '' });
+            const added = addRows(found.lines), same = found.lines.length - added;
+            msg.textContent = [
+                added ? `${added} line(s) added.` : 'Nothing new to add.',
+                same ? `${same} already on the estimate, left as they are.` : '',
+                found.already_approved ? `${found.already_approved} already approved on another estimate, left out.` : '',
+            ].filter(Boolean).join(' ');
+            msg.classList.add('alert-success');
+        } catch (_) {
+            msg.textContent = 'The survey could not be imported. Please try again.';
+            msg.classList.add('alert-danger');
+        }
+        msg.classList.remove('d-none');
+        this.disabled = false;
+    });
+
+    // ── Add washing ──────────────────────────────────────────────────────────
+    $id('washAddBtn').addEventListener('click', async () => {
+        const scopes = [...document.querySelectorAll('.wash-scope:checked')].map(el => el.value);
+        $id('washMsg').textContent = scopes.length ? '' : 'Choose internal, external or both.';
+        if (!scopes.length) return;
+        const params = new URLSearchParams({ ...basis(), date: $id('estimateDate').value, wash_type: $id('washType').value });
+        scopes.forEach(scope => params.append('scopes[]', scope));
+        try {
+            const { lines: rows } = await getJson(URLS.washing, params);
+            if (!addRows(rows)) { $id('washMsg').textContent = 'That wash is already on the estimate.'; return; }
+            bootstrap.Modal.getInstance($id('washingModal')).hide();
+        } catch (_) {
+            $id('washMsg').textContent = 'The washing lines could not be added. Please try again.';
+        }
+    });
+
+    // ── Choose a tariff item ─────────────────────────────────────────────────
+    let itemLine = null, itemTimer = null, itemAsked = 0, items = [];
+
+    function chooseItem(line) {
+        itemLine = line;
+        $id('itemSearchQ').value = '';
+        bootstrap.Modal.getOrCreateInstance($id('itemModal')).show();
+        loadItems();
+    }
+
+    async function loadItems() {
+        const request = ++itemAsked;
+        const row = rowData(itemLine);
+        try {
+            const found = await getJson(URLS.items, {
+                container_id: basis().container_id, customer_id: basis().customer_id, date: $id('estimateDate').value,
+                component_code_id: row.component_code_id || '', repair_code_id: row.repair_code_id || '', q: $id('itemSearchQ').value,
+            });
+            if (request !== itemAsked) return;
+            items = found.items;
+            $id('itemModalTariff').textContent = found.tariff || '';
+            $id('itemResults').innerHTML = items.map((item, i) => `
+                <tr${item.suggested ? ' class="table-success"' : ''}>
+                    <td class="font-monospace small">${esc(item.tariff_code || '-')}</td>
+                    <td class="small">${esc(item.description)}
+                        ${item.component || item.repair ? `<div class="text-muted font-monospace" style="font-size:.7rem;">${esc([item.component?.code, item.repair?.code].filter(Boolean).join(' / '))}</div>` : ''}</td>
+                    <td class="small text-muted">${esc(item.for)}</td>
+                    <td class="small text-muted">${esc(item.unit)}</td>
+                    <td class="small">${esc(item.prices)}${item.default ? ' <span class="badge bg-warning-subtle text-warning-emphasis border">Default</span>' : ''}</td>
+                    <td><button type="button" class="btn btn-sm btn-success py-0 use-item" data-i="${i}">Use</button></td>
+                </tr>`).join('');
+            $id('itemCount').textContent = !found.tariff ? 'No active M&R tariff for this customer, box size and date.'
+                : (found.total > items.length ? `Showing ${items.length} of ${found.total}. Type more to narrow the list.` : `${found.total} item(s).`);
+        } catch (_) {
+            if (request === itemAsked) $id('itemCount').textContent = 'The items could not be loaded. Please try again.';
+        }
+    }
+
+    $id('itemSearchQ').addEventListener('input', () => { clearTimeout(itemTimer); itemTimer = setTimeout(loadItems, 250); });
+    $id('itemModal').addEventListener('shown.bs.modal', () => $id('itemSearchQ').focus());
+    $id('itemResults').addEventListener('click', e => {
+        const item = items[e.target.closest('.use-item')?.dataset.i];
+        if (!item || !itemLine?.isConnected) return;
+        const line = itemLine;
+        ['component', 'repair'].forEach(t => {
+            const code = field(line, `${t}_code_id`);
+            if (item[t] && !code.value) McPick.set(code, item[t].id, item[t].code, item[t].name);
+        });
+        if (!field(line, 'component').value && !field(line, 'component_code_id').value) field(line, 'component').value = item.description;
+        // Nothing measured yet: measure as the item is priced.
+        if (!field(line, 'damage_id').value && !field(line, 'size').value) {
+            field(line, 'measure_unit').value = item.unit_type;
+            showSize(line);
+        }
+        field(line, 'mr_tariff_item_id').value = item.id;
+        field(line, 'item_chosen').value = 1;
+        field(line, 'price_typed').value = 0;
+        showTyped(line);
+        bootstrap.Modal.getInstance($id('itemModal')).hide();
+        reprice(0);
+    });
+
+    // ── Save ─────────────────────────────────────────────────────────────────
+    // In the background. After a reload, the session holds the messages and
+    // entries for one request only, and this page's other requests
+    // (notifications, codes, prices) could use them up first. This way a
+    // refused save changes nothing on the screen.
+    function showErrors(errors) {
+        form.querySelectorAll('.is-invalid').forEach(el => el.classList.remove('is-invalid'));
+        const shown = lines();
+        Object.keys(errors).forEach(key => {
+            const [, i, name] = key.match(/^line_items\.(\d+)\.(\w+)$/) || [];
+            const el = name ? shown[i] && field(shown[i], name) : form.elements[key];
+            el?.classList?.add('is-invalid');
+        });
+        const box = $id('saveErrors');
+        box.querySelector('ul').innerHTML = [...new Set(Object.values(errors).flat())].map(text => `<li>${esc(text)}</li>`).join('');
+        box.classList.remove('d-none');
+        box.focus();
+        box.scrollIntoView({ block: 'center' });
+    }
+
+    form.addEventListener('submit', async e => {
+        e.preventDefault();
+        const button = $id('saveBtn');
+        if (button.disabled) return;
+        removeBlank();   // errors are numbered without blank lines
+        renumber();
+        button.disabled = true;
+        let leaving = false;
+        try {
+            const response = await fetch(form.action, {
+                method: 'POST', headers: { Accept: 'application/json', 'X-CSRF-TOKEN': CSRF }, body: new FormData(form),
+            });
+            const result = await response.json().catch(() => ({}));
+            if (response.ok && result.redirect) {
+                leaving = true;
+                window.location.assign(result.redirect);
+            } else if (response.status === 422 && result.errors) {
+                showErrors(result.errors);
+            } else if ([401, 419].includes(response.status)) {
+                showErrors({ form: ['You have been signed out. Nothing on this page is lost yet: copy what you need, then reload the page and sign in.'] });
+            } else {
+                showErrors({ form: [response.status === 403 ? 'You do not have permission to save this estimate.' : 'The server could not save the estimate. Please try again.'] });
+            }
+        } catch (_) {
+            showErrors({ form: ['The server could not be reached. Check whether the estimate was saved before you try again.'] });
+        } finally {
+            if (!leaving) button.disabled = false;
+        }
+        if (!leaving && !lines().length) { addLine(); reprice(0); }
+    });
+    // Back to this page from the browser's history: it can be used again.
+    window.addEventListener('pageshow', () => { $id('saveBtn').disabled = false; });
+
+    // ── Start ────────────────────────────────────────────────────────────────
+    // Filling in the codes looks like the estimator changing them, so what
+    // that resets is put back.
+    function load(data) {
+        const line = addLine(data);
+        line.dataset.autoCharge = hasValue(data.charge_code_id) || hasValue(data.id) ? '0' : '1';
+        if (hasValue(data.repair_category_id)) field(line, 'repair_category_id').value = data.repair_category_id;
+        if (hasValue(data.saved_amount)) line.dataset.saved = data.saved_amount;
+        return line;
+    }
+
+    $(function () {
+        $id('estimateDate').dataset.seen = $id('estimateDate').value;
+        showRate();
+        showTax();
+        const rows = @json(array_values($rows));
+        rows.forEach(load);
+        ERRORS.forEach(key => {
+            const [, i, name] = key.match(/^line_items\.(\d+)\.(\w+)$/) || [];
+            if (name) form.querySelector(`[name="line_items[${i}][${name}]"]`)?.classList.add('is-invalid');
+        });
+        if (!rows.length) addLine();
+        McPick.preload(false);   // the codes, without the survey's rules
+        reprice(0);
+    });

@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Models\Damage;
 use App\Models\MrTariffCustomerRate;
 use App\Models\MrTariffHeader;
 use App\Models\MrTariffItem;
@@ -12,7 +11,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
 /**
- * Finds the M&R tariff item that prices a damage
+ * Finds the M&R tariff item that prices a repair
  * (docs/estimate-iicl-plan.md, section 12); TariffRateCalculator prices it.
  *
  * An item matches on its component AND repair. An item without both is only
@@ -79,20 +78,39 @@ class MrTariffMatcher
             || ! MrTariffCustomerRate::where('customer_id', $customerId)->where('rate_code', MrTariffCustomerRate::LABOUR)->exists();
     }
 
-    /** @return array{item: ?MrTariffItem, reason: ?string} */
-    public function matchDamage(?MrTariffHeader $header, Damage $damage, ?string $boxType, ?string $boxSize): array
+    /**
+     * What an item can be narrowed by; null = not recorded.
+     *
+     * @param  ?string  $location  four characters (RB23), or null when only the face is known
+     */
+    public function facts(?string $location, ?string $faceCode, ?int $damageId, ?string $boxType, ?string $boxSize): array
     {
-        $location = CedexLocation::normalise($damage->location_cedex);
-        $face = CedexLocation::face($location ?: $damage->locationCode?->code);
+        $location = CedexLocation::normalise($location);
+        $face = CedexLocation::face($location ?: $faceCode);
         $row  = strlen($location) === 4 ? $location[1] : null;
 
-        return $this->match($header, $damage->component_code_id, $damage->repair_code_id, [
-            'damage'   => $damage->damage_code_id,
+        return [
+            'damage'   => $damageId,
             'box_type' => $boxType ? strtoupper($boxType) : null,
             'box_size' => $boxSize ?: null,
             'face'     => in_array($face, self::VAGUE_FACES, true) ? null : $face,
             'row'      => $row === 'X' ? null : $row,
-        ], $damage->measure_unit);
+        ];
+    }
+
+    /** Whether the item is for this box's type and size, wherever the damage is. */
+    public function suitsBox(MrTariffItem $item, ?string $boxType, ?string $boxSize): bool
+    {
+        $allows = fn (?string $codes, ?string $value) => ! MrTariffItem::codeList($codes) || ! $value
+            || in_array(strtoupper($value), MrTariffItem::codeList($codes), true);
+
+        return $allows($item->box_types, $boxType) && $allows($item->box_size, $boxSize);
+    }
+
+    /** Whether an item picked by hand suits these facts; null when something it needs was not recorded. */
+    public function fits(MrTariffItem $item, array $facts): ?bool
+    {
+        return $this->fit($item, $facts)['fit'];
     }
 
     /** @return array{item: ?MrTariffItem, reason: ?string} */
@@ -103,7 +121,7 @@ class MrTariffMatcher
         }
         $coded = $this->coded($header, $componentId, $repairId);
         if ($coded->isEmpty()) {
-            return $this->none('The tariff has no item for this component and repair. Price it by hand, or pick an item with Get Rate.');
+            return $this->none('The tariff has no item for this component and repair. Choose an item, or price it by hand.');
         }
 
         // Fits, or might fit: something the item needs was not recorded.
@@ -116,16 +134,16 @@ class MrTariffMatcher
         if ($usable->isEmpty()) {
             return $this->none('Measured in ' . MeasureUnit::short($unit) . '; the tariff for this component and repair is priced per '
                 . $fits->map(fn ($f) => MeasureUnit::short($f['item']->unit_type))->unique()->implode(' / ')
-                . '. Re-measure in that unit or price the line by hand.');
+                . '. Change the size to that unit, or price the line by hand.');
         }
 
         $best = $usable->where('narrowing', $usable->max('narrowing'))->values();
         if ($best->contains(fn ($f) => $f['fit'] === null)) {
-            return $this->none('The survey does not say enough to choose the price (' . $best->pluck('unknown')->flatten()->unique()->implode(', ')
+            return $this->none('Not enough is recorded to choose the price (' . $best->pluck('unknown')->flatten()->unique()->implode(', ')
                 . '). The tariff has ' . $this->names($best->pluck('item')) . '.');
         }
         if ($best->map(fn ($f) => $this->priceKey($f['item']))->unique()->count() > 1) {
-            return $this->none('More than one tariff item fits: ' . $this->names($best->pluck('item')) . '. Price this line by hand.');
+            return $this->none('More than one tariff item fits: ' . $this->names($best->pluck('item')) . '. Choose one of them.');
         }
 
         return ['item' => $best[0]['item'], 'reason' => null];

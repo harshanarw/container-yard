@@ -30,7 +30,7 @@
     </div>
     <div class="card-body small text-muted border-bottom py-2">
         <strong>Automatic</strong> items price survey damages with the same component and repair.
-        Others are added to an estimate with <em>Get Rate</em>. Items that are <strong>off</strong> are not used.
+        Others are picked on an estimate with <em>Choose item</em>. Items that are <strong>off</strong> are not used.
         <strong>Default</strong> prices are used, but the yard has not confirmed them. Changing a price removes the mark. If it is already right, open the item and confirm it.
     </div>
     <div class="card-body p-0">
