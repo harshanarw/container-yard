@@ -40,6 +40,10 @@ class ResetTransactions extends Command
         'gate_movement_photos', 'gate_movements', 'yard_storage', 'yard_jobs',
         'location_adjustments', 'guard_captures', 'container_hires',
         'reefer_plug_sessions', 'reefer_temp_logs',
+        // Hire / leases, transfers, holds, bookings (added after this list was written)
+        'lessor_on_hires', 'hire_rate_tiers', 'cargo_transfers', 'container_holds',
+        'container_booking_lines', 'container_bookings', 'gate_check_reviews',
+        'reefer_pti_inspections', 'ot_receipts',
         // Surveys / damage
         'survey_photos', 'survey_checklists', 'damages', 'surveys',
         // Estimates / work orders / repair
@@ -50,6 +54,7 @@ class ResetTransactions extends Command
         'storage_handling_invoice_lines', 'storage_handling_invoices',
         'reefer_electricity_invoice_lines', 'reefer_electricity_invoices',
         'supplier_invoice_lines', 'supplier_invoices',
+        'general_invoice_lines', 'general_invoices',
         'receipt_allocations', 'receipts',
         'payment_allocations', 'payment_vouchers',
         'ar_credit_note_applications', 'ar_credit_note_lines', 'ar_credit_notes',
@@ -64,6 +69,9 @@ class ResetTransactions extends Command
         'notifications', 'documents', 'portal_tokens',
         'jobs', 'job_batches', 'failed_jobs',
     ];
+
+    /** file_assets sections that belong to master data and are kept. */
+    private const MASTER_FILE_SECTIONS = ['company', 'user', 'customer'];
 
     /** table => [path columns] — files are removed before the rows are cleared. */
     private array $filePathColumns = [
@@ -96,6 +104,10 @@ class ResetTransactions extends Command
             $this->line(sprintf('  %-38s %8s rows', $t, number_format($c)));
         }
         $this->line(sprintf('  %-38s %8s rows', '(total)', number_format($total)));
+        if (Schema::hasTable('file_assets')) {
+            $this->line(sprintf('  %-38s %8s rows (uploads of the records above; company / user / customer files kept)',
+                'file_assets', number_format(DB::table('file_assets')->whereNotIn('section', self::MASTER_FILE_SECTIONS)->count())));
+        }
         $this->line('');
         $this->line('<comment>Sequences:</comment> number_sequences -> reset to 0 ; ird_invoice_sequences -> emptied');
         if ($this->option('reset-containers')) {
@@ -140,6 +152,13 @@ class ResetTransactions extends Command
             }
         } finally {
             Schema::enableForeignKeyConstraints();
+        }
+
+        // The storage-usage ledger rows of the uploads cleared above (gate and
+        // survey photos, OCR and guard captures, invoices, estimates). Company,
+        // user and customer files are master data and stay.
+        if (Schema::hasTable('file_assets')) {
+            DB::table('file_assets')->whereNotIn('section', self::MASTER_FILE_SECTIONS)->delete();
         }
 
         // ── 3. Reset number + IRD sequences ──────────────────────────────────
