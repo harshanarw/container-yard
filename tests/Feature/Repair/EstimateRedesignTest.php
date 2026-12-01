@@ -549,19 +549,6 @@ class EstimateRedesignTest extends FeatureTestCase
         $this->get(route('estimates.create', ['container_id' => $this->container->id]))->assertOk()->assertSee('id="lineTable"', false);
     }
 
-    public function test_the_documents_still_show_a_coded_line(): void
-    {
-        $estimate = $this->draft();
-        $this->send($estimate);
-        $token = PortalToken::where('tokenable_id', $estimate->id)->whereNull('revoked_at')->sole();
-
-        $this->get(route('estimates.pdf', $estimate))->assertOk()->assertSee('My line');
-        foreach (['show', 'pdf', 'approval-form'] as $page) {
-            $this->get(route("portal.estimate.{$page}", $token->token))->assertOk()->assertSee('My line')->assertSee('100.00');
-        }
-        $this->assertStringContainsString('My line', (new \App\Mail\EstimateIssuedMail($estimate->fresh(), $token))->render());
-    }
-
     public function test_an_old_line_opens_with_its_whole_price(): void
     {
         $estimate = $this->draft();

@@ -1,375 +1,192 @@
 <!DOCTYPE html>
 <html lang="en">
+{{-- The estimate as a PDF file (App\Services\EstimateDocument::pdf, dompdf):
+     for downloads and attached to the e-mail. $doc is customer-safe; show
+     nothing that is not in it. The page number is added there.
+     dompdf has no flex or grid: tables only. --}}
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Estimate {{ $estimate->estimate_no }}</title>
+    <title>Estimate {{ $doc['estimate_no'] }}</title>
     <style>
-        * { box-sizing: border-box; margin: 0; padding: 0; }
-        body { font-family: 'Courier New', Courier, monospace; font-size: 12px; color: #333; background: #fff; }
-        .page { max-width: 860px; margin: 0 auto; padding: 30px; }
+        @page { margin: 11mm 11mm 16mm; }
+        * { box-sizing: border-box; }
+        body { font-family: 'DejaVu Sans', sans-serif; font-size: 8px; line-height: 1.35; color: #222; margin: 0; }
+        table { width: 100%; border-collapse: collapse; }
+        .mono { font-family: 'DejaVu Sans Mono', monospace; }
+        .r { text-align: right; }
+        .nw { white-space: nowrap; }
+        .muted { color: #666; }
 
-        /* Header */
-        .header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 24px; border-bottom: 2px solid #1a56db; padding-bottom: 16px; }
-        .company-name { font-size: 20px; font-weight: bold; color: #1a56db; }
-        .company-sub  { font-size: 11px; color: #666; margin-top: 4px; }
-        .estimate-title { text-align: right; }
-        .estimate-title h1 { font-size: 22px; font-weight: bold; color: #1a56db; }
-        .estimate-title .est-no { font-size: 14px; font-weight: bold; color: #333; }
-        .badge { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 10px; font-weight: bold; text-transform: uppercase; }
-        .badge-secondary { background: #6c757d; color: #fff; }
-        .badge-info      { background: #0dcaf0; color: #000; }
-        .badge-success   { background: #198754; color: #fff; }
-        .badge-danger    { background: #dc3545; color: #fff; }
-        .badge-dark      { background: #212529; color: #fff; }
+        .banner { border: 1.5px solid #b45309; background: #fffbeb; color: #92400e; padding: 5px 8px;
+                  text-align: center; font-size: 9px; font-weight: bold; margin-bottom: 8px; }
 
-        /* Info Grid */
-        .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px; }
-        .info-box { border: 1px solid #dee2e6; border-radius: 6px; padding: 12px; text-transform: uppercase; }
-        .info-box h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: #666; margin-bottom: 8px; border-bottom: 1px solid #eee; padding-bottom: 4px; }
-        .info-row { display: flex; justify-content: space-between; margin-bottom: 4px; }
-        .info-label { color: #666; }
-        .info-value { font-weight: bold; text-align: right; }
+        .info { margin-bottom: 9px; }
+        .info > tbody > tr > td { width: 50%; vertical-align: top; border: 1px solid #cbd5e1; padding: 5px 7px; }
+        .info .row td { padding: 1px 0; vertical-align: top; }
+        .info .row td.k { color: #666; width: 34%; }
+        .info .row td.v { font-weight: bold; }
 
-        /* Table */
-        table { width: 100%; border-collapse: collapse; margin-bottom: 0; }
-        thead th { background: #1a56db; color: #fff; padding: 7px 8px; text-align: left; font-size: 10px; }
-        thead th.text-right { text-align: right; }
-        tbody tr:nth-child(even) { background: #f8f9fa; }
-        tbody td { padding: 6px 8px; border-bottom: 1px solid #eee; font-size: 11px; vertical-align: top; }
-        tbody td.text-right { text-align: right; }
-        tfoot td { padding: 6px 8px; font-size: 12px; }
-        tfoot .total-row td { font-weight: bold; font-size: 13px; background: #e8f0fe; border-top: 2px solid #1a56db; }
-        tfoot .subtax-row td { color: #555; }
+        .lines thead { display: table-header-group; }
+        .lines tr { page-break-inside: avoid; }
+        .lines th { background: #1a56db; color: #fff; text-align: left; padding: 4px; font-size: 7px; }
+        .lines td { padding: 4px; border-bottom: 1px solid #e2e8f0; vertical-align: top; }
+        .lines th.r { text-align: right; }
+        .lines .code { font-family: 'DejaVu Sans Mono', monospace; font-weight: bold; font-size: 7.5px; }
+        .lines .small { font-size: 7px; color: #555; }
+        .lines .approved { color: #15803d; }
+        .lines .rejected { color: #b91c1c; }
+        .lines .amended { color: #b45309; }
 
-        .code-chip { display: inline-block; background: #e8f0fe; color: #1a56db; border: 1px solid #bfcfef;
-                     border-radius: 3px; padding: 1px 5px; font-family: monospace; font-size: 10px; font-weight: bold; }
-        .code-chip-green { background: #d1e7dd; color: #0f5132; border-color: #badbcc; }
-        .sub-amt { font-size: 9px; color: #777; display: block; line-height: 1.4; }
+        .sums { margin-top: 8px; page-break-inside: avoid; }
+        .sums > tbody > tr > td { vertical-align: top; }
+        .box td { padding: 3px 6px; border-bottom: 1px solid #e2e8f0; }
+        .box .total td { background: #e8f0fe; border-top: 1.5px solid #1a56db; font-weight: bold; font-size: 9.5px; }
+        .box .agreed td { background: #dcfce7; font-weight: bold; }
 
-        /* Sections */
-        .section { margin-bottom: 20px; }
-        .section-title { font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: #1a56db; font-weight: bold; margin-bottom: 6px; }
-        .section-body { border: 1px solid #dee2e6; border-radius: 6px; padding: 10px; font-size: 11px; line-height: 1.6; white-space: pre-line; }
+        .text { margin-top: 9px; }
+        .text h3 { font-size: 8px; color: #1a56db; margin: 0 0 2px; text-transform: uppercase; }
+        .text div { white-space: pre-line; font-size: 7.5px; }
 
-        /* Footer */
-        .footer { margin-top: 30px; padding-top: 12px; border-top: 1px solid #dee2e6; display: flex; justify-content: space-between; font-size: 10px; color: #888; }
-
-        /* Print */
-        @media print {
-            body { background: #fff; }
-            .no-print { display: none !important; }
-            .page { padding: 15px; }
-        }
-        .print-btn {
-            position: fixed; top: 20px; right: 20px;
-            background: #1a56db; color: #fff; border: none;
-            padding: 10px 20px; border-radius: 6px; cursor: pointer;
-            font-size: 13px; font-weight: bold; z-index: 999;
-        }
+        .foot { position: fixed; bottom: -9mm; left: 0; right: 26mm; border-top: 1px solid #cbd5e1;
+                padding-top: 3px; font-size: 6.5px; color: #737373; }
     </style>
 </head>
 <body>
+@php
+    $money = fn ($v) => number_format((float) $v, 2);
+    $plain = fn ($v) => (string) (float) $v;
+    $totals = $doc['totals'];
+    $decided = array_sum(array_diff_key($doc['decisions']['counts'], ['pending' => 0])) > 0;
+    $agreed = $doc['decisions']['approved'];
+    $version = $doc['version_no'] > 1 ? ' version ' . $doc['version_no'] : '';
+@endphp
 
-<button class="print-btn no-print" onclick="window.print()">
-    &#128438; Print / Save PDF
-</button>
-
-<div class="page">
-
-    <!-- Header -->
-    @include('partials.pdf-letterhead', [
-        'title'     => 'REPAIR ESTIMATE',
-        'verifyUrl' => \Illuminate\Support\Facades\URL::signedRoute('documents.verify', ['type' => 'estimate', 'id' => $estimate->id]),
-    ])
-
-    <!-- Info Grid -->
-    <div class="info-grid">
-        <div class="info-box">
-            <h3>Container & Customer</h3>
-            <div class="info-row">
-                <span class="info-label">Container No.</span>
-                <span class="info-value" style="font-family:monospace">{{ $estimate->container_no }}</span>
-            </div>
-            <div class="info-row">
-                <span class="info-label">Size / Type</span>
-                <span class="info-value">{{ $estimate->size }}' {{ $estimate->type_code }}</span>
-            </div>
-            <div class="info-row">
-                <span class="info-label">Customer</span>
-                <span class="info-value">{{ $estimate->customer->name ?? '-' }}</span>
-            </div>
-            @if($estimate->customer?->contact_person)
-            <div class="info-row">
-                <span class="info-label">Contact</span>
-                <span class="info-value">{{ $estimate->customer->contact_person }}</span>
-            </div>
-            @endif
-            @if($estimate->customer?->email)
-            <div class="info-row">
-                <span class="info-label">Email</span>
-                <span class="info-value">{{ $estimate->customer->email }}</span>
-            </div>
-            @endif
-        </div>
-
-        <div class="info-box">
-            <h3>Estimate Info</h3>
-            <div class="info-row">
-                <span class="info-label">Estimate No.</span>
-                <span class="info-value">{{ $estimate->estimate_no }}</span>
-            </div>
-            <div class="info-row">
-                <span class="info-label">Status</span>
-                <span class="info-value">{{ ucfirst($estimate->status) }}</span>
-            </div>
-            <div class="info-row">
-                <span class="info-label">Issue Date</span>
-                <span class="info-value">{{ $estimate->estimate_date->format('d M Y') }}</span>
-            </div>
-            <div class="info-row">
-                <span class="info-label">Valid Until</span>
-                <span class="info-value">{{ $estimate->valid_until->format('d M Y') }}</span>
-            </div>
-            <div class="info-row">
-                <span class="info-label">Currency</span>
-                <span class="info-value">{{ $estimate->currency }}
-                    @if($estimate->exchange_rate && $estimate->exchange_rate != 1 && $estimate->currency !== 'USD')
-                        <span style="font-size:10px;color:#666;display:block;">1 USD = {{ number_format((float)$estimate->exchange_rate, 4) }} {{ $estimate->currency }}</span>
-                    @endif
-                    @unless($estimate->tax_applicable)
-                        <span style="font-size:10px;color:#666;display:block;">Tax exempt - no SSCL/VAT applied</span>
-                    @endunless
-                </span>
-            </div>
-            <div class="info-row">
-                <span class="info-label">Priority</span>
-                <span class="info-value">{{ ucfirst($estimate->priority) }}</span>
-            </div>
-            @if($estimate->survey)
-            <div class="info-row">
-                <span class="info-label">Survey Ref.</span>
-                <span class="info-value">{{ $estimate->survey->survey_no }}</span>
-            </div>
-            @endif
-            @if($estimate->yardJob)
-            <div class="info-row">
-                <span class="info-label">Job No.</span>
-                <span class="info-value">{{ $estimate->yardJob->job_no }}</span>
-            </div>
-            <div class="info-row">
-                <span class="info-label">Job Type</span>
-                <span class="info-value">{{ $estimate->yardJob->jobType?->job_type_name ?? $estimate->yardJob->job_type_code }}</span>
-            </div>
-            @endif
-        </div>
-    </div>
-
-    <!-- Line Items -->
-    <div class="section">
-        <div class="section-title">Repair Line Items</div>
-        <table>
-            {{-- columns: # | Description (+ code chips) | Repair Type | Qty/Size | Labour Hrs | Labour Cost | Materials | Line Total --}}
-            <thead>
-                <tr>
-                    <th style="width:3%">#</th>
-                    <th style="width:27%">Description</th>
-                    <th style="width:12%">Repair Type</th>
-                    <th class="text-right" style="width:11%">Qty / Size</th>
-                    <th class="text-right" style="width:9%">Labour Hrs</th>
-                    <th class="text-right" style="width:12%">Labour Cost</th>
-                    <th class="text-right" style="width:12%">Materials</th>
-                    <th class="text-right" style="width:14%">Line Total</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach($estimate->lineItems as $i => $item)
-                <tr>
-                    <td>{{ $i + 1 }}</td>
-                    <td>
-                        <div style="font-weight:600;">{{ $item->component }}</div>
-                        <div style="margin-top:3px;">
-                            @if($item->componentCode)
-                                <span class="code-chip">{{ $item->componentCode->code }}</span>
-                            @endif
-                            @if($item->chargeCode)
-                                <span class="code-chip code-chip-green" style="margin-left:3px;">{{ $item->chargeCode->code }}</span>
-                            @endif
-                        </div>
-                    </td>
-                    <td>{{ ucfirst(str_replace('_', ' ', $item->repair_type)) }}</td>
-                    {{-- Qty / Size --}}
-                    @php
-                      // Quantity in the unit it was measured in (App\Support\MeasureUnit).
-                      $pDimStr  = null;
-                      $pQtyUnit = $item->measure_unit ? \App\Support\MeasureUnit::short($item->measure_unit) : '';
-                    @endphp
-                    <td class="text-right" style="white-space:nowrap;">
-                        @if($item->qty > 0)
-                            <strong style="color:#1a56db;">{{ number_format($item->qty, 2) }}</strong>
-                            @if($pQtyUnit)<span style="font-size:9px;color:#666;"> {{ $pQtyUnit }}</span>@endif
-                        @endif
-                        @if($pDimStr)
-                            <div style="font-size:8px;color:#888;white-space:nowrap;">{{ $pDimStr }}</div>
-                        @elseif(!($item->qty > 0))
-                            <span style="color:#adb5bd">-</span>
-                        @endif
-                    </td>
-                    <td class="text-right">
-                        @if($item->std_labor_hours > 0)
-                            <strong style="color:#1a56db;">{{ number_format($item->std_labor_hours, 2) }}</strong>
-                            <span style="font-size:9px;color:#666;">hrs</span>
-                        @else
-                            <span style="color:#adb5bd">-</span>
-                        @endif
-                    </td>
-                    <td class="text-right">
-                        @if($item->labor_amount > 0)
-                            <span style="color:#1a56db;font-weight:600;">{{ number_format($item->labor_amount, 2) }}</span>
-                        @else
-                            <span style="color:#adb5bd">-</span>
-                        @endif
-                    </td>
-                    <td class="text-right">
-                        @if($item->material_amount > 0)
-                            <span style="color:#166534;font-weight:600;">{{ number_format($item->material_amount, 2) }}</span>
-                            @if(($item->ancillary_amount ?? 0) > 0)
-                                <span style="display:block;font-size:9px;color:#666;">+{{ number_format($item->ancillary_amount, 2) }}</span>
-                            @endif
-                        @elseif(($item->ancillary_amount ?? 0) > 0)
-                            <span style="color:#666;font-size:10px;">{{ number_format($item->ancillary_amount, 2) }}</span>
-                        @else
-                            <span style="color:#adb5bd">-</span>
-                        @endif
-                    </td>
-                    <td class="text-right">
-                        {{ $estimate->currency }} {{ number_format($item->line_amount, 2) }}
-                        @if(($item->tax1_amount ?? 0) > 0)
-                            <span class="sub-amt">SSCL: {{ number_format($item->tax1_amount, 2) }}</span>
-                        @endif
-                        @if(($item->tax2_amount ?? 0) > 0)
-                            <span class="sub-amt">VAT: {{ number_format($item->tax2_amount, 2) }}</span>
-                        @endif
-                    </td>
-                </tr>
-                @endforeach
-            </tbody>
-            <tfoot>
-                <tr class="subtax-row">
-                    <td colspan="7" style="text-align:right; padding-right:10px">Subtotal:</td>
-                    <td class="text-right">{{ $estimate->currency }} {{ number_format($estimate->subtotal, 2) }}</td>
-                </tr>
-                @if(($estimate->sscl_amount ?? 0) > 0)
-                <tr class="subtax-row">
-                    <td colspan="7" style="text-align:right; padding-right:10px">
-                        SSCL:
-                    </td>
-                    <td class="text-right">{{ $estimate->currency }} {{ number_format($estimate->sscl_amount, 2) }}</td>
-                </tr>
-                @endif
-                @if(($estimate->vat_amount ?? 0) > 0)
-                <tr class="subtax-row">
-                    <td colspan="7" style="text-align:right; padding-right:10px">
-                        VAT:
-                    </td>
-                    <td class="text-right">{{ $estimate->currency }} {{ number_format($estimate->vat_amount, 2) }}</td>
-                </tr>
-                @endif
-                <tr class="total-row">
-                    <td colspan="7" style="text-align:right; padding-right:10px">GRAND TOTAL:</td>
-                    <td class="text-right">{{ $estimate->currency }} {{ number_format($estimate->grand_total, 2) }}</td>
-                </tr>
-            </tfoot>
-        </table>
-    </div>
-
-    {{-- Cost Breakdown Summary --}}
-    @php
-      $pdfLaborHrs  = $estimate->lineItems->sum('std_labor_hours');
-      $pdfLaborCost = $estimate->lineItems->sum('labor_amount');
-      $pdfMaterial  = $estimate->lineItems->sum('material_amount');
-      $pdfAncillary = $estimate->lineItems->sum('ancillary_amount');
-    @endphp
-    @if($pdfLaborHrs > 0 || $pdfLaborCost > 0 || $pdfMaterial > 0)
-    <div class="section">
-        <div class="section-title">Cost Breakdown Summary</div>
-        <table style="width:40%;margin-left:auto;">
-            <thead>
-                <tr>
-                    <th style="text-align:left;width:50%;">Component</th>
-                    <th class="text-right" style="width:25%;">Hours / Qty</th>
-                    <th class="text-right" style="width:25%;">Total Cost</th>
-                </tr>
-            </thead>
-            <tbody>
-                @if($pdfLaborHrs > 0 || $pdfLaborCost > 0)
-                <tr>
-                    <td style="color:#1a56db;font-weight:600;">Labour</td>
-                    <td class="text-right" style="color:#1a56db;font-weight:600;">
-                        @if($pdfLaborHrs > 0){{ number_format($pdfLaborHrs, 2) }} hrs@else -@endif
-                    </td>
-                    <td class="text-right" style="color:#1a56db;font-weight:600;">
-                        {{ $estimate->currency }} {{ number_format($pdfLaborCost, 2) }}
-                    </td>
-                </tr>
-                @endif
-                @if($pdfMaterial > 0)
-                <tr>
-                    <td style="color:#166534;font-weight:600;">Materials</td>
-                    <td class="text-right" style="color:#555;">-</td>
-                    <td class="text-right" style="color:#166534;font-weight:600;">
-                        {{ $estimate->currency }} {{ number_format($pdfMaterial, 2) }}
-                    </td>
-                </tr>
-                @endif
-                @if($pdfAncillary > 0)
-                <tr>
-                    <td style="color:#555;">Ancillary / Overhead</td>
-                    <td class="text-right" style="color:#555;">-</td>
-                    <td class="text-right" style="color:#555;">
-                        {{ $estimate->currency }} {{ number_format($pdfAncillary, 2) }}
-                    </td>
-                </tr>
-                @endif
-            </tbody>
-            <tfoot>
-                <tr class="total-row">
-                    <td colspan="2" style="text-align:right;padding-right:8px;">Grand Total</td>
-                    <td class="text-right">{{ $estimate->currency }} {{ number_format($estimate->grand_total, 2) }}</td>
-                </tr>
-            </tfoot>
-        </table>
-    </div>
-    @endif
-
-    @if($estimate->scope_of_work)
-    <div class="section">
-        <div class="section-title">Scope of Work</div>
-        <div class="section-body">{{ $estimate->scope_of_work }}</div>
-    </div>
-    @endif
-
-    @if($estimate->terms)
-    <div class="section">
-        <div class="section-title">Terms & Conditions</div>
-        <div class="section-body">{{ $estimate->terms }}</div>
-    </div>
-    @endif
-
-    <!-- Footer -->
-    @php $__co = \App\Models\CompanySetting::current(); @endphp
-    <div class="footer">
-        <div>&copy; {{ date('Y') }} {{ $__co->software_provider ?? 'CYM Software' }} &nbsp;&middot;&nbsp; Generated {{ now()->format('d M Y H:i') }}</div>
-        <div>Prepared by: {{ $estimate->createdBy->name ?? '-' }}</div>
-    </div>
-
+<div class="foot">
+    {{ $company->company_name }} · Estimate {{ $doc['estimate_no'] }}{{ $version }} · Printed {{ now()->format('d M Y H:i') }}
+    · &copy; {{ $company->software_provider ?? 'CYM Software' }}
 </div>
 
-<script>
-    window.addEventListener('load', function() {
-        setTimeout(function() { window.print(); }, 400);
-    });
-</script>
+@include('partials.pdf-letterhead', ['title' => 'REPAIR ESTIMATE', 'company' => $company, 'verifyUrl' => $doc['verify_url']])
 
+@if($doc['is_draft'])
+<div class="banner">DRAFT - NOT YET SENT TO THE CUSTOMER. PRICES MAY CHANGE.</div>
+@elseif($doc['notice'])
+<div class="banner">{{ mb_strtoupper($doc['notice']) }}</div>
+@endif
+
+@php
+    $columns = [
+        [
+            'Container' => $doc['container_no'],
+            'Size / type' => $doc['equipment'] . ($doc['iso_code'] ? " (ISO {$doc['iso_code']})" : ''),
+            'Customer' => $doc['customer'],
+            'Contact' => $doc['contact'],
+            'E-mail' => $doc['customer_email'],
+            'Survey' => $doc['survey_no'],
+            'Job' => implode(' · ', array_filter([$doc['job_no'], $doc['job_type']])),
+        ],
+        [
+            'Estimate no.' => $doc['estimate_no'],
+            'Version' => $doc['version_no'],
+            'Status' => $doc['status_label'],
+            'Estimate date' => $doc['estimate_date']->format('d M Y'),
+            'Original date' => $doc['original_date']?->format('d M Y'),
+            'Valid until' => $doc['valid_until']->format('d M Y'),
+            'Currency' => $doc['currency'] . ($doc['usd_rate'] ? ' (1 USD = ' . number_format($doc['usd_rate'], 4) . ')' : ''),
+            'Tax' => $doc['taxable'] ? null : 'Exempt - no SSCL or VAT',
+        ],
+    ];
+@endphp
+<table class="info"><tbody><tr>
+    @foreach($columns as $column)
+    <td><table class="row">
+        @foreach(array_filter($column, fn ($v) => $v !== null && $v !== '') as $label => $value)
+        <tr><td class="k">{{ $label }}</td><td class="v">{{ $value }}</td></tr>
+        @endforeach
+    </table></td>
+    @endforeach
+</tr></tbody></table>
+
+<table class="lines">
+    <thead>
+        <tr>
+            <th style="width:3%">#</th>
+            <th style="width:7%">Location</th>
+            <th style="width:5%">Comp.</th>
+            <th style="width:5%">Dam.</th>
+            <th style="width:5%">Rep.</th>
+            <th style="width:23%">Description</th>
+            <th style="width:15%">Size</th>
+            <th class="r" style="width:5%">Hours</th>
+            <th class="r" style="width:7%">Rate / h</th>
+            <th class="r" style="width:8%">Labour</th>
+            <th class="r" style="width:8%">Material</th>
+            <th class="r" style="width:9%">Amount</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach($doc['lines'] as $line)
+        <tr>
+            <td class="muted">{{ $line['no'] }}</td>
+            <td class="code">{{ $line['location'] ?? '-' }}</td>
+            <td class="code">{{ $line['component'] ?? '-' }}</td>
+            <td class="code">{{ $line['damage'] ?? '-' }}</td>
+            <td class="code">{{ $line['repair'] ?? '-' }}</td>
+            <td>
+                <strong>{{ $line['description'] }}</strong>
+                @if($line['work'])<div class="small">{{ $line['work'] }}</div>@endif
+                @if($line['location_label'])<div class="small">{{ $line['location_label'] }}</div>@endif
+                @if($line['note'])<div class="small">{{ $line['note'] }}</div>@endif
+                @if($decided)<div class="small {{ $line['decision'] }}"><strong>{{ $line['decision_label'] }}</strong></div>@endif
+            </td>
+            <td>{{ $line['size'] }}</td>
+            <td class="r">{{ $line['hours'] > 0 ? $plain($line['hours']) : '-' }}</td>
+            <td class="r">{{ $line['flat'] ? 'Flat' : ($line['rate'] > 0 ? $money($line['rate']) : '-') }}</td>
+            <td class="r">{{ $line['labour'] > 0 ? $money($line['labour']) : '-' }}</td>
+            <td class="r">{{ $line['material'] > 0 ? $money($line['material']) : '-' }}
+                @if($line['other'] > 0)<div class="small">+ {{ $money($line['other']) }} other</div>@endif
+            </td>
+            <td class="r nw"><strong>{{ $money($line['amount']) }}</strong></td>
+        </tr>
+        @endforeach
+    </tbody>
+</table>
+
+<table class="sums"><tbody><tr>
+    <td style="width:46%; padding-right:12px;">
+        @if($totals['labour'] + $totals['material'] > 0)
+        <table class="box">
+            @if($totals['labour'] > 0)
+            <tr><td>Labour{{ $totals['hours'] > 0 ? ' (' . $plain($totals['hours']) . ' h)' : '' }}</td><td class="r">{{ $money($totals['labour']) }}</td></tr>
+            @endif
+            <tr><td>Material and flat prices</td><td class="r">{{ $money($totals['material']) }}</td></tr>
+            @if($totals['other'] > 0)<tr><td>Other</td><td class="r">{{ $money($totals['other']) }}</td></tr>@endif
+        </table>
+        @endif
+        <div class="muted" style="margin-top:4px; font-size:7px;">Locations are ISO 9897. Component, damage and repair codes are IICL / CEDEX.</div>
+    </td>
+    <td>
+        <table class="box">
+            <tr><td>Subtotal</td><td class="r">{{ $money($totals['subtotal']) }}</td></tr>
+            @if($totals['sscl'] > 0)<tr><td>SSCL</td><td class="r">{{ $money($totals['sscl']) }}</td></tr>@endif
+            @if($totals['vat'] > 0)<tr><td>VAT</td><td class="r">{{ $money($totals['vat']) }}</td></tr>@endif
+            @if($totals['other_tax'] > 0)<tr><td>Tax</td><td class="r">{{ $money($totals['other_tax']) }}</td></tr>@endif
+            <tr class="total"><td>GRAND TOTAL</td><td class="r nw">{{ $doc['currency'] }} {{ $money($totals['grand_total']) }}</td></tr>
+            @if($decided)
+            <tr class="agreed"><td>APPROVED{{ ($doc['decisions']['counts']['pending'] ?? 0) ? ' SO FAR' : '' }}{{ $agreed['total'] != $agreed['subtotal'] ? ', WITH TAX' : '' }}</td><td class="r nw">{{ $doc['currency'] }} {{ $money($agreed['total']) }}</td></tr>
+            @endif
+        </table>
+    </td>
+</tr></tbody></table>
+
+@if($doc['scope_of_work'])
+<div class="text"><h3>Scope of work</h3><div>{{ $doc['scope_of_work'] }}</div></div>
+@endif
+@if($doc['terms'])
+<div class="text"><h3>Terms and conditions</h3><div>{{ $doc['terms'] }}</div></div>
+@endif
+@if($doc['prepared_by'])
+<div class="text muted">Prepared by {{ $doc['prepared_by'] }}</div>
+@endif
 </body>
 </html>

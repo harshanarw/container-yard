@@ -21,7 +21,10 @@
             &nbsp;·&nbsp; As sent on {{ $version->sent_at?->format('d M Y H:i') }}{{ $version->sentBy ? ' by ' . $version->sentBy->name : '' }}
         </p>
     </div>
-    <a href="{{ route('estimates.show', $estimate) }}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i>Back</a>
+    <div class="d-flex gap-2">
+        <a href="{{ route('estimates.version-pdf', [$estimate, $version->version_no]) }}" class="btn btn-outline-secondary btn-sm" target="_blank"><i class="bi bi-file-pdf me-1"></i>PDF</a>
+        <a href="{{ route('estimates.show', $estimate) }}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i>Back</a>
+    </div>
 </div>
 
 <div class="card content-card mb-3">

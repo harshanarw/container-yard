@@ -53,7 +53,7 @@ before you start, push before you stop, one environment active at a time.**
 - **The first test in a file takes about 70 seconds.** That is
   `RefreshDatabase` migrating the schema and running the full `DatabaseSeeder`
   (`$seed = true` in `Tests\Support\FeatureTestCase`). It is not a hang.
-- **Full suite: about 6 minutes, 1,534 passing, 1 skipped.** Fewer passing
+- **Full suite: about 6 minutes, 1,553 passing, 1 skipped.** Fewer passing
   means a regression; do not report it as "mostly green". More skips usually
   means a missing dependency on this host (several export tests
   `markTestSkipped` when openspout is absent or cannot write a styled
@@ -328,7 +328,10 @@ dispatches on it.
   revise, cancel, delete) **and `EstimateApprovalService`** (decisions). Only a
   draft can be edited. Sending keeps the version whole (`estimate_versions`,
   never changed), and any later change is *Revise*: the next version, with a
-  reason. Never show a draft to the customer. A draft may be incomplete:
+  reason. Never show a draft to the customer: everything they see (PDF, page,
+  approval form, e-mails, QR check) comes from `EstimateDocument` (section 15),
+  which reads the version sent and leaves out anything internal. Add a field
+  there, never read the estimate in those views. A draft may be incomplete:
   `EstimateLineItem::sendProblems()` is checked when it is sent.
 - **An estimate is decided only through `EstimateApprovalService`** (portal and
   staff), only while `sent` or `under_review`, and its status follows from its
@@ -389,8 +392,8 @@ a permission and a manual UI step.
 - `docs/mr-cedex-plan.md`: M&R codes moving to IICL / CEDEX (phases 1–5);
   IICL data files and how to import a new revision in `database/data/iicl/`
 - `docs/estimate-iicl-plan.md`: the estimate redesign on the IICL model
-  (decisions, phases R0–R5; R0, R2 and the R1 survey sizes, tariff and pricing
-  built)
+  (decisions, phases R0–R5; R0, R2, the R1 survey sizes, tariff and pricing,
+  and the R3 customer documents built)
 - `docs/local-development-setup.md`: Windows and macOS setup
 - `tests/README.md`: test layers, the fixture traps in full, the coverage map
 - `SEEDER_GUIDE.md`: what the core and optional demo seeders create (local

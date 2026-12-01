@@ -205,7 +205,7 @@
                     </div>
                     <label class="form-label fw-semibold small" for="emailMessage">E-mail Message</label>
                     <textarea name="email_message" id="emailMessage" class="form-control form-control-sm mb-2" rows="2">{{ old('email_message', $estimate?->email_message) }}</textarea>
-                    @foreach(['attach_pdf' => ['Attach PDF estimate', true], 'attach_photos' => ['Attach inspection photos', false]] as $field => [$label, $default])
+                    @foreach(['attach_pdf' => ['Attach the estimate as a PDF', true], 'attach_photos' => ['Include a link to the inspection photos', false]] as $field => [$label, $default])
                     <input type="hidden" name="{{ $field }}" value="0">
                     <div class="form-check form-switch">
                         <input class="form-check-input" type="checkbox" name="{{ $field }}" id="{{ $field }}" value="1" @checked(old($field, $estimate?->$field ?? $default))>

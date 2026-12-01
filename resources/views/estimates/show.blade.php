@@ -155,7 +155,7 @@
                     </div>
                     <div class="col-md-4">
                         <div class="text-muted small">Valid Until</div>
-                        <div class="{{ $estimate->valid_until->isPast() && !in_array($estimate->status, ['approved','completed']) ? 'text-danger fw-semibold' : '' }}">
+                        <div class="{{ $estimate->isExpired() && !in_array($estimate->status, ['approved','completed']) ? 'text-danger fw-semibold' : '' }}">
                             {{ $estimate->valid_until->format('d M Y') }}
                         </div>
                     </div>
@@ -518,12 +518,14 @@
                 @endif
                 @can('estimates.edit')
                 <div class="d-flex gap-2 mt-3">
+                    @if(in_array($estimate->status, \App\Models\Estimate::WITH_CUSTOMER_STATUSES, true))
                     <form method="POST" action="{{ route('estimates.send-reminder', $estimate) }}" class="flex-grow-1">
                         @csrf
                         <button type="submit" class="btn btn-outline-info btn-sm w-100">
                             <i class="bi bi-bell me-1"></i>Send Reminder
                         </button>
                     </form>
+                    @endif
                     <form method="POST" action="{{ route('estimates.revoke-token', $estimate) }}">
                         @csrf @method('PATCH')
                         <button type="submit" class="btn btn-outline-danger btn-sm"

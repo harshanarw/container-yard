@@ -148,7 +148,7 @@ class EstimateLineItem extends Model
     /** What snapshot() reads, to load once for all the lines. */
     public const SNAPSHOT_RELATIONS = [
         'locationCode', 'componentCode', 'damageCode', 'repairCode', 'tariffItem',
-        'taxCode', 'chargeCode', 'repairCategory', 'overrideBy',
+        'taxCode', 'chargeCode', 'repairCategory', 'overrideBy', 'damage',
     ];
 
     /** The line as shown on the estimate and kept in each version sent. */
@@ -159,10 +159,14 @@ class EstimateLineItem extends Model
 
         return [
             'location'       => $this->cedexLocation(),
-            'location_label' => $this->cedexLocationLabel(),
+            // A face alone does not say the whole face is damaged.
+            'location_label' => $this->location_cedex ? $this->cedexLocationLabel()
+                : (\App\Support\CedexLocation::FACES[$this->locationCode?->code] ?? null),
             'component_code' => $code($this->componentCode),
             'damage_code'    => $code($this->damageCode),
             'repair_code'    => $code($this->repairCode),
+            // The surveyor's words, as they were then: the survey can still be edited.
+            'damage_note'    => $this->damage?->description,
             'size_label'     => $this->sizeLabel(),
             'tax_code'       => $this->taxCode?->code,
             'charge_code'    => $this->chargeCode?->code,

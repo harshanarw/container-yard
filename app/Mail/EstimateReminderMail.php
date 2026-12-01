@@ -5,6 +5,7 @@ namespace App\Mail;
 use App\Models\Estimate;
 use App\Models\PortalToken;
 use App\Models\CompanySetting;
+use App\Services\EstimateDocument;
 use Illuminate\Bus\Queueable;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
@@ -17,17 +18,21 @@ class EstimateReminderMail extends Mailable
 
     public CompanySetting $company;
 
+    /** Customer-safe (EstimateDocument). */
+    public array $doc;
+
     public function __construct(
         public Estimate $estimate,
         public PortalToken $portalToken,
     ) {
         $this->company = CompanySetting::current();
+        $this->doc = app(EstimateDocument::class)->build($this->estimate);
     }
 
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: "Reminder: Action Required - Estimate {$this->estimate->estimate_no}",
+            subject: "Reminder: Repair Estimate {$this->doc['estimate_no']} - {$this->doc['container_no']}",
         );
     }
 

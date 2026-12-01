@@ -71,6 +71,12 @@ class Estimate extends Model
         return $this->hasMany(EstimateLineItem::class);
     }
 
+    /** Past its last valid day (it is valid to the end of that day). */
+    public function isExpired(): bool
+    {
+        return (bool) $this->valid_until?->copy()->endOfDay()->isPast();
+    }
+
     /** The lines in the order they are shown. */
     public function orderedLines()
     {

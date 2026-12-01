@@ -34,22 +34,26 @@
     };
   @endphp
   <div class="{{ $headerClass }}">
-    <h1>Estimate {{ $label }} by Owner</h1>
+    <h1>Estimate {{ $label }} by the Customer</h1>
   </div>
 
   <div class="body">
-    <p>The owner/principal has responded to Estimate <strong>{{ $estimate->estimate_no }}</strong>.</p>
+    <p>The customer has decided on estimate <strong>{{ $estimate->estimate_no }}</strong>{{ $doc['version_no'] > 1 ? ' (version ' . $doc['version_no'] . ')' : '' }}.</p>
 
     <div class="info-box">
       <div><strong>Estimate:</strong> {{ $estimate->estimate_no }}</div>
       <div><strong>Container:</strong> {{ $estimate->container_no }}</div>
       <div><strong>Decision:</strong> {{ $label }}</div>
+      <div><strong>Lines:</strong>
+        {{ collect($doc['decisions']['counts'])->map(fn ($n, $key) => $n . ' ' . strtolower(\App\Services\EstimateDocument::DECISIONS[$key][0] ?? $key))->implode(', ') }}</div>
+      <div><strong>Approved:</strong> {{ $doc['currency'] }} {{ number_format($doc['decisions']['approved']['total'], 2) }}
+        of {{ number_format($doc['totals']['grand_total'], 2) }}</div>
       @if($ownerNotes)
-      <div style="margin-top:10px"><strong>Owner Notes:</strong><br>{{ $ownerNotes }}</div>
+      <div style="margin-top:10px"><strong>Customer's notes:</strong><br>{{ $ownerNotes }}</div>
       @endif
     </div>
 
-    <p>Please log in to the system to review the decision and proceed accordingly.</p>
+    <p><a href="{{ route('estimates.show', $estimate) }}">Open the estimate</a> to see each decision.</p>
   </div>
 
   <div class="footer">

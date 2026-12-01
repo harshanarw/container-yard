@@ -12,6 +12,7 @@ use App\Models\ReeferElectricityInvoice;
 use App\Models\RepairInvoice;
 use App\Models\StorageHandlingInvoice;
 use App\Models\StorageInvoice;
+use App\Services\EstimateDocument;
 use Illuminate\Http\Request;
 
 /**
@@ -26,7 +27,9 @@ class DocumentVerificationController extends Controller
 {
     public function show(Request $request, string $type, int $id)
     {
-        $doc = $this->resolve($type, $id);
+        $doc = $type === 'estimate'
+            ? $this->estimate($id, $request->integer('version') ?: null)
+            : $this->resolve($type, $id);
 
         $company = CompanySetting::current();
 
@@ -45,6 +48,38 @@ class DocumentVerificationController extends Controller
             // handling bill type); otherwise fall back to the static type label.
             'docLabel' => $doc['doc_label'] ?? $this->label($type),
         ], $doc));
+    }
+
+    /**
+     * An estimate version exactly as it was sent: the one on the QR code, or
+     * the latest sent for a code printed before versions were kept. A draft
+     * has not been issued, so nothing on it is shown or confirmed.
+     */
+    private function estimate(int $id, ?int $versionNo): ?array
+    {
+        $estimate = Estimate::find($id);
+        if (! $estimate) {
+            return null;
+        }
+
+        $versions = $estimate->versions();
+        $version  = $versionNo ? $versions->where('version_no', $versionNo)->first() : $versions->first();
+        if (! $version && (! EstimateDocument::sentBeforeVersions($estimate)
+            || ! in_array($versionNo, [null, (int) $estimate->version_no], true))) {
+            return null;
+        }
+
+        $doc = app(EstimateDocument::class)->build($estimate, $version);
+
+        return [
+            'number'   => $doc['estimate_no'] . ($doc['version_no'] > 1 ? ' version ' . $doc['version_no'] : ''),
+            'date'     => $doc['estimate_date']->format('d M Y'),
+            'party'    => $doc['customer'],
+            'amount'   => $doc['totals']['grand_total'],
+            'currency' => $doc['currency'],
+            'status'   => str_replace('Awaiting your decision', 'Awaiting decision', $doc['status_label']),
+            'notice'   => $doc['notice'],
+        ];
     }
 
     /**
@@ -101,15 +136,6 @@ class DocumentVerificationController extends Controller
                 'currency'  => $i->currency,
                 'status'    => $i->status,
                 'doc_label' => $i->type_label,
-            ] : null,
-
-            'estimate' => ($i = Estimate::with('customer')->find($id)) ? [
-                'number'   => $i->estimate_no,
-                'date'     => $i->estimate_date?->format('d M Y'),
-                'party'    => $i->customer?->name,
-                'amount'   => (float) $i->grand_total,
-                'currency' => $i->currency,
-                'status'   => $i->status,
             ] : null,
 
             'receipt' => ($i = Receipt::with('customer')->find($id)) ? [

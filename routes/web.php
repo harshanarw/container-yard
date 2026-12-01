@@ -173,6 +173,8 @@ Route::middleware(['auth'])->group(function () {
     Route::get('estimates/import-damages/{survey}',   [EstimateController::class, 'importDamages'])->name('estimates.import-damages');
     Route::get('estimates/{estimate}/versions/{versionNo}', [EstimateController::class, 'version'])
         ->whereNumber('versionNo')->name('estimates.version');
+    Route::get('estimates/{estimate}/versions/{versionNo}/pdf', [EstimateController::class, 'pdf'])
+        ->whereNumber('versionNo')->name('estimates.version-pdf');
     Route::post('estimates/{estimate}/revise',         [EstimateController::class, 'revise'])->name('estimates.revise');
     Route::post('estimates/{estimate}/cancel',         [EstimateController::class, 'cancel'])->name('estimates.cancel');
     Route::post('estimates/{estimate}/send',           [EstimateController::class, 'send'])->name('estimates.send');

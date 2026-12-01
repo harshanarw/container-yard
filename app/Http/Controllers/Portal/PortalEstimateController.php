@@ -15,6 +15,7 @@ use App\Models\InternalNotificationEmail;
 use App\Models\PortalToken;
 use App\Services\ConfiguredMailer;
 use App\Services\EstimateApprovalService;
+use App\Services\EstimateDocument;
 use App\Services\NotificationService;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
@@ -53,12 +54,15 @@ class PortalEstimateController extends Controller
             abort(404, 'Estimate not found.');
         }
 
-        $estimate->load(['lineItems.componentCode', 'lineItems.chargeCode', 'lineItems.taxCode',
-                         'lineItems.damage', 'lineItems.locationCode', 'lineItems.damageCode',
-                         'container', 'customer']);
-        $company = CompanySetting::current();
-
-        return view('portal.estimate.show', compact('estimate', 'portalToken', 'company', 'token'));
+        return view('portal.estimate.show', [
+            'doc'         => app(EstimateDocument::class)->build($estimate),
+            'estimate'    => $estimate,
+            'portalToken' => $portalToken,
+            'company'     => CompanySetting::current(),
+            'token'       => $token,
+            'photoCount'  => EstimateDocument::photoCount($estimate),
+            'signedDoc'   => $estimate->documents()->where('document_type', 'signed_approval')->latest()->first(),
+        ]);
     }
 
     public function bulkApprove(Request $request, string $token)
@@ -169,10 +173,10 @@ class PortalEstimateController extends Controller
             abort(404, 'Estimate not found.');
         }
 
-        $estimate->load(['container', 'customer', 'survey', 'lineItems.componentCode',
-                         'lineItems.chargeCode', 'lineItems.taxCode', 'createdBy']);
+        $documents = app(EstimateDocument::class);
+        $doc       = $documents->build($estimate);
 
-        return view('estimates.pdf', compact('estimate'));
+        return $documents->pdf($doc)->stream($documents->filename($doc));
     }
 
     public function approvalForm(string $token)
@@ -184,24 +188,14 @@ class PortalEstimateController extends Controller
             abort(404, 'Estimate not found.');
         }
 
-        $estimate->load(['container', 'customer', 'lineItems', 'createdBy', 'approvalActions']);
-        $company = CompanySetting::current();
-
-        // Latest action per line item (carries notes and approver info)
-        $lineActions = $estimate->approvalActions
-            ->whereNotNull('estimate_line_item_id')
-            ->sortByDesc('created_at')
-            ->groupBy('estimate_line_item_id')
-            ->map(fn ($group) => $group->first());
-
-        // Most recent approver identity for pre-filling the signature block
-        $latestApprover = $estimate->approvalActions
-            ->whereNotNull('approver_name')
-            ->sortByDesc('created_at')
-            ->first();
-
-        return view('portal.estimate.approval-form',
-            compact('estimate', 'company', 'portalToken', 'lineActions', 'latestApprover'));
+        return view('portal.estimate.approval-form', [
+            'doc'     => app(EstimateDocument::class)->build($estimate),
+            'company' => CompanySetting::current(),
+            'backUrl' => route('portal.estimate.show', $token),
+            // Who last decided on this version, to fill in the signature block.
+            'latestApprover' => $estimate->approvalActions()->where('version_no', $estimate->version_no)
+                ->whereNotNull('approver_name')->latest('id')->first(),
+        ]);
     }
 
     public function uploadSignedApproval(Request $request, string $token)

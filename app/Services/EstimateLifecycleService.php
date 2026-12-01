@@ -270,16 +270,26 @@ class EstimateLifecycleService
             ->update(['outcome' => $outcome, 'decided_at' => now()]);
     }
 
-    /** Everything the customer saw, in words as well as ids. */
-    private function content(Estimate $e): array
+    /**
+     * The whole estimate as it stands, in words as well as ids, so nothing
+     * changed later (a survey, a name, the tariff) changes what was sent.
+     * EstimateDocument picks out what the customer may see.
+     */
+    public function content(Estimate $e): array
     {
-        $e->loadMissing('customer', 'survey', 'equipmentType');
+        $e->loadMissing('customer', 'survey', 'equipmentType', 'yardJob.jobType', 'createdBy');
 
         return [
             'estimate' => [
                 'customer'       => $e->customer?->name,
                 'survey_no'      => $e->survey?->survey_no,
+                'contact'        => $e->customer?->contact_person,
+                'customer_email' => $e->customer?->email,
+                'job_no'         => $e->yardJob?->job_no,
+                'job_type'       => $e->yardJob?->jobType?->job_type_name ?? $e->yardJob?->job_type_code,
+                'prepared_by'    => $e->createdBy?->name,
                 'equipment_type' => $e->equipmentType?->eqt_code,
+                'iso_code'       => $e->equipmentType?->iso_code,
                 'estimate_date'  => $e->estimate_date?->toDateString(),
                 'valid_until'    => $e->valid_until?->toDateString(),
             ] + $e->only([

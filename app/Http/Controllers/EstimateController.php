@@ -21,6 +21,7 @@ use App\Models\TaxCode;
 use App\Models\WashingTariff;
 use App\Services\CurrencyService;
 use App\Services\EstimateApprovalService;
+use App\Services\EstimateDocument;
 use App\Services\EstimateDraftService;
 use App\Services\EstimateLifecycleService;
 use App\Services\EstimateMailService;
@@ -571,8 +572,11 @@ class EstimateController extends Controller
             ->latest()
             ->first();
 
-        if (!$token) {
-            return back()->with('error', 'No active portal token - send the estimate first.');
+        if (! in_array($estimate->status, Estimate::WITH_CUSTOMER_STATUSES, true)) {
+            return back()->with('error', 'A reminder can be sent only while the estimate is waiting for the customer.');
+        }
+        if (! $token || $token->email === '') {
+            return back()->with('error', 'There is no link with an e-mail address. Send the estimate by e-mail first.');
         }
 
         try {
@@ -650,11 +654,12 @@ class EstimateController extends Controller
         return back()->with('success', 'Estimate rejected.');
     }
 
-    public function pdf(Estimate $estimate)
+    /** The estimate as it stands, or a version as it was sent. */
+    public function pdf(Estimate $estimate, EstimateDocument $documents, ?int $versionNo = null)
     {
-        $estimate->load(['container', 'customer', 'survey', 'createdBy', 'yardJob.jobType',
-                         'lineItems.componentCode', 'lineItems.chargeCode', 'lineItems.taxCode']);
+        $version = $versionNo ? $estimate->versions()->where('version_no', $versionNo)->firstOrFail() : null;
+        $doc     = $documents->build($estimate, $version);
 
-        return view('estimates.pdf', compact('estimate'));
+        return $documents->pdf($doc)->stream($documents->filename($doc));
     }
 }

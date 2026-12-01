@@ -1,359 +1,134 @@
 <!DOCTYPE html>
 <html lang="en">
+{{-- The estimate e-mail. $doc is customer-safe (App\Services\EstimateDocument):
+     show nothing about the estimate that is not in it. Tables and inline
+     styles only, as mail programs need; lines stack so a phone can show them. --}}
+@php
+  $money  = fn ($v) => number_format((float) $v, 2);
+  $plain  = fn ($v) => (string) (float) $v;
+  $totals = $doc['totals'];
+  $portalUrl = url('/portal/estimate/' . $portalToken->token);
+  $version = $doc['version_no'] > 1 ? ' version ' . $doc['version_no'] : '';
+@endphp
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Repair Estimate {{ $estimate->estimate_no }}</title>
+<title>Repair Estimate {{ $doc['estimate_no'] }}</title>
 </head>
-<body style="margin:0;padding:0;background:#f0f2f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;">
+<body style="margin:0;padding:0;background:#f0f2f5;font-family:'Segoe UI',Arial,sans-serif;color:#212529;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f0f2f5;"><tr><td align="center" style="padding:20px 8px;">
+<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#ffffff;border-radius:8px;">
 
-<table width="100%" cellpadding="0" cellspacing="0" style="background:#f0f2f5;padding:20px 8px;">
-<tr><td align="center">
-<table width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#ffffff;border-radius:10px;overflow:hidden;box-shadow:0 4px 16px rgba(0,0,0,0.10);">
+  <tr><td style="background:#1a56db;border-radius:8px 8px 0 0;padding:24px;text-align:center;color:#ffffff;">
+    @if(!empty($company->logo_url))
+    <img src="{{ $company->logo_url }}" alt="{{ $company->company_name }}" style="max-height:52px;max-width:200px;">
+    @else
+    <div style="font-size:18px;font-weight:bold;">{{ $company->company_name }}</div>
+    @endif
+    <div style="font-size:14px;margin-top:10px;">Repair Estimate{{ $version }}</div>
+    <div style="font-size:22px;font-weight:bold;">{{ $doc['estimate_no'] }}</div>
+  </td></tr>
 
-  {{-- ── HEADER ── --}}
-  <tr>
-    <td style="background:linear-gradient(135deg,#1a56db 0%,#0d6efd 100%);padding:32px 40px;text-align:center;">
-      @if(!empty($company->logo_url))
-        <img src="{{ $company->logo_url }}" alt="{{ $company->company_name }}" style="max-height:56px;max-width:200px;display:block;margin:0 auto 12px;">
-      @else
-        <div style="color:#ffffff;font-size:1.25rem;font-weight:700;letter-spacing:.5px;margin-bottom:10px;">{{ $company->company_name }}</div>
-      @endif
-      <div style="display:inline-block;background:rgba(255,255,255,0.18);border-radius:20px;padding:4px 16px;margin-bottom:8px;">
-        <span style="color:#e0eaff;font-size:.78rem;font-weight:600;letter-spacing:1px;text-transform:uppercase;">Repair Estimate</span>
-      </div>
-      <div style="color:#ffffff;font-size:1.5rem;font-weight:700;margin:4px 0 0;">{{ $estimate->estimate_no }}</div>
-    </td>
-  </tr>
+  <tr><td style="padding:22px 20px 0;font-size:15px;line-height:1.6;">
+    <p style="margin:0 0 10px;">Dear {{ $doc['contact'] ?: ($doc['customer'] ?: 'Customer') }},</p>
+    @if($customMessage)
+    <p style="margin:0;">{!! nl2br(e($customMessage)) !!}</p>
+    @else
+    <p style="margin:0;">Please review {{ $doc['version_no'] > 1 ? 'the new version of our' : 'our' }} repair estimate for container <strong>{{ $doc['container_no'] }}</strong>.{{ $doc['version_no'] > 1 ? ' It replaces the earlier version.' : '' }}</p>
+    @endif
+  </td></tr>
 
-  {{-- ── BODY ── --}}
-  <tr>
-    <td style="padding:24px 20px;color:#212529;">
+  <tr><td style="padding:18px 20px 0;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #dee2e6;border-collapse:collapse;font-size:14px;">
+      @foreach([
+        'Container' => $doc['container_no'] . ' (' . $doc['equipment'] . ')',
+        'Estimate date' => $doc['estimate_date']->format('d M Y'),
+        'Valid until' => $doc['valid_until']->format('d M Y'),
+      ] as $label => $value)
+      <tr>
+        <td style="padding:8px 12px;border-bottom:1px solid #dee2e6;color:#5c636a;">{{ $label }}</td>
+        <td style="padding:8px 12px;border-bottom:1px solid #dee2e6;text-align:right;font-weight:bold;">{{ $value }}</td>
+      </tr>
+      @endforeach
+      <tr>
+        <td style="padding:10px 12px;background:#eff6ff;font-weight:bold;">Total{{ $totals['grand_total'] > $totals['subtotal'] ? ', with tax' : '' }}</td>
+        <td style="padding:10px 12px;background:#eff6ff;text-align:right;font-size:17px;font-weight:bold;color:#1a56db;white-space:nowrap;">{{ $doc['currency'] }} {{ $money($totals['grand_total']) }}</td>
+      </tr>
+    </table>
+  </td></tr>
 
-      <p style="margin:0 0 6px;font-size:.95rem;color:#495057;">Dear Owner / Principal,</p>
+  {{-- A table cell for a button: the one way Outlook keeps its colour. --}}
+  <tr><td align="center" style="padding:22px 20px 0;">
+    <table role="presentation" cellpadding="0" cellspacing="0"><tr>
+      <td style="background:#15803d;border-radius:6px;">
+        <a href="{{ $portalUrl }}" style="display:inline-block;padding:13px 30px;color:#ffffff;font-size:16px;font-weight:bold;text-decoration:none;">Review and decide</a>
+      </td>
+    </tr></table>
+    @if($portalToken->expires_at)
+    <div style="font-size:13px;color:#5c636a;padding-top:8px;">This link works until {{ \App\Services\EstimateDocument::moment($portalToken->expires_at) }}.</div>
+    @endif
+    @if($pdfAttached)
+    <div style="font-size:13px;color:#5c636a;padding-top:4px;">The estimate is also attached as a PDF.</div>
+    @endif
+    @if($photoCount > 0)
+    <div style="font-size:14px;padding-top:8px;"><a href="{{ $portalUrl }}/photos" style="color:#1a56db;">See the survey photos ({{ $photoCount }})</a></div>
+    @endif
+  </td></tr>
 
-      @if($customMessage)
-        <p style="margin:12px 0 0;font-size:.95rem;line-height:1.65;color:#212529;">{{ $customMessage }}</p>
-      @else
-        <p style="margin:12px 0 0;font-size:.95rem;line-height:1.65;color:#212529;">
-          Please find below your repair estimate for container <strong>{{ $estimate->container_no }}</strong>.
-          Kindly review and respond at your earliest convenience.
-        </p>
-      @endif
+  <tr><td style="padding:24px 20px 0;">
+    <div style="font-size:15px;font-weight:bold;padding-bottom:6px;">Repairs ({{ count($doc['lines']) }})</div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:14px;">
+      @foreach($doc['lines'] as $line)
+      <tr>
+        <td style="padding:10px 8px 10px 0;border-top:1px solid #dee2e6;vertical-align:top;">
+          <div style="font-family:Consolas,monospace;font-size:13px;font-weight:bold;color:#1e40af;">{{ implode(' / ', array_filter([$line['location'], $line['component'], $line['damage'], $line['repair']])) }}</div>
+          <div style="font-weight:bold;">{{ $line['no'] }}. {{ $line['description'] }}</div>
+          @if($line['work'])<div style="font-size:13px;">{{ $line['work'] }}</div>@endif
+          @if($line['note'])<div style="font-size:13px;color:#5c636a;">{{ $line['note'] }}</div>@endif
+          <div style="font-size:13px;color:#5c636a;">
+            {{ implode(' · ', array_filter([
+              $line['size'],
+              $line['flat'] ? 'flat price' : null,
+              ! $line['flat'] && $line['labour'] > 0 ? 'labour ' . $money($line['labour']) . ($line['hours'] > 0 ? ' (' . $plain($line['hours']) . ' h)' : '') : null,
+              ! $line['flat'] && $line['material'] > 0 ? 'material ' . $money($line['material']) : null,
+              $line['other'] > 0 ? 'other ' . $money($line['other']) : null,
+            ])) }}
+          </div>
+        </td>
+        <td style="padding:10px 0;border-top:1px solid #dee2e6;vertical-align:top;text-align:right;font-weight:bold;white-space:nowrap;">{{ $money($line['amount']) }}</td>
+      </tr>
+      @endforeach
+      @foreach(array_filter([
+        'Subtotal' => $totals['subtotal'], 'SSCL' => $totals['sscl'], 'VAT' => $totals['vat'], 'Tax' => $totals['other_tax'],
+      ], fn ($v, $k) => $k === 'Subtotal' || $v > 0, ARRAY_FILTER_USE_BOTH) as $label => $value)
+      <tr>
+        <td style="padding:5px 8px 5px 0;{{ $loop->first ? 'border-top:1px solid #dee2e6;' : '' }}text-align:right;color:#5c636a;">{{ $label }}</td>
+        <td style="padding:5px 0;{{ $loop->first ? 'border-top:1px solid #dee2e6;' : '' }}text-align:right;white-space:nowrap;">{{ $money($value) }}</td>
+      </tr>
+      @endforeach
+      <tr>
+        <td style="padding:9px 8px 9px 0;border-top:2px solid #1a56db;text-align:right;font-weight:bold;">Total</td>
+        <td style="padding:9px 0;border-top:2px solid #1a56db;text-align:right;font-weight:bold;white-space:nowrap;">{{ $doc['currency'] }} {{ $money($totals['grand_total']) }}</td>
+      </tr>
+    </table>
+    @if($doc['usd_rate'])
+    <div style="font-size:13px;color:#5c636a;">At 1 USD = {{ number_format($doc['usd_rate'], 4) }} {{ $doc['currency'] }}.</div>
+    @endif
+  </td></tr>
 
-      {{-- ── Info card ── --}}
-      <table width="100%" cellpadding="0" cellspacing="0" style="margin:24px 0;background:#f8f9fa;border-radius:8px;border:1px solid #e9ecef;overflow:hidden;">
-        <tr>
-          <td style="padding:10px 18px;border-bottom:1px solid #e9ecef;width:48%;">
-            <div style="font-size:.78rem;color:#6c757d;margin-bottom:2px;">Estimate No.</div>
-            <div style="font-size:.95rem;font-weight:700;color:#1a56db;font-family:monospace;">{{ $estimate->estimate_no }}</div>
-          </td>
-          <td style="padding:10px 18px;border-bottom:1px solid #e9ecef;">
-            <div style="font-size:.78rem;color:#6c757d;margin-bottom:2px;">Container No.</div>
-            <div style="font-size:.95rem;font-weight:700;">{{ $estimate->container_no }}</div>
-          </td>
-        </tr>
-        <tr>
-          <td style="padding:10px 18px;border-bottom:1px solid #e9ecef;">
-            <div style="font-size:.78rem;color:#6c757d;margin-bottom:2px;">Issue Date</div>
-            <div style="font-size:.95rem;font-weight:600;">{{ $estimate->estimate_date->format('d M Y') }}</div>
-          </td>
-          <td style="padding:10px 18px;border-bottom:1px solid #e9ecef;">
-            <div style="font-size:.78rem;color:#6c757d;margin-bottom:2px;">Valid Until</div>
-            <div style="font-size:.95rem;font-weight:600;color:#dc3545;">{{ $estimate->valid_until->format('d M Y') }}</div>
-          </td>
-        </tr>
-        <tr>
-          <td colspan="2" style="padding:12px 18px;background:#1a56db;border-radius:0 0 7px 7px;">
-            <table width="100%" cellpadding="0" cellspacing="0">
-              <tr>
-                <td style="color:#cfe2ff;font-size:.85rem;font-weight:600;">Grand Total</td>
-                <td style="text-align:right;color:#ffffff;font-size:1.15rem;font-weight:700;white-space:nowrap;">{{ $estimate->currency }} {{ number_format($estimate->grand_total, 2) }}</td>
-              </tr>
-            </table>
-          </td>
-        </tr>
-      </table>
+  <tr><td style="padding:22px 20px;font-size:13px;color:#5c636a;">
+    If the button does not work, copy this link into your browser:<br>
+    <a href="{{ $portalUrl }}" style="color:#1a56db;word-break:break-all;">{{ $portalUrl }}</a>
+  </td></tr>
 
-      {{-- ── Exchange rate notice ── --}}
-      @if($estimate->exchange_rate && $estimate->exchange_rate != 1 && $estimate->currency !== 'USD')
-      <table width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 16px;">
-        <tr>
-          <td style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:6px;padding:10px 14px;font-size:.8rem;color:#1e40af;">
-            <strong>&#x1F4B1; Currency Notice:</strong>
-            All amounts are in <strong>{{ $estimate->currency }}</strong>.
-            Rates converted from USD at <strong>1 USD = {{ number_format((float)$estimate->exchange_rate, 4) }} {{ $estimate->currency }}</strong>
-            as at {{ $estimate->estimate_date->format('d M Y') }}.
-          </td>
-        </tr>
-      </table>
-      @endif
-
-      {{-- ── Line items ── --}}
-      {{-- columns: # | Component | Repair Type | Qty/Size | Labour | Materials | Line Total --}}
-      <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:.875rem;margin-bottom:4px;">
-        <thead>
-          <tr style="background:#e9ecef;">
-            <th style="padding:8px 6px;text-align:left;color:#495057;font-size:.75rem;font-weight:700;border-bottom:2px solid #dee2e6;width:4%;">#</th>
-            <th style="padding:8px 8px;text-align:left;color:#495057;font-size:.75rem;font-weight:700;border-bottom:2px solid #dee2e6;">Component</th>
-            <th style="padding:8px 8px;text-align:left;color:#495057;font-size:.75rem;font-weight:700;border-bottom:2px solid #dee2e6;width:13%;">Repair Type</th>
-            <th style="padding:8px 8px;text-align:right;color:#495057;font-size:.75rem;font-weight:700;border-bottom:2px solid #dee2e6;width:11%;">Qty / Size</th>
-            <th style="padding:8px 8px;text-align:right;color:#1a56db;font-size:.75rem;font-weight:700;border-bottom:2px solid #dee2e6;width:14%;">&#x1F527; Labour</th>
-            <th style="padding:8px 8px;text-align:right;color:#166534;font-size:.75rem;font-weight:700;border-bottom:2px solid #dee2e6;width:13%;">&#x1F4E6; Materials</th>
-            <th style="padding:8px 8px;text-align:right;color:#495057;font-size:.75rem;font-weight:700;border-bottom:2px solid #dee2e6;width:13%;">Line Total</th>
-          </tr>
-        </thead>
-        <tbody>
-          @foreach($estimate->lineItems as $i => $line)
-          <tr style="background:{{ $loop->even ? '#f8f9fa' : '#ffffff' }};">
-            <td style="padding:9px 6px;color:#6c757d;border-bottom:1px solid #f1f3f5;vertical-align:top;">{{ $i + 1 }}</td>
-
-            {{-- Component --}}
-            <td style="padding:9px 8px;border-bottom:1px solid #f1f3f5;vertical-align:top;">
-              <div style="font-weight:600;color:#212529;">{{ $line->component }}</div>
-              @if($line->componentCode || $line->chargeCode)
-              <div style="margin-top:3px;">
-                @if($line->componentCode)
-                  <span style="display:inline-block;font-size:.68rem;font-weight:700;padding:1px 6px;border-radius:20px;background:#dbeafe;color:#1d4ed8;font-family:monospace;">{{ $line->componentCode->code }}</span>
-                @endif
-                @if($line->chargeCode)
-                  <span style="display:inline-block;font-size:.68rem;font-weight:700;padding:1px 6px;border-radius:20px;background:#d1fae5;color:#065f46;font-family:monospace;margin-left:3px;">{{ $line->chargeCode->code }}</span>
-                @endif
-              </div>
-              @endif
-            </td>
-
-            {{-- Repair Type --}}
-            <td style="padding:9px 8px;border-bottom:1px solid #f1f3f5;vertical-align:top;color:#6c757d;">
-              {{ $line->repair_type ? ucfirst(str_replace('_', ' ', $line->repair_type)) : '-' }}
-            </td>
-
-            {{-- Qty / Size --}}
-            @php
-              // Quantity in the unit it was measured in (App\Support\MeasureUnit).
-              $eDimStr  = null;
-              $eQtyUnit = $line->measure_unit ? \App\Support\MeasureUnit::short($line->measure_unit) : '';
-            @endphp
-            <td style="padding:9px 8px;text-align:right;border-bottom:1px solid #f1f3f5;vertical-align:top;white-space:nowrap;">
-              @if($line->qty > 0)
-                <div style="font-weight:700;font-size:.88rem;">{{ number_format($line->qty, 2) }}@if($eQtyUnit)<span style="font-size:.72rem;font-weight:400;color:#6c757d;"> {{ $eQtyUnit }}</span>@endif</div>
-              @endif
-              @if($eDimStr)
-                <div style="font-size:.72rem;color:#6c757d;">📏 {{ $eDimStr }}</div>
-              @elseif(!($line->qty > 0))
-                <span style="color:#adb5bd;">-</span>
-              @endif
-            </td>
-
-            {{-- Labour: hrs + cost stacked --}}
-            <td style="padding:9px 8px;text-align:right;border-bottom:1px solid #f1f3f5;vertical-align:top;white-space:nowrap;">
-              @if($line->std_labor_hours > 0 || $line->labor_amount > 0)
-                @if($line->std_labor_hours > 0)
-                  <div style="font-weight:700;color:#1a56db;font-size:.88rem;">{{ number_format($line->std_labor_hours, 2) }} <span style="font-size:.72rem;font-weight:500;">hrs</span></div>
-                @endif
-                <div style="color:#6c757d;font-size:.76rem;">{{ $estimate->currency }} {{ number_format($line->labor_amount, 2) }}</div>
-              @else
-                <span style="color:#adb5bd;">-</span>
-              @endif
-            </td>
-
-            {{-- Materials cost --}}
-            <td style="padding:9px 8px;text-align:right;border-bottom:1px solid #f1f3f5;vertical-align:top;white-space:nowrap;">
-              @if($line->material_amount > 0)
-                <div style="font-weight:600;color:#166534;">{{ $estimate->currency }} {{ number_format($line->material_amount, 2) }}</div>
-                @if($line->ancillary_amount > 0)
-                  <div style="color:#6c757d;font-size:.76rem;" title="Ancillary">+ {{ $estimate->currency }} {{ number_format($line->ancillary_amount, 2) }}</div>
-                @endif
-              @elseif($line->ancillary_amount > 0)
-                <div style="color:#6c757d;font-size:.82rem;">{{ $estimate->currency }} {{ number_format($line->ancillary_amount, 2) }}</div>
-              @else
-                <span style="color:#adb5bd;">-</span>
-              @endif
-            </td>
-
-            {{-- Line total --}}
-            <td style="padding:9px 8px;text-align:right;font-weight:700;border-bottom:1px solid #f1f3f5;white-space:nowrap;">{{ $estimate->currency }} {{ number_format($line->line_amount, 2) }}</td>
-          </tr>
-          @endforeach
-        </tbody>
-        <tfoot>
-          <tr>
-            <td colspan="6" style="padding:8px 8px;text-align:right;color:#6c757d;font-size:.82rem;border-top:1px solid #dee2e6;">Subtotal</td>
-            <td style="padding:8px 8px;text-align:right;border-top:1px solid #dee2e6;white-space:nowrap;">{{ number_format($estimate->subtotal, 2) }}</td>
-          </tr>
-          @if($estimate->sscl_amount > 0)
-          <tr>
-            <td colspan="6" style="padding:4px 8px;text-align:right;color:#6c757d;font-size:.82rem;">SSCL</td>
-            <td style="padding:4px 8px;text-align:right;white-space:nowrap;">{{ number_format($estimate->sscl_amount, 2) }}</td>
-          </tr>
-          @endif
-          @if($estimate->vat_amount > 0)
-          <tr>
-            <td colspan="6" style="padding:4px 8px;text-align:right;color:#6c757d;font-size:.82rem;">VAT</td>
-            <td style="padding:4px 8px;text-align:right;white-space:nowrap;">{{ number_format($estimate->vat_amount, 2) }}</td>
-          </tr>
-          @endif
-          <tr style="background:#f0f4ff;">
-            <td colspan="6" style="padding:10px 8px;text-align:right;font-weight:700;font-size:.95rem;border-top:2px solid #1a56db;color:#1a56db;">Grand Total</td>
-            <td style="padding:10px 8px;text-align:right;font-weight:800;font-size:.95rem;border-top:2px solid #1a56db;color:#1a56db;white-space:nowrap;">{{ $estimate->currency }} {{ number_format($estimate->grand_total, 2) }}</td>
-          </tr>
-        </tfoot>
-      </table>
-
-      {{-- ── Cost Breakdown Summary ── --}}
-      @php
-        $emailLaborHrs  = $estimate->lineItems->sum('std_labor_hours');
-        $emailLaborCost = $estimate->lineItems->sum('labor_amount');
-        $emailMaterial  = $estimate->lineItems->sum('material_amount');
-        $emailAncillary = $estimate->lineItems->sum('ancillary_amount');
-      @endphp
-      @if($emailLaborHrs > 0 || $emailLaborCost > 0 || $emailMaterial > 0)
-      <table width="100%" cellpadding="0" cellspacing="0" style="margin:16px 0;border-collapse:collapse;font-size:.875rem;">
-        <thead>
-          <tr style="background:#e9ecef;">
-            <th colspan="3" style="padding:8px 10px;text-align:left;color:#495057;font-size:.78rem;font-weight:700;border-bottom:2px solid #dee2e6;letter-spacing:.3px;">
-              &#x1F4CA;&nbsp; Cost Breakdown Summary
-            </th>
-          </tr>
-          <tr style="background:#f8f9fa;">
-            <th style="padding:6px 10px;text-align:left;color:#6c757d;font-size:.75rem;font-weight:600;border-bottom:1px solid #dee2e6;">Component</th>
-            <th style="padding:6px 10px;text-align:right;color:#6c757d;font-size:.75rem;font-weight:600;border-bottom:1px solid #dee2e6;">Hours / Qty</th>
-            <th style="padding:6px 10px;text-align:right;color:#6c757d;font-size:.75rem;font-weight:600;border-bottom:1px solid #dee2e6;">Total Cost</th>
-          </tr>
-        </thead>
-        <tbody>
-          @if($emailLaborHrs > 0 || $emailLaborCost > 0)
-          <tr style="background:#ffffff;">
-            <td style="padding:7px 10px;border-bottom:1px solid #f1f3f5;color:#1a56db;font-weight:600;">&#x1F527;&nbsp;Labour</td>
-            <td style="padding:7px 10px;text-align:right;border-bottom:1px solid #f1f3f5;color:#1a56db;font-weight:600;white-space:nowrap;">
-              @if($emailLaborHrs > 0){{ number_format($emailLaborHrs, 2) }} hrs @else - @endif
-            </td>
-            <td style="padding:7px 10px;text-align:right;border-bottom:1px solid #f1f3f5;font-weight:600;white-space:nowrap;">{{ $estimate->currency }} {{ number_format($emailLaborCost, 2) }}</td>
-          </tr>
-          @endif
-          @if($emailMaterial > 0)
-          <tr style="background:#f8f9fa;">
-            <td style="padding:7px 10px;border-bottom:1px solid #f1f3f5;color:#166534;font-weight:600;">&#x1F4E6;&nbsp;Materials</td>
-            <td style="padding:7px 10px;text-align:right;border-bottom:1px solid #f1f3f5;color:#6c757d;">-</td>
-            <td style="padding:7px 10px;text-align:right;border-bottom:1px solid #f1f3f5;font-weight:600;white-space:nowrap;">{{ $estimate->currency }} {{ number_format($emailMaterial, 2) }}</td>
-          </tr>
-          @endif
-          @if($emailAncillary > 0)
-          <tr style="background:#ffffff;">
-            <td style="padding:7px 10px;border-bottom:1px solid #f1f3f5;color:#495057;font-weight:600;">Ancillary / Overhead</td>
-            <td style="padding:7px 10px;text-align:right;border-bottom:1px solid #f1f3f5;color:#6c757d;">-</td>
-            <td style="padding:7px 10px;text-align:right;border-bottom:1px solid #f1f3f5;font-weight:600;white-space:nowrap;">{{ $estimate->currency }} {{ number_format($emailAncillary, 2) }}</td>
-          </tr>
-          @endif
-        </tbody>
-        <tfoot>
-          <tr style="background:#f0f4ff;">
-            <td colspan="2" style="padding:9px 10px;font-weight:700;font-size:.9rem;border-top:2px solid #1a56db;color:#1a56db;">Grand Total</td>
-            <td style="padding:9px 10px;text-align:right;font-weight:800;font-size:.9rem;border-top:2px solid #1a56db;color:#1a56db;white-space:nowrap;">{{ $estimate->currency }} {{ number_format($estimate->grand_total, 2) }}</td>
-          </tr>
-        </tfoot>
-      </table>
-      @endif
-
-      {{-- ── Primary CTA: Review & Approve ── --}}
-      @php
-        $portalUrl  = url('/portal/estimate/' . $portalToken->token);
-        $photosUrl  = url('/portal/estimate/' . $portalToken->token . '/photos');
-      @endphp
-      <table width="100%" cellpadding="0" cellspacing="0" style="margin:32px 0 0;">
-        <tr>
-          <td align="center">
-            {{-- Table-cell button is the only reliable way to keep white text in Outlook --}}
-            <table cellpadding="0" cellspacing="0" border="0">
-              <tr>
-                <td align="center" style="border-radius:8px;background:#16a34a;mso-padding-alt:0;">
-                  <a href="{{ $portalUrl }}" target="_blank"
-                     style="display:inline-block;padding:14px 36px;font-family:-apple-system,BlinkMacSystemFont,Arial,sans-serif;font-size:1rem;font-weight:700;letter-spacing:.3px;text-decoration:none;border-radius:8px;color:#ffffff;">
-                    &#x2705;&nbsp; Review &amp; Approve / Reject
-                  </a>
-                </td>
-              </tr>
-            </table>
-          </td>
-        </tr>
-        @if($portalToken->expires_at)
-        <tr>
-          <td align="center" style="padding-top:10px;font-size:.8rem;color:#dc3545;font-weight:500;">
-            This link expires on {{ $portalToken->expires_at->format('d M Y, H:i') }} UTC
-          </td>
-        </tr>
-        @endif
-      </table>
-
-      {{-- ── Survey Photos link (shown only when photos exist) ── --}}
-      @if($photoCount > 0)
-      <table width="100%" cellpadding="0" cellspacing="0" style="margin:16px 0 0;">
-        <tr>
-          <td style="background:#f0f9ff;border:1px solid #bae6fd;border-radius:8px;padding:14px 20px;">
-            <table width="100%" cellpadding="0" cellspacing="0">
-              <tr>
-                <td style="vertical-align:middle;">
-                  <div style="font-size:.9rem;font-weight:600;color:#0c4a6e;margin-bottom:2px;">
-                    &#x1F4F7;&nbsp; Survey Photos Available
-                  </div>
-                  <div style="font-size:.8rem;color:#0369a1;">
-                    {{ $photoCount }} photo{{ $photoCount !== 1 ? 's' : '' }} from the damage survey are available for your review.
-                  </div>
-                </td>
-                <td align="right" style="vertical-align:middle;padding-left:16px;white-space:nowrap;">
-                  <table cellpadding="0" cellspacing="0" border="0">
-                    <tr>
-                      <td align="center" style="border-radius:6px;background:#0284c7;mso-padding-alt:0;">
-                        <a href="{{ $photosUrl }}" target="_blank"
-                           style="display:inline-block;padding:8px 18px;font-family:-apple-system,BlinkMacSystemFont,Arial,sans-serif;font-size:.82rem;font-weight:700;text-decoration:none;border-radius:6px;color:#ffffff;">
-                          View Photos
-                        </a>
-                      </td>
-                    </tr>
-                  </table>
-                </td>
-              </tr>
-            </table>
-          </td>
-        </tr>
-      </table>
-      @endif
-
-      {{-- ── Fallback URL ── --}}
-      <table width="100%" cellpadding="0" cellspacing="0" style="margin-top:16px;background:#f8f9fa;border-radius:6px;border:1px solid #e9ecef;">
-        <tr>
-          <td style="padding:12px 16px;">
-            <div style="font-size:.78rem;color:#6c757d;margin-bottom:4px;">If the button above does not work, copy and paste this link into your browser:</div>
-            <a href="{{ $portalUrl }}" style="font-size:.78rem;color:#1a56db;word-break:break-all;">{{ $portalUrl }}</a>
-          </td>
-        </tr>
-      </table>
-
-    </td>
-  </tr>
-
-  {{-- ── FOOTER ── --}}
-  <tr>
-    <td style="background:#f8f9fa;padding:20px;border-top:1px solid #e9ecef;text-align:center;">
-      <div style="color:#495057;font-size:.82rem;font-weight:600;margin-bottom:4px;">{{ $company->company_name }}</div>
-      @if(!empty($company->address))
-        <div style="color:#6c757d;font-size:.78rem;">{{ $company->address }}</div>
-      @endif
-      @if(!empty($company->email))
-        <div style="color:#6c757d;font-size:.78rem;">{{ $company->email }}</div>
-      @endif
-      <div style="color:#adb5bd;font-size:.75rem;margin-top:10px;border-top:1px solid #e9ecef;padding-top:10px;">
-        This email was sent automatically. Please do not reply directly.
-      </div>
-      <div style="color:#ced4da;font-size:.72rem;margin-top:6px;">
-        &copy; {{ date('Y') }} {{ $company->software_provider ?? 'CYM Software' }}
-      </div>
-    </td>
-  </tr>
-
+  <tr><td style="background:#f8f9fa;border-radius:0 0 8px 8px;padding:18px 20px;text-align:center;font-size:13px;color:#5c636a;">
+    <strong>{{ $company->company_name }}</strong>
+    @if(!empty($company->address))<br>{{ $company->address }}@endif
+    @if(!empty($company->email))<br>{{ $company->email }}@endif
+    <br><br>This e-mail was sent automatically. Please do not reply to it.
+    <br>&copy; {{ date('Y') }} {{ $company->software_provider ?? 'CYM Software' }}
+  </td></tr>
 </table>
-</td></tr>
-</table>
-
+</td></tr></table>
 </body>
 </html>

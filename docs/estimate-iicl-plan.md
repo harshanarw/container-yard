@@ -2,8 +2,9 @@
 
 Proposal of 30 Nov 2026, **agreed the same day** (section 7). **Built: R0**
 (section 8), the **survey sizes** (section 9) and the **tariff and pricing**
-(sections 12 and 13) of R1, and **R2** (section 14). R1's responsibility and
-material lists, and R3 to R5, are not.
+(sections 12 and 13) of R1, **R2** (section 14), and **R3's documents**
+(section 15). R1's responsibility and material lists, the rest of R3 (approval
+by party, authorisation), and R4 and R5 are not.
 **Nothing is deployed until the survey and estimate changes are complete**: one
 release (decision 9). Section 2 describes the module before R0. It replaces
 the 28 Nov review (phases E1-E5), which patched the existing estimate and had
@@ -545,8 +546,8 @@ decisions, work orders and invoices.
 **Lines.** One line is one IICL repair: location, component, damage, repair,
 how many, the size of one, hours, labour rate, material. `qty` is the total **in
 the unit it was measured in**: it is no longer converted to the tariff's unit.
-`line_amount` is labour + material. `unit_price` is worked out from it, only for
-the PDF, portal and e-mail (R3). `repair_type` comes from the repair code
+`line_amount` is labour + material. `unit_price` is worked out from it, and the
+customer's documents no longer show it (section 15). `repair_type` comes from the repair code
 (`RepairType`). There is no ancillary amount: older ones become part of the
 material when the line is edited. Length and width are copied from the damage
 while the size is the same.
@@ -634,9 +635,53 @@ has the survey `SRV-PW-0001` for the tests. The Abans copy is unchanged:
 
 **Left for later**
 
-- *R3:* the PDF, portal and e-mail still use the old layout (repair type,
-  quantity, unit price), with correct amounts. Approval by party; authorisation.
+- *R3:* approval by party; authorisation. (The documents: section 15.)
 - *R3 / R4:* the responsible party on each line, once the lists are settled.
 - *R4:* `demo:build` was changed for the new screen but **has not been run**.
 - The two databases above hold test data only, so none of this has been tried
   with a yard's own estimates.
+
+## 15. The customer's documents as built (R3, part 1, 1 Dec 2026)
+
+No migration. `App\Services\EstimateDocument`, `EstimateDocumentsTest`, and
+Playwright `estimate-portal.spec.js` (YEP-001).
+
+**One source.** The PDF, the customer's page, the approval form and all three
+e-mails are drawn from `EstimateDocument::build()`.
+
+- **A sent estimate is read from its kept version**, not from the live lines or
+  the survey. Only the decisions are current. The version now also keeps the
+  damage notes, contact, e-mail, job, ISO code and who prepared it.
+- **Only what is listed there reaches the customer.** Reasons for a price, the
+  tariff's figures, pricing notes, default marks, charge codes and why a version
+  was made stay with the yard. Charge codes used to be shown.
+
+| Document | What changed |
+| --- | --- |
+| PDF | **A real file** (dompdf, as the invoices use), for downloads and e-mail. Coded columns, headings repeated on each page, page numbers, what is approved. Each version has its own. A draft says so and has no QR code |
+| Customer's page | Coded lines that fit a phone. One window for every decision, not two per line. The name and position are remembered until the browser tab is closed. Photos are offered when the estimate includes them |
+| Approval form | The same codes and sizes, for the version decided |
+| E-mails | Coded lines. A revised estimate says so in the subject. **Reminders go only while the customer is deciding.** The yard's e-mail shows how many lines were approved and for how much, and links to the estimate |
+
+**Also fixed**
+
+- **The approved total's tax** was a share of the whole tax, which is wrong when
+  lines have different tax codes. It is now the approved lines' own tax. Older
+  estimates that kept tax only as a total still use a share.
+- **"Attach PDF estimate" attached nothing.** It now attaches the PDF. "Attach
+  inspection photos" only ever added a link, so it now says so.
+- **The link's end time** was the yard's time labelled UTC: 5.5 hours later than
+  the real end. It now names the yard's time zone.
+- **The QR code** showed whatever the estimate held now, so during a revision it
+  confirmed an unsent draft's total as authentic. It now checks the version it
+  is printed on and says if that was replaced, withdrawn or cancelled. Nothing
+  unsent is confirmed. Codes printed earlier show the latest version sent.
+- A flat price's planned hours were added to the charged hours.
+- An estimate showed as expired on its last valid day.
+- A face alone reads *Right side*, not *all rows · full length*. Its code is
+  still `RXXX`.
+- Line text was put into the approval window as HTML.
+
+**Left for later:** totals by responsible party, approval by party, and
+authorisation (number, amount, party, date). They need the responsibility list
+(decision 4). dompdf's font has no Sinhala or Tamil letters.

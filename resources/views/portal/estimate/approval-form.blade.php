@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Customer Decision Record - {{ $estimate->estimate_no }}</title>
+<title>Customer Decision Record - {{ $doc['estimate_no'] }}</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { font-family: Arial, Helvetica, sans-serif; font-size: 12px; color: #222; background: #fff; }
@@ -103,62 +103,31 @@
     .no-print { display: none !important; }
     .page { padding: 20px; }
   }
-  .print-btn {
-    position: fixed; top: 16px; right: 16px;
-    background: #1a56db; color: #fff; border: none;
-    padding: 9px 20px; border-radius: 6px; cursor: pointer;
-    font-size: 12px; font-weight: bold; z-index: 999; text-decoration: none;
-    display: inline-flex; align-items: center; gap: 6px;
-  }
-  .back-btn {
-    position: fixed; top: 16px; right: 150px;
-    background: #6c757d; color: #fff; border: none;
-    padding: 9px 16px; border-radius: 6px; cursor: pointer;
-    font-size: 12px; font-weight: bold; z-index: 999; text-decoration: none;
-    display: inline-flex; align-items: center; gap: 6px;
-  }
+  .items-table tfoot td.r { text-align: right; }
+  .actions { display: flex; justify-content: flex-end; gap: 8px; max-width: 820px; margin: 0 auto; padding: 14px 40px 0; }
+  .actions a, .actions button { background: #1a56db; color: #fff; border: 0; border-radius: 6px; padding: 9px 18px;
+                                font: bold 12px Arial, sans-serif; text-decoration: none; cursor: pointer; }
+  .actions a { background: #5c636a; }
 </style>
 </head>
 <body>
 
-<a href="javascript:history.back()" class="back-btn no-print">&#8592; Back</a>
-<button class="print-btn no-print" onclick="window.print()">&#128438; Print / Save PDF</button>
+<div class="actions no-print">
+  <a href="{{ $backUrl }}">Back to the estimate</a>
+  <button type="button" onclick="window.print()">Print / Save PDF</button>
+</div>
 
+{{-- $doc is customer-safe (App\Services\EstimateDocument). --}}
 @php
-  $statusMap = [
-    'approved' => ['label' => 'Approved',            'badge' => 'badge-approved', 'row' => 'row-approved'],
-    'rejected' => ['label' => 'Rejected',            'badge' => 'badge-rejected', 'row' => 'row-rejected'],
-    'amended'  => ['label' => 'Amendment Requested', 'badge' => 'badge-amended',  'row' => 'row-amended'],
-    'pending'  => ['label' => 'Pending',             'badge' => 'badge-pending',  'row' => 'row-pending'],
-  ];
-
-  $counts = $estimate->lineItems->groupBy('approval_status')->map->count();
-
-  $approvedTotal = $estimate->lineItems
-    ->where('approval_status', 'approved')
-    ->sum('line_amount');
-
-  $rejectedTotal = $estimate->lineItems
-    ->where('approval_status', 'rejected')
-    ->sum('line_amount');
-
-  $amendedTotal = $estimate->lineItems
-    ->where('approval_status', 'amended')
-    ->sum('line_amount');
-
-  $pendingTotal = $estimate->lineItems
-    ->where('approval_status', 'pending')
-    ->sum('line_amount');
-
+  $money   = fn ($v) => number_format((float) $v, 2);
+  $cur     = $doc['currency'];
+  $counts  = $doc['decisions']['counts'];
+  $amounts = $doc['decisions']['amounts'];
+  $agreed  = $doc['decisions']['approved'];
   $hasPending  = ($counts['pending'] ?? 0) > 0;
   $hasRejected = ($counts['rejected'] ?? 0) > 0;
   $hasAmended  = ($counts['amended'] ?? 0) > 0;
-
-  // Tax ratio to scale agreed total
-  $grossTotal = (float) $estimate->grand_total;
-  $netTotal   = (float) $estimate->subtotal;
-  $taxRatio   = $netTotal > 0 ? $grossTotal / $netTotal : 1;
-  $agreedGross = round($approvedTotal * $taxRatio, 2);
+  $ref = $doc['estimate_no'] . ($doc['version_no'] > 1 ? ' version ' . $doc['version_no'] : '');
 @endphp
 
 <div class="page">
@@ -173,159 +142,83 @@
     </div>
     <div class="doc-title">
       <h1>Repair Estimate<br>Customer Decision Record</h1>
-      <div class="ref">Ref: {{ $estimate->estimate_no }}</div>
+      <div class="ref">Ref: {{ $ref }}</div>
       <div class="ref" style="color:#888;">{{ now()->format('d M Y') }}</div>
     </div>
   </div>
 
-  {{-- Estimate Details --}}
-  <table class="info-table">
-    <tr>
-      <td class="lbl">Estimate No.</td>
-      <td class="val" style="font-family:monospace">{{ $estimate->estimate_no }}</td>
-      <td class="lbl">Issue Date</td>
-      <td class="val">{{ $estimate->estimate_date->format('d M Y') }}</td>
-    </tr>
-    <tr>
-      <td class="lbl">Container No.</td>
-      <td class="val" style="font-family:monospace">{{ $estimate->container_no }}</td>
-      <td class="lbl">Valid Until</td>
-      <td class="val">{{ $estimate->valid_until->format('d M Y') }}</td>
-    </tr>
-    <tr>
-      <td class="lbl">Customer</td>
-      <td class="val">{{ $estimate->customer->name ?? '-' }}</td>
-      <td class="lbl">Currency</td>
-      <td class="val">{{ $estimate->currency }}</td>
-    </tr>
-  </table>
-
-  {{-- Decision Summary --}}
-  <div class="summary-bar">
-    @if(($counts['approved'] ?? 0) > 0)
-      <span class="pill pill-approved">&#10003; {{ $counts['approved'] }} Approved</span>
-    @endif
-    @if(($counts['rejected'] ?? 0) > 0)
-      <span class="pill pill-rejected">&#10007; {{ $counts['rejected'] }} Rejected</span>
-    @endif
-    @if(($counts['amended'] ?? 0) > 0)
-      <span class="pill pill-amended">&#9654; {{ $counts['amended'] }} Amendment Requested</span>
-    @endif
-    @if(($counts['pending'] ?? 0) > 0)
-      <span class="pill pill-pending">&#8230; {{ $counts['pending'] }} Pending Decision</span>
-    @endif
-  </div>
-
-  {{-- Pending warning --}}
-  @if($hasPending)
-  <div class="pending-notice no-print">
-    &#9888; Some line items have not yet received a decision. This document may be incomplete.
-  </div>
+  @if($doc['notice'])
+  <div class="pending-notice">{{ $doc['notice'] }}</div>
   @endif
 
-  {{-- Line Items --}}
+  <table class="info-table">
+    @foreach([
+      ['Estimate No.', $ref, 'Estimate Date', $doc['estimate_date']->format('d M Y')],
+      ['Container', $doc['container_no'] . ' (' . $doc['equipment'] . ')', 'Valid Until', $doc['valid_until']->format('d M Y')],
+      ['Customer', $doc['customer'] ?? '-', 'Currency', $cur],
+    ] as [$l1, $v1, $l2, $v2])
+    <tr><td class="lbl">{{ $l1 }}</td><td class="val">{{ $v1 }}</td><td class="lbl">{{ $l2 }}</td><td class="val">{{ $v2 }}</td></tr>
+    @endforeach
+  </table>
+
+  <div class="summary-bar">
+    @foreach(['approved', 'rejected', 'amended', 'pending'] as $key)
+      @if(($counts[$key] ?? 0) > 0)
+      <span class="pill pill-{{ $key }}">{{ $counts[$key] }} {{ \App\Services\EstimateDocument::DECISIONS[$key][0] }}</span>
+      @endif
+    @endforeach
+  </div>
+
+  @if($hasPending)
+  <div class="pending-notice">Some lines have no decision yet, so this record is not complete.</div>
+  @endif
+
   <table class="items-table">
     <thead>
       <tr>
         <th style="width:4%">#</th>
-        <th style="width:30%">Description</th>
-        <th style="width:16%">Repair Type</th>
-        <th class="r" style="width:7%">Qty</th>
-        <th class="r" style="width:13%">Unit Price</th>
-        <th class="r" style="width:14%">Amount</th>
-        <th style="width:16%">Decision</th>
+        <th style="width:9%">Location</th>
+        <th style="width:7%">Comp.</th>
+        <th style="width:7%">Dam.</th>
+        <th style="width:7%">Rep.</th>
+        <th>Description</th>
+        <th style="width:17%">Size</th>
+        <th class="r" style="width:12%">Amount</th>
+        <th style="width:15%">Decision</th>
       </tr>
     </thead>
     <tbody>
-      @foreach($estimate->lineItems as $i => $line)
-      @php
-        $status  = $line->approval_status ?? 'pending';
-        $meta    = $statusMap[$status] ?? $statusMap['pending'];
-        $action  = $lineActions[$line->id] ?? null;
-      @endphp
-      <tr class="{{ $meta['row'] }}">
-        <td>{{ $i + 1 }}</td>
+      @foreach($doc['lines'] as $line)
+      @php $out = $line['decision'] === 'rejected' ? 'strike' : ''; @endphp
+      <tr class="row-{{ $line['decision'] }}">
+        <td>{{ $line['no'] }}</td>
+        @foreach(['location', 'component', 'damage', 'repair'] as $key)
+        <td class="{{ $out }}" style="font-family:monospace;">{{ $line[$key] ?? '-' }}</td>
+        @endforeach
         <td>
-          <span class="{{ $status === 'rejected' ? 'strike' : '' }}">{{ $line->component }}</span>
-          @if($action && $action->notes)
-            <div class="line-note">Note: {{ $action->notes }}</div>
-          @endif
+          <span class="{{ $out }}">{{ $line['description'] }}</span>
+          @if($line['work'])<div class="line-note">{{ $line['work'] }}</div>@endif
+          @if($line['decision_note'])<div class="line-note">Note: {{ $line['decision_note'] }}</div>@endif
         </td>
-        <td class="{{ $status === 'rejected' ? 'strike' : '' }}">
-          {{ ucfirst(str_replace('_', ' ', $line->repair_type ?? '')) }}
-        </td>
-        <td class="r {{ $status === 'rejected' ? 'strike' : '' }}">{{ number_format($line->qty, 2) }}</td>
-        <td class="r {{ $status === 'rejected' ? 'strike' : '' }}">{{ number_format($line->unit_price, 2) }}</td>
-        <td class="r {{ $status === 'rejected' ? 'strike' : '' }}">
-          {{ $estimate->currency }} {{ number_format($line->line_amount, 2) }}
-        </td>
-        <td>
-          <span class="badge {{ $meta['badge'] }}">{{ $meta['label'] }}</span>
-        </td>
+        <td class="{{ $out }}">{{ $line['size'] }}</td>
+        <td class="r {{ $out }}">{{ $money($line['amount']) }}</td>
+        <td><span class="badge badge-{{ $line['decision'] }}">{{ $line['decision_label'] }}</span></td>
       </tr>
       @endforeach
     </tbody>
     <tfoot>
-      {{-- Approved sub-total --}}
-      @if($approvedTotal > 0)
-      <tr class="subtotal-row">
-        <td colspan="5" style="text-align:right;">Approved Lines Subtotal</td>
-        <td class="r">{{ $estimate->currency }} {{ number_format($approvedTotal, 2) }}</td>
-        <td></td>
-      </tr>
-      @endif
-
-      {{-- Tax rows (proportional to approved lines) --}}
-      @if($approvedTotal > 0 && $estimate->sscl_amount > 0)
-      @php $ssclApproved = $netTotal > 0 ? round(($approvedTotal / $netTotal) * $estimate->sscl_amount, 2) : 0; @endphp
-      <tr class="subtotal-row">
-        <td colspan="5" style="text-align:right;">SSCL</td>
-        <td class="r">{{ $estimate->currency }} {{ number_format($ssclApproved, 2) }}</td>
-        <td></td>
-      </tr>
-      @endif
-      @if($approvedTotal > 0 && $estimate->vat_amount > 0)
-      @php $vatApproved = $netTotal > 0 ? round(($approvedTotal / $netTotal) * $estimate->vat_amount, 2) : 0; @endphp
-      <tr class="subtotal-row">
-        <td colspan="5" style="text-align:right;">VAT</td>
-        <td class="r">{{ $estimate->currency }} {{ number_format($vatApproved, 2) }}</td>
-        <td></td>
-      </tr>
-      @endif
-
-      {{-- Agreed total (approved only) --}}
+      @foreach(array_filter(['Approved lines' => $agreed['subtotal'], 'SSCL' => $agreed['sscl'], 'VAT' => $agreed['vat'], 'Tax' => $agreed['other_tax']]) as $label => $value)
+      <tr class="subtotal-row"><td colspan="7" style="text-align:right;">{{ $label }}</td><td class="r">{{ $money($value) }}</td><td></td></tr>
+      @endforeach
       <tr class="agreed-row">
-        <td colspan="5" style="text-align:right;">AGREED TOTAL (Approved Lines)</td>
-        <td class="r">{{ $estimate->currency }} {{ number_format($agreedGross, 2) }}</td>
-        <td></td>
+        <td colspan="7" style="text-align:right;">AGREED TOTAL (approved lines)</td>
+        <td class="r" style="white-space:nowrap;">{{ $cur }} {{ $money($agreed['total']) }}</td><td></td>
       </tr>
-
-      {{-- Rejected --}}
-      @if($rejectedTotal > 0)
-      <tr class="rejected-row">
-        <td colspan="5" style="text-align:right;">Rejected Lines (excluded)</td>
-        <td class="r">&#8212; {{ $estimate->currency }} {{ number_format($rejectedTotal, 2) }}</td>
-        <td></td>
-      </tr>
-      @endif
-
-      {{-- Amendment Requested --}}
-      @if($amendedTotal > 0)
-      <tr class="amended-row">
-        <td colspan="5" style="text-align:right;">Amendment Requested (pending resolution)</td>
-        <td class="r">{{ $estimate->currency }} {{ number_format($amendedTotal, 2) }}</td>
-        <td></td>
-      </tr>
-      @endif
-
-      {{-- Pending --}}
-      @if($pendingTotal > 0)
-      <tr class="pending-row">
-        <td colspan="5" style="text-align:right;">Pending Decision</td>
-        <td class="r">{{ $estimate->currency }} {{ number_format($pendingTotal, 2) }}</td>
-        <td></td>
-      </tr>
-      @endif
+      @foreach(['rejected' => 'Rejected (not included)', 'amended' => 'Change requested (not included)', 'pending' => 'Not decided (not included)'] as $key => $label)
+        @if(($amounts[$key] ?? 0) > 0)
+        <tr class="{{ $key }}-row"><td colspan="7" style="text-align:right;">{{ $label }}{{ $doc['taxable'] ? ', before tax' : '' }}</td><td class="r">{{ $money($amounts[$key]) }}</td><td></td></tr>
+        @endif
+      @endforeach
     </tfoot>
   </table>
 
@@ -333,19 +226,20 @@
   <div class="declaration">
     <strong class="title">Declaration</strong>
     I, the undersigned, being duly authorised on behalf of
-    <strong>{{ $estimate->customer->name ?? '____________________________' }}</strong>,
+    <strong>{{ $doc['customer'] ?? '____________________________' }}</strong>,
     hereby confirm that I have reviewed the repair estimate
-    (Ref: <strong>{{ $estimate->estimate_no }}</strong>) for container
-    <strong>{{ $estimate->container_no }}</strong>
+    (Ref: <strong>{{ $ref }}</strong>) for container
+    <strong>{{ $doc['container_no'] }}</strong>
     and that the decisions recorded above against each line item accurately reflect my authorised instructions.
     @if(!$hasRejected && !$hasAmended && !$hasPending)
       I approve all repair works as listed, with an agreed total of
-      <strong>{{ $estimate->currency }} {{ number_format($agreedGross, 2) }}</strong>.
+      <strong>{{ $cur }} {{ $money($agreed['total']) }}</strong>.
     @else
       The agreed amount for approved line items is
-      <strong>{{ $estimate->currency }} {{ number_format($agreedGross, 2) }}</strong>.
+      <strong>{{ $cur }} {{ $money($agreed['total']) }}</strong>.
       @if($hasRejected) Rejected line items are not authorised for repair. @endif
-      @if($hasAmended) Lines marked as "Amendment Requested" are subject to further discussion with the depot before work proceeds. @endif
+      @if($hasPending) Lines that are not decided are not authorised for repair. @endif
+      @if($hasAmended) Lines marked as "Change requested" are subject to further discussion with the depot before work proceeds. @endif
     @endif
     I confirm I am authorised to make this decision on behalf of my organisation.
   </div>
@@ -392,7 +286,7 @@
   {{-- Footer --}}
   <div class="footer">
     <span>{{ $company->company_name }}@if(!empty($company->email)) &nbsp;·&nbsp; {{ $company->email }}@endif</span>
-    <span>Generated {{ now()->format('d M Y H:i') }} &nbsp;·&nbsp; {{ $estimate->estimate_no }}</span>
+    <span>Generated {{ now()->format('d M Y H:i') }} &nbsp;·&nbsp; {{ $ref }}</span>
   </div>
   <div style="text-align:center;font-size:8px;color:#aaa;margin-top:6px;">
     &copy; {{ date('Y') }} {{ $company->software_provider ?? 'CYM Software' }}

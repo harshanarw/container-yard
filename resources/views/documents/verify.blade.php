@@ -42,6 +42,9 @@
                     <div class="msg">Authentic {{ $docLabel }}</div>
                     <div class="sub">This document was issued by {{ $company->company_name ?? 'us' }}.</div>
                 </div>
+                @if(!empty($notice))
+                <div style="background:#fffbeb;border:1px solid #f59e0b;border-radius:6px;color:#92400e;padding:8px 10px;font-size:13px;text-align:center;">{{ $notice }}</div>
+                @endif
                 <table>
                     <tr><td class="lbl">Document</td><td class="val">{{ $docLabel }}</td></tr>
                     <tr><td class="lbl">Number</td><td class="val" style="font-family:monospace;">{{ $number }}</td></tr>

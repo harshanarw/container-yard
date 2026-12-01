@@ -4,6 +4,7 @@ namespace App\Mail;
 
 use App\Models\Estimate;
 use App\Models\CompanySetting;
+use App\Services\EstimateDocument;
 use Illuminate\Bus\Queueable;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
@@ -16,12 +17,15 @@ class EstimateApprovalReceivedMail extends Mailable
 
     public CompanySetting $company;
 
+    public array $doc;
+
     public function __construct(
         public Estimate $estimate,
         public string $action,
         public ?string $ownerNotes = null,
     ) {
         $this->company = CompanySetting::current();
+        $this->doc = app(EstimateDocument::class)->build($this->estimate);
     }
 
     public function envelope(): Envelope
@@ -34,7 +38,7 @@ class EstimateApprovalReceivedMail extends Mailable
         };
 
         return new Envelope(
-            subject: "Estimate {$this->estimate->estimate_no} {$label} by Owner",
+            subject: "Estimate {$this->estimate->estimate_no} {$label} by the customer",
         );
     }
 

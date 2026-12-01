@@ -1489,3 +1489,32 @@ line's number, size and price details. Amounts stay. **Back up first: the kept
 versions cannot be rebuilt.** The step numbers in the R0 and R1 notes count from
 their own migration as the newest. For the whole release, count from 000334:
 1 = 000334, 3 = down to 000332, 4 = 000331, 5 = 000330.
+
+### The customer's estimate documents, R3 part 1 (no migration)
+
+> **Same single release as R0 above.** Do not deploy on its own.
+
+**Needs:** `composer dump-autoload` for the new class. **No migration, no
+seeder, no permission**, no manual step. It uses the PDF package the invoices
+already use, so `composer install` is not needed.
+
+**What changes** (`docs/estimate-iicl-plan.md`, section 15):
+
+- The estimate PDF is now a real file. When *Attach the estimate as a PDF* is on
+  (the default for new estimates), **it is attached to the e-mail**. That switch
+  did nothing before, so e-mails will now be larger.
+- The customer's page, approval form and e-mails show IICL codes and sizes, read
+  from the version that was sent. Charge codes and other internal details are
+  not shown.
+- The QR code checks the version it is printed on. Codes already printed show
+  the latest version sent, and nothing for an estimate never sent.
+- Reminders can be sent only while the customer is deciding.
+
+**After deploying:** open one estimate's PDF and scan its QR code. Then send an
+estimate to yourself, and check the attachment and the link's end time, which
+names the time zone in `APP_TIMEZONE` (default Asia/Colombo). The PDF's font comes
+with the package: no font or folder has to be added (tested without
+`storage/fonts`).
+
+**Rollback:** the code only. Kept versions may hold a few more details, which the
+earlier code ignores.
