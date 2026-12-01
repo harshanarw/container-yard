@@ -1653,6 +1653,14 @@ Ask users to **reload open billing and estimate pages**.
 000330 to 000336, the tariff import (326 items, 92 defaults) and the washing
 rates (6 to 18), then all 7 rolled back and run again. No new permission.
 
+**Rehearsed again with records** made by live's own code (YARD `d7fc9b8`): 123
+surveys, 75 estimates, 79 work orders, 39 invoices and awkward cases. Every
+amount, status, link and posting compared was the same afterwards; only the
+responsibility codes changed. Each record opened, and the unfinished ones could
+be carried on. An estimate the old code left `under_review` with every line
+decided needs staff to **Approve** it (or **Reject** it, if no line was approved):
+the customer can do nothing more, and Revise and Cancel are refused.
+
 **To undo the whole release, restore the backup taken before it, with the old
 code.** `migrate:rollback` past 000333 drops the *Default* mark of the 92 prices.
 **Neither migrating again nor the import (*Already imported*) restores it, so

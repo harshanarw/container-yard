@@ -43,6 +43,11 @@ before you start, push before you stop, one environment active at a time.**
   data it makes is flagged by `containers:fix-gate-custody`,
   `containers:reconcile-mr-status` and `jobs:close-ended-visits` (those
   commands predate rentals, 27 Nov): do not `--fix` their hire rows.
+- **A copied database still points at its real site.** `company_settings.app_base_url`
+  sets every link and form, so logging in on a local copy posts the password to
+  that site. Before opening a copy in a browser or Playwright, clear it, run
+  `cache:clear`, and check `route('login')` is local. Its mail settings are real
+  too, and with none active the app uses `.env`'s mail server.
 - Commit and push only when asked. Stage explicit paths, never `git add .`.
 
 ## Tests
