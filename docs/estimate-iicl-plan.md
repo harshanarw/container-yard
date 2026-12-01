@@ -556,7 +556,8 @@ material when the line is edited. Length and width are copied from the damage
 while the size is the same.
 
 **Prices.** Nothing the browser worked out is used. Hours, rate and material
-count only on a line marked `price_typed`. The tariff's own figures stay beside
+count only on a line marked `price_typed`. Typing any of the three marks it
+(there is no button first); *Use the tariff price* clears it. The tariff's own figures stay beside
 a typed price (`tariff_hours`, `tariff_labor_rate`, `tariff_material`), and
 `price_source` says where the price came from.
 
@@ -564,6 +565,9 @@ a typed price (`tariff_hours`, `tariff_labor_rate`, `tariff_material`), and
   rates. A draft is priced again each time it is opened or saved, and says when
   a line's price has moved. A sent version never changes.
 - The box's size and type come from the container master, not from the screen.
+- **Tax codes follow *Tax Applicable*.** With *No*, no line shows one. A line for
+  the yard's own cost or a tax-exempt customer says why it has no tax (`no_tax`).
+  The code is kept, so it is there again if tax applies later.
 - **A reason is needed** to change a tariff price, to choose another item than
   the one that matches, to charge nothing, or to charge no rate for hours. The
   save refuses a line without it. Pricing by hand what the tariff cannot price

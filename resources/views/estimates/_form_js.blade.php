@@ -1,10 +1,11 @@
 {{-- The estimate's lines (estimates/form). Include inside the page script,
      after surveys/_location_js and surveys/_codes_js.
 
-     Prices come only from the server (estimates.price). Hours, rate and
-     material can be edited only after "Change price" (price_typed = 1), and
-     then they are the estimator's. A typed amount follows the currency: its
-     USD value is kept and converted, so editing the rate never adds up. --}}
+     Prices come only from the server (estimates.price) until the estimator
+     types hours, a rate or material: that marks the line (price_typed = 1),
+     and all three are then theirs until "Use the tariff price". A typed amount
+     follows the currency: its USD value is kept and converted, so editing the
+     rate never adds up. --}}
     const URLS = {
         price: @json(route('estimates.price')),
         items: @json(route('estimates.tariff-items')),
@@ -23,6 +24,7 @@
     const CHOSEN = @json((object) $chosenPayers);
     const DEPOT = 'D';   // EstimateParties::DEPOT
     const ERRORS = @json($errors->keys());
+    const PRICE_FIELDS = ['std_labor_hours', 'labor_rate', 'material_amount'];
 
     const form  = document.getElementById('estimateForm');
     const table = document.getElementById('lineTable');
@@ -65,6 +67,33 @@
             `<option value="${o.id}"${String(o.id) === String(selected ?? '') ? ' selected' : ''}>${esc(label(o))}</option>`).join('');
     }
 
+    // A short list that looks like the component's picker: the code in a chip,
+    // then the name if there is one. The open list and the hover title show
+    // it in full. The blank choice is in the list, so there is no clear x.
+    function pick(name, list, selected, show, blank) {
+        return `<select name="${name}" class="form-select form-select-sm line-pick"><option value="">${esc(blank)}</option>` + list.map(o => {
+            const { code = '', label = '', title = '' } = show(o);
+            return `<option value="${o.id}" data-code="${esc(code)}" data-label="${esc(label)}"${title ? ` title="${esc(title)}"` : ''}${
+                String(o.id) === String(selected ?? '') ? ' selected' : ''}>${esc([code, label].filter(Boolean).join(' '))}</option>`;
+        }).join('') + '</select>';
+    }
+
+    function pickText(item) {
+        // The blank choice's wording changes (the category found), so it is read each time.
+        if (!item.id) return $('<span class="text-muted">').text(item.element?.textContent || item.text || '');
+        const { code, label } = item.element.dataset;
+        const $el = $('<span class="s2-opt-row">');
+        if (code) $('<span class="s2-code-chip">').text(code).appendTo($el);
+        if (label) $('<span class="s2-code-label">').text(label).appendTo($el);
+        return $el;
+    }
+
+    // Set from code, not by the estimator: shown, without the change event.
+    function setPick(select, value) {
+        select.value = value ?? '';
+        $(select).trigger('change.select2');
+    }
+
     function addLine(data = {}) {
         const i = nextIndex++;
         const n = name => `line_items[${i}][${name}]`;
@@ -98,16 +127,17 @@
             <tr class="line-more"><td></td><td colspan="11">
                 <div class="line-extra">
                     <div><label>Description</label><input type="text" name="${n('component')}" class="form-control form-control-sm" maxlength="255" value="${esc(data.component)}" placeholder="From the component"></div>
-                    <div><label>Responsible party</label><select name="${n('responsibility_code_id')}" class="form-select form-select-sm">${options(PARTIES, data.responsibility_code_id, p => `${p.code} - ${p.name}`, '- choose -')}</select></div>
-                    <div><label>Charge code</label><select name="${n('charge_code_id')}" class="form-select form-select-sm">${options(CHARGES, data.charge_code_id, c => `${c.code} - ${c.description}`, '- none -')}</select></div>
-                    <div class="tax-col"><label>Tax code</label><select name="${n('tax_code_id')}" class="form-select form-select-sm">${options(TAXES, data.tax_code_id, t => `${t.code} (SSCL ${num(t.tax1_rate)}% + VAT ${num(t.tax2_rate)}%)`, '- none -')}</select></div>
-                    <div><label>Work category</label><select name="${n('repair_category_id')}" class="form-select form-select-sm">${options(CATEGORIES, data.repair_category_id, c => c.name, 'Automatic')}</select></div>
+                    <div><label>Responsible party</label>${pick(n('responsibility_code_id'), PARTIES, data.responsibility_code_id, p => ({ code: p.code, label: p.name }), '- choose -')}</div>
+                    <div><label>Charge code</label>${pick(n('charge_code_id'), CHARGES, data.charge_code_id, c => ({ code: c.code, label: c.description }), '- none -')}</div>
+                    <div class="tax-col"><label>Tax code</label><div class="tax-pick">${pick(n('tax_code_id'), TAXES, data.tax_code_id, t => ({ code: t.code, title: `SSCL ${num(t.tax1_rate)}% + VAT ${num(t.tax2_rate)}%` }), '- none -')}</div>
+                        <div class="tax-none small text-muted d-none"></div></div>
+                    <div><label>Work category</label>${pick(n('repair_category_id'), CATEGORIES, data.repair_category_id, c => ({ label: c.name }), 'Automatic')}</div>
                 </div>
                 <div class="line-info mt-1 d-flex flex-wrap align-items-center gap-2">
                     <span class="line-source"></span>
                     <button type="button" class="btn btn-outline-success choose-item${data.wash_scope ? ' d-none' : ''}">Choose item</button>
                     <button type="button" class="btn btn-outline-secondary match-item d-none" title="Go back to the item that matches the codes">Match by codes</button>
-                    <button type="button" class="btn btn-outline-secondary type-price"></button>
+                    <button type="button" class="btn btn-outline-secondary use-tariff d-none" title="Drop the typed hours, rate and material">Use the tariff price</button>
                     ${data._survey ? `<span class="text-muted">Surveyed ${esc(data._survey)}</span>` : ''}
                 </div>
                 <div class="line-note line-info text-warning-emphasis"></div>
@@ -120,6 +150,10 @@
         table.insertBefore(line, foot);
 
         McPick.init(line);
+        line.querySelectorAll('.line-pick').forEach(select => $(select).select2({
+            theme: 'bootstrap-5', width: '100%', dropdownAutoWidth: true, dropdownParent: $('body'),
+            minimumResultsForSearch: 10, templateResult: pickText, templateSelection: pickText,
+        }));
         ['component', 'damage', 'repair'].forEach(t => {
             const code = data._codes?.[t];
             if (code) McPick.set(field(line, `${t}_code_id`), code.id, code.code, code.name);
@@ -156,12 +190,7 @@
     }
 
     function showTyped(line) {
-        const typed = field(line, 'price_typed').value === '1';
-        ['std_labor_hours', 'labor_rate', 'material_amount'].forEach(name => {
-            field(line, name).readOnly = !typed;
-            field(line, name).tabIndex = typed ? 0 : -1;
-        });
-        line.querySelector('.type-price').textContent = typed ? 'Use the tariff price' : 'Change price';
+        line.querySelector('.use-tariff').classList.toggle('d-none', field(line, 'price_typed').value !== '1');
     }
 
     // ── Typed amounts and the currency ───────────────────────────────────────
@@ -230,8 +259,14 @@
     }
 
     function showPrice(line, p) {
-        const typed = field(line, 'price_typed').value === '1';
-        if (!typed) {
+        // Typed back to what the tariff says: it follows the tariff again, but
+        // not while one of the three is still being typed.
+        if (field(line, 'price_typed').value === '1' && !['typed', 'none'].includes(p.price_source)
+            && !PRICE_FIELDS.some(name => field(line, name) === document.activeElement)) {
+            field(line, 'price_typed').value = 0;
+            showTyped(line);
+        }
+        if (field(line, 'price_typed').value !== '1') {
             field(line, 'std_labor_hours').value = num(p.std_labor_hours);
             field(line, 'labor_rate').value = cents(p.labor_rate);
             field(line, 'material_amount').value = cents(p.material_amount);
@@ -275,14 +310,20 @@
         reason.setAttribute('aria-label', reason.placeholder);
 
         line.querySelector('.line-problems').textContent = p.problems.length ? `Before sending: ${p.problems.join('; ')}.` : '';
-        field(line, 'repair_category_id').options[0].textContent = p.auto_category ? `Automatic: ${p.auto_category}` : 'Automatic: none found';
+        const category = field(line, 'repair_category_id');
+        category.options[0].textContent = p.auto_category ? `Automatic: ${p.auto_category}` : 'Automatic: none found';
+        setPick(category, category.value);
+        // The code is kept but not used: the yard's own cost, or a tax-exempt customer.
+        line.querySelector('.tax-pick').classList.toggle('d-none', !!p.no_tax);
+        line.querySelector('.tax-none').classList.toggle('d-none', !p.no_tax);
+        line.querySelector('.tax-none').textContent = p.no_tax || '';
         field(line, 'component').placeholder = p.component || 'From the component';
 
         if (line.dataset.autoCharge === '1' && p.default_charge_code_id) {
             const charge = field(line, 'charge_code_id'), tax = field(line, 'tax_code_id');
             const before = charge.value + '|' + tax.value;
-            charge.value = p.default_charge_code_id;
-            tax.value = p.default_tax_code_id ?? '';
+            setPick(charge, p.default_charge_code_id);
+            setPick(tax, p.default_tax_code_id);
             line._filled = before !== charge.value + '|' + tax.value;
         }
     }
@@ -362,13 +403,13 @@
 
     $id('fillPartyBtn').addEventListener('click', () => {
         lines().filter(line => !isBlank(line) && !field(line, 'responsibility_code_id').value)
-            .forEach(line => { field(line, 'responsibility_code_id').value = $id('fillPartySelect').value; });
+            .forEach(line => setPick(field(line, 'responsibility_code_id'), $id('fillPartySelect').value));
         reprice(0);
     });
 
     // ── What the estimator changes ───────────────────────────────────────────
     // jQuery, because select2 reports its changes only through it.
-    $(table).on('input change', '.est-line [name]', function () {
+    $(table).on('input change', '.est-line [name]', function (e) {
         const line = this.closest('.est-line');
         const name = this.name.match(/\[(\w+)\]$/)[1];
         delete line.dataset.moved;
@@ -376,12 +417,16 @@
         if (name === 'measure_unit') showSize(line);
         if (['charge_code_id', 'tax_code_id'].includes(name)) line.dataset.autoCharge = '0';
         if (name === 'charge_code_id') {
-            field(line, 'tax_code_id').value = CHARGES.find(c => String(c.id) === this.value)?.tax_code_id ?? '';
+            setPick(field(line, 'tax_code_id'), CHARGES.find(c => String(c.id) === this.value)?.tax_code_id);
         }
         if (['component_code_id', 'repair_code_id'].includes(name)) {
             // Other work: its category and charge code are looked up again.
-            field(line, 'repair_category_id').value = '';
+            setPick(field(line, 'repair_category_id'), '');
             line.dataset.autoCharge = '1';
+        }
+        if (PRICE_FIELDS.includes(name) && e.type === 'input' && field(line, 'price_typed').value !== '1') {
+            field(line, 'price_typed').value = 1;
+            showTyped(line);
         }
         if (['labor_rate', 'material_amount'].includes(name)) keepUsd(line);
         reprice();
@@ -400,12 +445,9 @@
             field(line, 'item_chosen').value = 0;
             field(line, 'mr_tariff_item_id').value = '';
             reprice(0);
-        } else if (e.target.closest('.type-price')) {
-            const typed = field(line, 'price_typed');
-            typed.value = typed.value === '1' ? 0 : 1;
+        } else if (e.target.closest('.use-tariff')) {
+            field(line, 'price_typed').value = 0;
             showTyped(line);
-            keepUsd(line);
-            if (typed.value === '1') field(line, 'std_labor_hours').select();
             reprice(0);
         }
     });
@@ -467,6 +509,8 @@
     function showTax() {
         const on = $id('taxApplicable').value === '1';
         table.querySelectorAll('.tax-row').forEach(el => el.classList.toggle('d-none', !on));
+        // Each line's tax code too, lines added later included.
+        table.classList.toggle('no-tax', !on);
     }
     $id('taxApplicable').addEventListener('change', () => { showTax(); reprice(0); });
 
@@ -640,7 +684,7 @@
     function load(data) {
         const line = addLine(data);
         line.dataset.autoCharge = hasValue(data.charge_code_id) || hasValue(data.id) ? '0' : '1';
-        if (hasValue(data.repair_category_id)) field(line, 'repair_category_id').value = data.repair_category_id;
+        if (hasValue(data.repair_category_id)) setPick(field(line, 'repair_category_id'), data.repair_category_id);
         if (hasValue(data.saved_amount)) line.dataset.saved = data.saved_amount;
         return line;
     }

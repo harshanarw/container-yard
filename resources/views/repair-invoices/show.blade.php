@@ -255,7 +255,7 @@ $statusColors = [
                         @endif
                     </td>
                     <td class="small">
-                        @if($line->taxCode)
+                        @if($line->taxCode && $invoice->tax_applicable)
                             <span class="badge bg-info-subtle text-info border font-monospace">{{ $line->taxCode->code }}</span>
                         @else
                             <span class="text-muted">-</span>

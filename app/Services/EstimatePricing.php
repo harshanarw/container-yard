@@ -247,7 +247,13 @@ class EstimatePricing
         $taxCode = $taxCodes->get($id('tax_code_id') ?? 0);
         // Nobody is invoiced for the yard's own cost (EstimateParties).
         $yard    = ! empty($row['is_yard_cost']);
-        $taxed   = $basis->taxApplicable && ! $yard && ! in_array($id('bill_to_customer_id'), $exempt, true);
+        $noTax   = match (true) {
+            ! $basis->taxApplicable => 'Tax is not applicable',
+            $yard => "No tax: the yard's own cost",
+            in_array($id('bill_to_customer_id'), $exempt, true) => 'No tax: tax-exempt customer',
+            default => null,
+        };
+        $taxed   = $noTax === null;
         $tax1    = $taxed ? (float) ($taxCode?->tax1_rate ?? 0) : 0.0;
         $tax2    = $taxed ? (float) ($taxCode?->tax2_rate ?? 0) : 0.0;
         $tax1Amt = round($net * $tax1 / 100, 2);
@@ -335,6 +341,7 @@ class EstimatePricing
                 'item'          => $item ? $this->itemName($item) : null,
                 'item_unit'     => $item?->unit_type,
                 'needs_reason'  => $needsReason,
+                'no_tax'        => $noTax,
                 'size_label'    => $line->sizeLabel(),
                 'problems'      => $line->sendProblems(),
                 'auto_category' => $category?->name,

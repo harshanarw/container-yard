@@ -25,8 +25,19 @@
     #lineTable input[type="number"] { -moz-appearance: textfield; appearance: textfield; padding-left: .4rem; padding-right: .4rem; }
     #lineTable input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
     #lineTable input.line-price { text-align: right; }
-    #lineTable input.line-price[readonly] { background: transparent; border-color: transparent; }
-    #lineTable .line-extra { display: grid; grid-template-columns: minmax(170px, 1.5fr) repeat(4, minmax(110px, 1fr)); gap: .4rem; }
+    /* Description, party, charge, tax (a code only), category. */
+    #lineTable .line-extra { display: grid; gap: .4rem; grid-template-columns: minmax(150px, 1.3fr) repeat(2, minmax(150px, 1.2fr)) 150px minmax(130px, 1fr); }
+    #lineTable.no-tax .line-extra { grid-template-columns: minmax(150px, 1.3fr) repeat(2, minmax(150px, 1.2fr)) minmax(130px, 1fr); }
+    #lineTable.no-tax .tax-col { display: none; }
+    /* relative: select2 hides the real list with position: absolute, which
+       would otherwise widen the page past the scrolling table. */
+    #lineTable .line-extra > div { min-width: 0; position: relative; }
+    #lineTable .tax-none { padding: .3rem 0; line-height: 1.2; }
+    /* As the component's picker (surveys/_codes_css): the name is cut with "…". */
+    #lineTable .line-pick + .select2 .select2-selection__rendered { padding-right: 0 !important; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    #lineTable .line-pick + .select2 .s2-opt-row { display: flex; align-items: center; gap: .3rem; min-width: 0; }
+    #lineTable .line-pick + .select2 .s2-code-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .82rem; }
+    #lineTable .line-pick + .select2 .text-muted { font-size: .82rem; }
     #lineTable .line-extra label { font-size: .68rem; color: var(--bs-secondary-color, #6c757d); margin: 0; }
     #lineTable .line-info { font-size: .76rem; line-height: 1.5; }
     #lineTable .line-info .btn { font-size: .72rem; padding: .05rem .4rem; }

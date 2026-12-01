@@ -75,7 +75,7 @@
                 </td>
                 @if($taxable)
                 <td class="text-center small">
-                    @if($line['tax_code'])
+                    @if($line['tax_code'] && empty($line['is_yard_cost']))
                     <span class="badge bg-light text-dark border" title="SSCL {{ $plain($line['tax1_rate']) }}% · VAT {{ $plain($line['tax2_rate']) }}%">{{ $line['tax_code'] }}</span>
                     @else - @endif
                 </td>

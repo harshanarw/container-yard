@@ -188,8 +188,9 @@ class EstimatePartiesTest extends FeatureTestCase
         $tax  = ['tax_code_id' => TaxCode::where('is_active', true)->where('tax2_rate', '>', 0)->value('id')];
         $rows = [$tax + $this->line('U', 100), $tax + $this->line('O', 50), $this->line('D', 30)];
 
-        $parties = collect($this->postJson(route('estimates.price'), $this->payload($rows, ['tax_applicable' => 1]))
-            ->assertOk()->json('parties'))->keyBy('code');
+        $priced  = $this->postJson(route('estimates.price'), $this->payload($rows, ['tax_applicable' => 1]))->assertOk();
+        $this->assertSame([null, 'No tax: tax-exempt customer', "No tax: the yard's own cost"], array_column($priced->json('lines'), 'no_tax'));
+        $parties = collect($priced->json('parties'))->keyBy('code');
         $this->assertSame(['U', 'O', 'D'], $parties->keys()->all());
         $this->assertEqualsWithDelta(100, $parties['U']['material'], 0.001);
         $this->assertSame("the survey's customer", $parties['U']['why']);
@@ -200,7 +201,11 @@ class EstimatePartiesTest extends FeatureTestCase
         $this->assertStringContainsString('Tax-exempt: no tax', $parties['O']['why']);
         $this->assertSame([true, null, 30], [$parties['D']['yard_cost'], $parties['D']['customer_id'], (int) $parties['D']['total']]);
 
-        $parties = collect($this->postJson(route('estimates.price'), $this->payload($rows))->json('parties'))->keyBy('code');
+        // Tax Applicable: No.
+        $priced = $this->postJson(route('estimates.price'), $this->payload($rows))->assertOk();
+        $this->assertSame(array_fill(0, 3, 'Tax is not applicable'), array_column($priced->json('lines'), 'no_tax'));
+        $this->assertEqualsWithDelta(0, $priced->json('totals.tax_amount'), 0.001);
+        $parties = collect($priced->json('parties'))->keyBy('code');
         $this->assertStringContainsString('Renter Lanka is not tax-exempt', $parties['U']['warning']);
         $this->assertNull($parties['O']['warning']);
     }
