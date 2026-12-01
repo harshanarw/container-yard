@@ -31,6 +31,10 @@ use Illuminate\Support\Facades\DB;
  */
 class EstimateLifecycleService
 {
+    public function __construct(private SurveyStatusService $surveys)
+    {
+    }
+
     /** Can be changed only by making the next version. */
     private const REVISABLE = ['sent', 'returned', 'rejected'];
 
@@ -66,7 +70,7 @@ class EstimateLifecycleService
                     'email_message' => $options['message'] ?? null,
                 ]);
             }
-            $this->syncSurvey($e);
+            $this->surveys->sync($e->survey_id);
             $deliver($e);
         });
     }
@@ -85,7 +89,7 @@ class EstimateLifecycleService
                 'sent_at' => null, 'rejected_reason' => null, 'approved_by' => null, 'approved_date' => null,
                 'updated_by' => auth()->id(),
             ]);
-            $this->syncSurvey($e);
+            $this->surveys->sync($e->survey_id);
         });
     }
 
@@ -102,7 +106,7 @@ class EstimateLifecycleService
             $e->update(['status' => 'cancelled', 'cancel_reason' => $reason, 'updated_by' => auth()->id()]);
             PortalToken::where('tokenable_type', Estimate::class)->where('tokenable_id', $e->id)
                 ->whereNull('revoked_at')->update(['revoked_at' => now()]);
-            $this->syncSurvey($e);
+            $this->surveys->sync($e->survey_id);
             $this->releaseBox($e->container);
         });
     }
@@ -118,6 +122,7 @@ class EstimateLifecycleService
             PortalToken::where('tokenable_type', Estimate::class)->where('tokenable_id', $e->id)->delete();
             $e->lineItems()->delete();
             $e->delete();
+            $this->surveys->sync($e->survey_id);
             $this->releaseBox($container);
         });
     }
@@ -126,7 +131,7 @@ class EstimateLifecycleService
     public function decided(Estimate $e): void
     {
         $this->closeVersion($e, $e->status);
-        $this->syncSurvey($e);
+        $this->surveys->sync($e->survey_id);
         if ($e->status === 'rejected') {
             $this->releaseBox($e->container);
         }
@@ -308,27 +313,7 @@ class EstimateLifecycleService
         ];
     }
 
-    // ── The survey and the box ──────────────────────────────────────────────
-
-    /** The survey's status follows its estimates. A closed survey stays closed. */
-    private function syncSurvey(Estimate $e): void
-    {
-        $survey = $e->survey_id ? Survey::find($e->survey_id) : null;
-        if (! $survey || $survey->status === 'closed') {
-            return;
-        }
-
-        $statuses = Estimate::where('survey_id', $survey->id)->pluck('status');
-        $status = match (true) {
-            $statuses->intersect(Estimate::WITH_CUSTOMER_STATUSES)->isNotEmpty() => 'estimate_sent',
-            $statuses->intersect(Estimate::REPAIRABLE_STATUSES)->isNotEmpty()    => 'approved',
-            in_array($survey->status, ['estimate_sent', 'approved'], true)       => 'in_progress',
-            default                                                              => $survey->status,
-        };
-        if ($survey->status !== $status) {
-            $survey->update(['status' => $status]);
-        }
-    }
+    // ── The box (its survey's status is SurveyStatusService's) ──────────────
 
     /**
      * A survey that recommends repair puts its box in repair. When the

@@ -146,11 +146,13 @@
                         </div>
                         <div class="col-md-6">
                             <label class="form-label fw-semibold">Status</label>
-                            <select name="status" class="form-select @error('status') is-invalid @enderror">
-                                @foreach(['open'=>'Open','in_progress'=>'In Progress','estimate_sent'=>'Estimate Sent','approved'=>'Approved','closed'=>'Closed'] as $val => $label)
-                                <option value="{{ $val }}" {{ old('status', $survey->status) === $val ? 'selected' : '' }}>{{ $label }}</option>
+                            <input type="hidden" name="status_shown" value="{{ $surveyStatus }}">
+                            <select name="status" id="surveyStatus" class="form-select @error('status') is-invalid @enderror">
+                                @foreach($statusChoices as $val => $label)
+                                <option value="{{ $val }}" {{ old('status', $surveyStatus) === $val ? 'selected' : '' }}>{{ $label }}</option>
                                 @endforeach
                             </select>
+                            <div class="form-text">Estimate Sent and Approved are set from its estimates.</div>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label fw-semibold">Estimated Repair Cost (LKR)</label>

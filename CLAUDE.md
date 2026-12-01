@@ -58,7 +58,7 @@ before you start, push before you stop, one environment active at a time.**
 - **The first test in a file takes about 70 seconds.** That is
   `RefreshDatabase` migrating the schema and running the full `DatabaseSeeder`
   (`$seed = true` in `Tests\Support\FeatureTestCase`). It is not a hang.
-- **Full suite: about 6 to 10 minutes, 1,610 passing, 1 skipped.** Fewer passing
+- **Full suite: about 6 to 10 minutes, 1,630 passing, 1 skipped.** Fewer passing
   means a regression; do not report it as "mostly green". More skips usually
   means a missing dependency on this host (several export tests
   `markTestSkipped` when openspout is absent or cannot write a styled
@@ -366,7 +366,13 @@ dispatches on it.
   `billableTo()` lines, at `billableAmount()`. Never filter on the estimate's status alone: a
   `partially_approved` estimate has refused lines. The lifecycle
   service's `...Blocker()` methods say what is still allowed. The estimate
-  is being redesigned: `docs/estimate-iicl-plan.md` (one release, not deployed yet).
+  was redesigned: `docs/estimate-iicl-plan.md` (one release, on live since 1 Dec 2026).
+- **A survey's status follows its estimates (plan section 19)**, through
+  `SurveyStatusService` only. *Estimate Sent* and *Approved* are never chosen by
+  hand, and closed stays closed. A box's M&R status comes from its estimates,
+  never from `surveys.status`. An estimate belongs to a visit by its survey, or
+  by its date; **the date has no time**, so on the day of the gate-in compare
+  `created_at`. `surveys:fix-status` corrects old ones (report, then `--fix`).
 - `CompanySetting::current()` is cached for an hour. Run `php artisan cache:clear`
   after a migration that adds settings columns.
 
@@ -418,7 +424,7 @@ a permission and a manual UI step.
 - `docs/mr-cedex-plan.md`: M&R codes moving to IICL / CEDEX (phases 1–5);
   IICL data files and how to import a new revision in `database/data/iicl/`
 - `docs/estimate-iicl-plan.md`: the estimate redesign on the IICL model
-  (decisions, phases R0–R5; R0 to R4 built; the yard's own materials still to check)
+  (decisions, phases R0–R5; R0 to R4 on live; the yard's own materials still to check)
 - `docs/local-development-setup.md`: Windows and macOS setup
 - `tests/README.md`: test layers, the fixture traps in full, the coverage map
 - `SEEDER_GUIDE.md`: what the core and optional demo seeders create (local

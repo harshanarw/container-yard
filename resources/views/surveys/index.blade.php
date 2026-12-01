@@ -146,6 +146,11 @@
                             'approved'      => 'success',
                             'closed'        => 'dark',
                         ];
+                        $estimateColors = [
+                            'draft' => 'secondary', 'sent' => 'info', 'under_review' => 'primary',
+                            'approved' => 'success', 'partially_approved' => 'warning', 'returned' => 'dark',
+                            'rejected' => 'danger', 'cancelled' => 'secondary', 'completed' => 'dark',
+                        ];
                         $typeLabels = [
                             'damage_survey'          => 'Damage Survey',
                             'pre_trip_inspection'    => 'Pre-trip Inspection',
@@ -155,6 +160,8 @@
                         ];
                         $statusLabel = ucwords(str_replace('_', ' ', $survey->status));
                         $color = $statusColors[$survey->status] ?? 'secondary';
+                        // Opened by the button: the latest that was not cancelled.
+                        $estimate = $survey->estimates->where('status', '!=', 'cancelled')->last() ?? $survey->estimates->last();
                     @endphp
                     <tr>
                         <td class="ps-3 fw-semibold small">{{ $survey->survey_no }}</td>
@@ -176,14 +183,15 @@
                             {{ $survey->inspection_date ? \Carbon\Carbon::parse($survey->inspection_date)->format('d M Y') : '-' }}
                         </td>
                         <td class="small">
-                            @if($survey->estimate)
-                                <a href="{{ route('estimates.show', $survey->estimate) }}"
-                                   class="badge bg-primary-subtle text-primary text-decoration-none">
-                                    {{ $survey->estimate->estimate_no }}
-                                </a>
-                            @else
+                            @forelse($survey->estimates as $est)
+                                <div class="text-nowrap {{ $loop->first ? '' : 'mt-1' }}">
+                                    <a href="{{ route('estimates.show', $est) }}"
+                                       class="badge bg-primary-subtle text-primary text-decoration-none">{{ $est->estimate_no }}</a>
+                                    <span class="badge border bg-{{ $estimateColors[$est->status] ?? 'secondary' }}-subtle text-{{ $estimateColors[$est->status] ?? 'secondary' }}-emphasis">{{ ucwords(str_replace('_', ' ', $est->status)) }}</span>
+                                </div>
+                            @empty
                                 <span class="text-muted">-</span>
-                            @endif
+                            @endforelse
                         </td>
                         <td>
                             <span class="badge rounded-pill bg-{{ $color }}">{{ $statusLabel }}</span>
@@ -194,9 +202,9 @@
                                    class="btn btn-outline-info btn-sm" title="View">
                                     <i class="bi bi-eye"></i>
                                 </a>
-                                @if($survey->estimate)
-                                <a href="{{ route('estimates.show', $survey->estimate) }}"
-                                   class="btn btn-outline-warning btn-sm" title="View Estimate ({{ $survey->estimate->estimate_no }})">
+                                @if($estimate)
+                                <a href="{{ route('estimates.show', $estimate) }}"
+                                   class="btn btn-outline-warning btn-sm" title="View Estimate ({{ $estimate->estimate_no }})">
                                     <i class="bi bi-receipt"></i>
                                 </a>
                                 @else
@@ -212,7 +220,7 @@
                                 </a>
                                 @endcan
                                 @can('surveys.delete')
-                                @if(!$survey->estimate)
+                                @if(! $estimate)
                                 <button type="button" class="btn btn-outline-danger btn-sm" title="Delete"
                                         data-bs-toggle="modal" data-bs-target="#modalDelete"
                                         data-url="{{ route('surveys.destroy', $survey) }}"

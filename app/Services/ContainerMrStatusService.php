@@ -231,21 +231,19 @@ class ContainerMrStatusService
         }
 
         // 10b — The customer asked for changes: it is being priced again. Before
-        //       rung 11, whose survey check would still read "estimate sent".
+        //       rung 11, so an older estimate still with them does not hide it.
         if ($ctx->latestEstimate()?->status === 'returned') {
             $est = $ctx->latestEstimate();
 
             return [Cat::ESTIMATE_PENDING, Cat::LANE_REPAIR, $est->updated_at ?? $est->estimate_date];
         }
 
-        // 11 — With the customer, awaiting a decision.
+        // 11 — With the customer, awaiting a decision. Only an estimate says so,
+        //      never the survey's status: that could say "estimate sent" for a
+        //      draft nobody had sent.
         if ($est = $ctx->estimateWithStatus('sent', 'under_review')) {
             return [Cat::ESTIMATE_SENT, Cat::LANE_REPAIR, $est->sent_at ?? $est->estimate_date];
         }
-        if ($ctx->latestSurvey()?->status === 'estimate_sent') {
-            return [Cat::ESTIMATE_SENT, Cat::LANE_REPAIR, $ctx->latestSurvey()?->updated_at];
-        }
-
         // 12 — Being priced, or needing to be.
         if ($est = $ctx->estimateWithStatus('draft')) {
             return [Cat::ESTIMATE_PENDING, Cat::LANE_REPAIR, $est->estimate_date ?? $est->created_at];
@@ -636,13 +634,16 @@ class ContainerMrStatusService
         // so a single container and a whole page cannot disagree.
         $pti = $this->ptiStateFor(collect([$container->id => $container]))[$container->id] ?? null;
 
+        $surveys   = $this->cycleScoped(Survey::where('container_id', $container->id), 'created_at', $from, $until)->get();
+        $estimates = Estimate::where('container_id', $container->id)->where('status', '!=', 'cancelled')->get();
+
         return new MrStatusContext(
             container:       $container,
             gateIn:          $gateIn,
             gateOut:         $gateOut,
             jobType:         $this->jobTypeFor($gateIn),
-            surveys:       $this->cycleScoped(Survey::where('container_id', $container->id), 'created_at', $from, $until)->get(),
-            estimates:       $this->cycleScoped(Estimate::where('container_id', $container->id)->where('status', '!=', 'cancelled'), 'estimate_date', $from, $until)->get(),
+            surveys:         $surveys,
+            estimates:       $from || $until ? $this->estimatesWithin($estimates, $surveys, $from, $until) : $estimates,
             workOrders:      $this->cycleScoped(WorkOrder::where('container_id', $container->id), 'created_at', $from, $until)->get(),
             activeHolds:     ContainerHold::where('container_id', $container->id)->whereNull('cleared_at')->get(),
             activeHire:      ContainerHire::where('container_id', $container->id)->where('status', 'active')->first(),
@@ -732,14 +733,15 @@ class ContainerMrStatusService
             $from    = $gateIn->gate_in_time;
             $gateOut = $gateOutMap[$gateIn->id] ?? null;
             $until   = $gateOut?->gate_out_time;
+            $visitSurveys = $this->within($surveys->get($container->id), 'created_at', $from, $until);
 
             $out[$gateIn->id] = $this->resolve(new MrStatusContext(
                 container:       $container,
                 gateIn:          $gateIn,
                 gateOut:         $gateOut,
                 jobType:         $this->jobTypeFor($gateIn),
-                surveys:       $this->within($surveys->get($container->id), 'created_at', $from, $until),
-                estimates:       $this->within($estimates->get($container->id), 'estimate_date', $from, $until),
+                surveys:         $visitSurveys,
+                estimates:       $this->estimatesWithin($estimates->get($container->id), $visitSurveys, $from, $until),
                 workOrders:      $this->within($workOrders->get($container->id), 'created_at', $from, $until),
                 activeHolds:     $holds->get($container->id) ?? collect(),
                 activeHire:      $hires->get($container->id),
@@ -803,6 +805,37 @@ class ContainerMrStatusService
         return $query
             ->when($from, fn ($q) => $q->where($column, '>=', $from))
             ->when($until, fn ($q) => $q->where($column, '<=', $until));
+    }
+
+    /**
+     * One visit's estimates: those of its surveys, whatever their date, and
+     * those dated in it.
+     *
+     * The estimate date has no time, so on the day the box arrived it reads as
+     * midnight, before the gate-in. On that day the time the estimate was made
+     * decides, which also keeps two visits on one day apart.
+     */
+    private function estimatesWithin(?Collection $estimates, Collection $surveys, $from, $until): Collection
+    {
+        if (! $estimates || ! $from) {
+            return collect();
+        }
+
+        $surveyIds = $surveys->pluck('id');
+        $from      = Carbon::parse($from);
+        $until     = $until ? Carbon::parse($until) : null;
+
+        return $estimates->filter(function ($e) use ($surveyIds, $from, $until) {
+            if ($e->survey_id && $surveyIds->contains($e->survey_id)) {
+                return true;
+            }
+            if (! $e->estimate_date) {
+                return false;
+            }
+            $at = $e->estimate_date->isSameDay($from) && $e->created_at ? $e->created_at : $e->estimate_date;
+
+            return $at->gte($from) && (! $until || $at->lte($until));
+        })->values();
     }
 
     /** Window an already-loaded collection to one gate-in cycle. */

@@ -30,7 +30,18 @@ class UpdateSurveyRequest extends FormRequest
         $validator->after(function ($v) {
             $this->checkDamageSizes($v, $this->dimensionsRequired());
             $this->checkApprovedDamagesKept($v);
+            if (! $v->errors()->has('status') && $this->surveyStatus($this->route('survey')) === null) {
+                $v->errors()->add('status', 'Estimate Sent and Approved are set from the survey\'s estimates. '
+                    . 'While one is sent or approved, the survey can only be closed. Reload the page to see its status now.');
+            }
         });
+    }
+
+    /** The status to save, or null when the choice is not allowed (SurveyStatusService::chosen()). */
+    public function surveyStatus(\App\Models\Survey $survey): ?string
+    {
+        return app(\App\Services\SurveyStatusService::class)
+            ->chosen($survey, (string) $this->input('status'), $this->input('status_shown'));
     }
 
     /**
@@ -88,6 +99,8 @@ class UpdateSurveyRequest extends FormRequest
             'findings'              => ['nullable', 'string'],
             'recommended_action'    => ['nullable', 'in:repair,monitor,scrap,no_action'],
             'status'                => ['required', 'in:open,in_progress,estimate_sent,approved,closed'],
+            // What the page showed when it was opened.
+            'status_shown'          => ['nullable', 'in:open,in_progress,estimate_sent,approved,closed'],
             'estimated_repair_cost' => ['nullable', 'numeric', 'min:0'],
 
             'dimensions_required'   => ['nullable', 'boolean'],

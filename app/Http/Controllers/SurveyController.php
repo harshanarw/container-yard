@@ -33,7 +33,7 @@ class SurveyController extends Controller
 
     public function index(Request $request)
     {
-        $surveys = Survey::with(['container', 'customer', 'inspector', 'estimate', 'yardJob.jobType'])
+        $surveys = Survey::with(['container', 'customer', 'inspector', 'estimates', 'yardJob.jobType'])
             ->when($request->search, fn ($q, $s) =>
                 $q->where(fn ($sub) =>
                     $sub->where('survey_no', 'like', "%{$s}%")
@@ -262,8 +262,12 @@ class SurveyController extends Controller
             $catalog->families($survey->container()->with('equipmentType')->first()),
         )->map(fn ($r) => $r['name'])->all();
 
+        $statuses = app(\App\Services\SurveyStatusService::class);
+
         return view('surveys.edit', [
             'survey'              => $survey,
+            'statusChoices'        => $statuses->choices($survey),
+            'surveyStatus'         => $statuses->correct($survey),
             'codeNames'            => $codeNames,
             'inspectors'           => $inspectors,
             'checklistItems'       => $checklistItems,
@@ -293,11 +297,16 @@ class SurveyController extends Controller
             $dimensions = $request->dimensionsRequired();
 
             DB::transaction(function () use ($request, $survey, $dimensions) {
+            // Locked and decided again: an estimate may have been sent since the checks.
+            $now = Survey::whereKey($survey->id)->lockForUpdate()->firstOrFail();
+            $survey->setRawAttributes($now->getAttributes(), true);
             $survey->update($request->only([
                 'inspector_id', 'inspection_date', 'priority',
                 'overall_condition', 'findings', 'recommended_action',
-                'status', 'estimated_repair_cost',
+                'estimated_repair_cost',
             ]) + [
+                'status' => $request->surveyStatus($now)
+                    ?? app(\App\Services\SurveyStatusService::class)->correct($now),
                 'wash_required' => $request->boolean('wash_required'),
                 'wash_scope'    => $request->boolean('wash_required') ? $request->wash_scope : null,
                 'wash_type'     => $request->boolean('wash_required') ? ($request->wash_type ?: 'standard') : null,

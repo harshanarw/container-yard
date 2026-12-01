@@ -79,6 +79,12 @@ class Survey extends Model
         return $this->hasMany(SurveyPhoto::class);
     }
 
+    /** All of them, oldest first. Its status follows from these (SurveyStatusService). */
+    public function estimates()
+    {
+        return $this->hasMany(Estimate::class)->orderBy('id');
+    }
+
     public function estimate()
     {
         return $this->hasOne(Estimate::class);

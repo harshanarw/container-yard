@@ -1673,3 +1673,23 @@ line's job and authorisation number. Migrating again restores the jobs, but
 (the 000335 notes), the older code would bill every line left on an estimate,
 including other customers' and the yard's own, to the estimate's customer.** Do
 not make repair invoices on it for estimates with more than one party.
+
+### Survey status follows its estimates (after R4, no migration)
+
+| Needs | |
+| --- | --- |
+| Migration, seeder, permission | None |
+| Command | `surveys:fix-status` (report, then `--fix`), on each site |
+| Manual step | Check the report with the yard before `--fix` |
+
+Surveys from before R0 can say *Estimate Sent* for a draft, or after the
+customer decided. Some boxes' M&R status is wrong with them. The report lists both,
+and surveys to check by hand, which it never changes. **Ask whether a draft's
+link was shared outside the system before `--fix`.** Closed surveys, estimates,
+invoices and where a box is (`containers.status`) are not changed.
+
+Do not use `containers:reconcile-mr-status --fix` for this: it would also change
+rental rows (`CLAUDE.md`, hard rules).
+
+**Rollback:** roll back the code. Corrected surveys stay as they are, and are
+right. The older code can show the wrong M&R status again.

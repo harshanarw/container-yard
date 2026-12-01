@@ -931,3 +931,38 @@ closed without QC, or cancelled with the box still in repair.
   disagree. This was so before R4, and storage, handling and reefer invoices
   also have a billing party. The two are normally the same, so it stays as it is
   (1 Dec).
+
+## 19. Survey status as built (1 Dec 2026)
+
+**Found on live:** two surveys said *Estimate Sent* with drafts that were never
+sent. Until R0, creating an estimate set it. R0 to R4 set it on sending but did
+not correct the old ones.
+
+**One rule, `SurveyStatusService`.** An estimate with the customer makes it
+*Estimate Sent*; otherwise one fully or partly approved makes it *Approved*.
+Otherwise it is *Open*, *In Progress* or *Closed*, by hand; one that said
+*Estimate Sent* or *Approved* goes to *In Progress*. Closed stays closed.
+
+- **Deleting a draft** now applies it too, as sending, deciding, revising and
+  cancelling did.
+- **On Edit,** *Estimate Sent* and *Approved* cannot be chosen. While one is
+  right, it can only be kept or closed. Reopening a closed survey takes its
+  status from its estimates. The page sends the status it opened with
+  (`status_shown`), so saving something else never puts an old one back.
+- **Nothing to go by:** *Estimate Sent* or *Approved* with no estimate, or only
+  cancelled ones, is kept and listed to check.
+- **The list** shows each estimate with its own status.
+
+**The box's M&R status comes from its estimates, never the survey's status.**
+That check also hid a fault: an estimate date has no time, so on the day a box
+arrived it read as before the gate-in, and the estimate was left out of the
+visit. Boxes already repaired or washed still said *awaiting approval* or *in
+preparation*. A visit now has the estimates of its surveys, whatever their date,
+and those dated in it; on the day it arrived, the time they were made decides.
+
+**`surveys:fix-status`** (report, then `--fix`; `--survey=` for one) corrects the
+surveys and the saved M&R status of boxes where an estimate decides it. Tried on
+48 surveys made by the old code: 39 became *Approved*, 8 *In Progress*, and 7
+boxes changed. One changed to match live (a draft never sent) became *In
+Progress*. No estimate, work order, invoice, link, ledger entry or box location
+changed.

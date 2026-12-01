@@ -354,10 +354,16 @@ class MrStatusResolutionTest extends TestCase
                 'Under review is still awaiting the customer.',
             ],
 
-            'rung 11 - survey says estimate sent, without an estimate record' => [
-                Cat::ESTIMATE_SENT,
-                ['surveys' => [['estimate_sent', null]]],
-                'The survey knows the estimate went out even if the estimate is not linked.',
+            'rung 12 - survey says estimate sent, but the estimate is a draft' => [
+                Cat::ESTIMATE_PENDING,
+                ['estimates' => [['draft', []]], 'surveys' => [['estimate_sent', 'repair']]],
+                'Only an estimate with the customer is waiting for them.',
+            ],
+
+            'rung 12 - survey says estimate sent, without an estimate record' => [
+                Cat::ESTIMATE_PENDING,
+                ['surveys' => [['estimate_sent', 'repair']]],
+                'The repair still needs an estimate; nobody is deciding one.',
             ],
 
             'rung 12 - estimate still in draft' => [
