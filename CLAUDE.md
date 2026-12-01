@@ -53,7 +53,7 @@ before you start, push before you stop, one environment active at a time.**
 - **The first test in a file takes about 70 seconds.** That is
   `RefreshDatabase` migrating the schema and running the full `DatabaseSeeder`
   (`$seed = true` in `Tests\Support\FeatureTestCase`). It is not a hang.
-- **Full suite: about 6 to 10 minutes, 1,607 passing, 1 skipped.** Fewer passing
+- **Full suite: about 6 to 10 minutes, 1,608 passing, 1 skipped.** Fewer passing
   means a regression; do not report it as "mostly green". More skips usually
   means a missing dependency on this host (several export tests
   `markTestSkipped` when openspout is absent or cannot write a styled
@@ -353,7 +353,7 @@ dispatches on it.
   job or container, so never look for repair billing by header alone. Amounts
   are in the invoice's currency: multiply by `exchange_rate` before adding. A
   line needs a work order by `awaitingWorkOrder()` (cancelled ones do not
-  count). The yard's own repair cost is shown on the P&L, never in the margin.
+  count), and only QC closes a work order. The yard's own repair cost is shown on the P&L, never in the margin.
 - **An estimate is decided only through `EstimateApprovalService`** (portal and
   staff), only while `sent` or `under_review`, and its status follows from its
   lines. Work orders take only

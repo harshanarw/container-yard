@@ -1619,6 +1619,8 @@ as before.
   as billing that job. **Ones already posted are not changed in the ledger**, so
   their revenue stays off the job P&L (second query).
 - Invoice lines are 1 x the whole price, with the size in the description.
+- A work order's *Edit* screen no longer changes its status. Use its buttons;
+  only QC closes it.
 - The job P&L and container history show repairs in LKR. **Their repair totals
   go up wherever USD was counted as LKR.**
 
@@ -1647,7 +1649,17 @@ SELECT COUNT(*) FROM repair_invoice_lines WHERE yard_job_id IS NULL;
 
 Ask users to **reload open billing and estimate pages**.
 
-**Rollback:** roll back the code with it. `migrate:rollback --step=1` drops each
+**Rehearsed on 1 Dec 2026** on a copy of Abans at 000329 (no M&R transactions):
+000330 to 000336, the tariff import (326 items, 92 defaults) and the washing
+rates (6 to 18), then all 7 rolled back and run again. No new permission.
+
+**To undo the whole release, restore the backup taken before it, with the old
+code.** `migrate:rollback` past 000333 drops the *Default* mark of the 92 prices.
+**Neither migrating again nor the import (*Already imported*) restores it, so
+unagreed prices look agreed.** If it was already done, make no
+estimates until the marks are back.
+
+**Rollback of this part only:** roll back the code with it. `migrate:rollback --step=1` drops each
 line's job and authorisation number. Migrating again restores the jobs, but
 **not the authorisation numbers on invoices**. **If you go back further than R3
 (the 000335 notes), the older code would bill every line left on an estimate,

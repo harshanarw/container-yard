@@ -908,12 +908,15 @@ approved estimate and two cancelled invoices each run. The Abans copy has no
 repair invoices or work orders and is unchanged: 000330, 000331 and
 000334-000336 are pending.
 
-**Not changed, to decide**
+**A work order's status** changes only with its own buttons, and only QC closes
+it (agreed 1 Dec). Its *Edit* screen could set any status:
+closed without QC, or cancelled with the box still in repair.
+
+**Not changed**
 
 - **Billing party on a consolidated invoice:** it chooses the ledger's
   receivable account and the due date, but statements, receipts and the tax
   invoice use the customer. If one is chosen who is not the customer, they
   disagree. This was so before R4, and storage, handling and reefer invoices
-  also have a billing party. It is for the yard's accounts team to decide.
-- A work order's *Edit* screen can still set any status, such as *closed*
-  without QC.
+  also have a billing party. The two are normally the same, so it stays as it is
+  (1 Dec).

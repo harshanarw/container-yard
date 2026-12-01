@@ -95,18 +95,12 @@
                 </div>
 
                 <div class="row mb-3">
-                    <label for="status" class="col-sm-3 col-form-label">Status</label>
+                    <div class="col-sm-3 col-form-label">Status</div>
                     <div class="col-sm-9">
-                        <select class="form-select @error('status') is-invalid @enderror" name="status" id="status">
-                            @foreach($statuses as $st)
-                            <option value="{{ $st }}" {{ old('status', $workOrder->status) === $st ? 'selected' : '' }}>
-                                {{ ucfirst(str_replace('_', ' ', $st)) }}
-                            </option>
-                            @endforeach
-                        </select>
-                        @error('status')
-                        <div class="invalid-feedback">{{ $message }}</div>
-                        @enderror
+                        <div class="form-control-plaintext">
+                            {{ ucfirst(str_replace('_', ' ', $workOrder->status)) }}
+                            <span class="text-muted small">- change it with the buttons on the work order. QC closes it.</span>
+                        </div>
                     </div>
                 </div>
 

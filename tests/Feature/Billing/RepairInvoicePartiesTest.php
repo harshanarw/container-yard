@@ -294,6 +294,27 @@ class RepairInvoicePartiesTest extends FeatureTestCase
         $this->getJson(route('work-orders.preview-lines', [$estimate, RepairCategory::query()->value('id')]))->assertJsonPath('lines', []);
     }
 
+    public function test_the_edit_screen_never_changes_the_status(): void
+    {
+        $estimate = $this->approvedEstimate([['U', $this->renter, 10]]);
+        $order    = $this->makeWorkOrder($estimate, $this->lineIds($estimate), 'in_progress');
+        $this->get(route('work-orders.edit', $order))->assertOk()->assertDontSee('name="status"', false);
+
+        foreach (['closed', 'completed', 'cancelled'] as $status) {
+            $this->put(route('work-orders.update', $order), ['priority' => 'urgent', 'status' => $status])->assertSessionHas('success');
+            $this->assertSame(['in_progress', 'urgent'], [$order->fresh()->status, $order->fresh()->priority]);
+        }
+        $this->patch(route('work-orders.update-status', $order), ['status' => 'closed'])->assertSessionHas('error');
+        $this->assertNull($order->fresh()->closed_by);
+
+        // Through its steps, then QC.
+        $this->patch(route('work-orders.update-status', $order), ['status' => 'completed'])->assertSessionHas('success');
+        $this->post(route('work-orders.submit-qc', $order), ['line_results' => [$order->lines()->value('id') => 'passed']])
+            ->assertSessionHas('success');
+        $this->assertSame(['closed', auth()->id()], [$order->fresh()->status, $order->fresh()->qc_by]);
+        $this->assertNotNull($order->fresh()->completed_date);
+    }
+
     // ── Jobs, the ledger and P&L ────────────────────────────────────────────
 
     public function test_a_consolidated_invoice_posts_each_line_to_its_own_job(): void

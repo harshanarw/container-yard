@@ -265,7 +265,6 @@ class WorkOrderController extends Controller
         return view('work-orders.edit', [
             'workOrder'   => $workOrder,
             'supervisors' => $supervisors,
-            'statuses'    => ['pending', 'in_progress', 'on_hold', 'completed', 'rejected', 'closed', 'cancelled'],
             'priorities'  => ['normal', 'urgent', 'critical'],
         ]);
     }
@@ -277,9 +276,10 @@ class WorkOrderController extends Controller
                              ->with('error', 'Cannot edit a ' . $workOrder->status . ' work order.');
         }
 
+        // Never the status: updateStatus() keeps its steps, dates and the box's
+        // own status, and only submitQc() closes a work order.
         $validated = $request->validate([
             'assigned_to'      => 'nullable|exists:users,id',
-            'status'           => 'required|in:pending,in_progress,on_hold,completed,rejected,closed,cancelled',
             'priority'         => 'required|in:normal,urgent,critical',
             'target_date'      => 'nullable|date',
             'instructions'     => 'nullable|string|max:500',
