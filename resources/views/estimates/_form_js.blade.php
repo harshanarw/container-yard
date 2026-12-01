@@ -154,6 +154,8 @@
                 <div class="line-problems line-info text-muted"></div>
             </td></tr>`;
         table.insertBefore(line, foot);
+        // Before the codes: filling those in looks like a change.
+        line.dataset.pricedFor = measured(line);
 
         McPick.init(line);
         line.querySelectorAll('.line-pick').forEach(select => $(select).select2({
@@ -173,7 +175,6 @@
         showSize(line);
         showTyped(line);
         keepUsd(line);
-        line.dataset.pricedFor = measured(line);
         renumber();
         return line;
     }
