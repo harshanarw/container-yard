@@ -2,11 +2,12 @@
 
 namespace App\Services;
 
+use App\Models\EstimateLineItem;
 use App\Models\GeneralInvoiceLine;
 use App\Models\GlEntry;
 use App\Models\PaymentVoucher;
 use App\Models\ReeferElectricityInvoiceLine;
-use App\Models\RepairInvoice;
+use App\Models\RepairInvoiceLine;
 use App\Models\StorageHandlingInvoiceLine;
 use App\Models\StorageInvoiceDetail;
 use App\Models\SupplierInvoiceLine;
@@ -69,7 +70,7 @@ class JobPnlService
         // ── Pending: draft AR / AP tagged to the job ───────────────────────────
         $pendingRevenue = round((float) GeneralInvoiceLine::where('yard_job_id', $yardJob->id)
             ->whereHas('invoice', fn ($q) => $q->where('status', 'draft'))
-            ->sum('line_amount'), 2);
+            ->sum('line_amount') + (float) ($this->draftRepairs([$yardJob->id])[$yardJob->id] ?? 0), 2);
 
         $pendingCost = round(
             (float) SupplierInvoiceLine::where('yard_job_id', $yardJob->id)
@@ -103,6 +104,9 @@ class JobPnlService
         $hireAccrual       = $rental?->revenueAccrual();
         $hireAccruedRevenue = (float) ($hireAccrual['accrued_base'] ?? 0.0);
 
+        // ── Approved repairs: not invoiced yet, and the yard's own ─────────────
+        $repairs = $this->approvedRepairs($yardJob);
+
         // ── Legacy invoiced-by-container breakdown (informational) ─────────────
         [$storageInvoiced, $handlingInvoiced, $reeferInvoiced, $repairInvoiced] =
             $this->invoicedByContainer($containerIds);
@@ -111,7 +115,8 @@ class JobPnlService
         $hasData = $realizedRevenue > 0 || $realizedCost > 0 || $storageAccrued > 0
             || $pendingRevenue > 0 || $pendingCost > 0 || $totalInvoiced > 0
             || $lessorAccrued > 0 || $hireAccruedRevenue > 0
-            || ($lessorAccrual !== null) || ($hireAccrual !== null);
+            || ($lessorAccrual !== null) || ($hireAccrual !== null)
+            || $repairs['unbilled'] > 0 || $repairs['yard_cost'] > 0 || $repairs['warnings'] !== [];
 
         // The direction does **not** enter the arithmetic, and that is worth
         // stating because it looks like it should. Revenue already comes from
@@ -163,6 +168,11 @@ class JobPnlService
             // Accrued rental revenue (WIP), from the rental's own hire terms
             'hire_accrued_revenue'    => $hireAccruedRevenue,
             'hire_accrual'            => $hireAccrual,
+
+            // Approved repairs at the estimate's price, before tax (never in the margin)
+            'repair_unbilled'   => $repairs['unbilled'],
+            'repair_yard_cost'  => $repairs['yard_cost'],
+            'repair_warnings'   => $repairs['warnings'],
 
             // Legacy invoiced-by-container detail
             'storage_invoiced'  => $storageInvoiced,
@@ -239,6 +249,8 @@ class JobPnlService
                 'storage_accrued'  => $sum('storage_accrued'),
                 'lessor_accrued'   => $sum('lessor_accrued'),
                 'hire_accrued_revenue' => $sum('hire_accrued_revenue'),
+                'repair_unbilled'  => $sum('repair_unbilled'),
+                'repair_yard_cost' => $sum('repair_yard_cost'),
                 // The whole subtree, not just the children: a lease-in with
                 // four re-lets under it counts as five.
                 'sub_job_count'    => $all->count(),
@@ -347,6 +359,7 @@ class JobPnlService
             ->whereHas('invoice', fn ($q) => $q->where('status', 'draft'))
             ->groupBy('yard_job_id')
             ->selectRaw('yard_job_id, SUM(line_amount) as t')->pluck('t', 'yard_job_id');
+        $draftRepairs = $this->draftRepairs($jobIds->all());
 
         $pendingCostInv = SupplierInvoiceLine::whereIn('yard_job_id', $jobIds)
             ->whereHas('invoice', fn ($q) => $q->where('status', 'draft'))
@@ -366,11 +379,11 @@ class JobPnlService
 
         $includeEmpty = ! empty($filters['include_empty']);
 
-        $rows = $jobs->map(function ($j) use ($realizedRevenue, $realizedCost, $pendingRevenue, $pendingCostInv, $pendingCostVou, $lessorHires) {
+        $rows = $jobs->map(function ($j) use ($realizedRevenue, $realizedCost, $pendingRevenue, $draftRepairs, $pendingCostInv, $pendingCostVou, $lessorHires) {
             $rev    = $realizedRevenue[$j->id] ?? 0.0;
             $cost   = $realizedCost[$j->id] ?? 0.0;
             $margin = round($rev - $cost, 2);
-            $pRev   = round((float) ($pendingRevenue[$j->id] ?? 0), 2);
+            $pRev   = round((float) ($pendingRevenue[$j->id] ?? 0) + (float) ($draftRepairs[$j->id] ?? 0), 2);
             $pCost  = round((float) ($pendingCostInv[$j->id] ?? 0) + (float) ($pendingCostVou[$j->id] ?? 0), 2);
             $accrued = round((float) optional($lessorHires->get($j->id)?->first())?->accruedCost(), 2);
 
@@ -417,6 +430,57 @@ class JobPnlService
         return ['rows' => $rows, 'totals' => $totals, 'count' => $rows->count()];
     }
 
+    /** A repair invoice keeps its amounts in its own currency, with the rate to the base. */
+    private const LINE_IN_BASE = 'repair_invoice_lines.line_amount * COALESCE(NULLIF(i.exchange_rate, 0), 1)';
+
+    private function repairLines()
+    {
+        return RepairInvoiceLine::query()->join('repair_invoices as i', 'i.id', '=', 'repair_invoice_lines.repair_invoice_id');
+    }
+
+    /** @return \Illuminate\Support\Collection<int, float> draft repair invoices before tax, by job, in the base currency */
+    private function draftRepairs(array $jobIds)
+    {
+        return $this->repairLines()->whereIn('repair_invoice_lines.yard_job_id', $jobIds)->where('i.status', 'draft')
+            ->groupBy('repair_invoice_lines.yard_job_id')
+            ->selectRaw('repair_invoice_lines.yard_job_id as job_id, SUM(' . self::LINE_IN_BASE . ') as t')
+            ->pluck('t', 'job_id');
+    }
+
+    /**
+     * Approved repairs on this job before tax, in the base currency at today's
+     * rate: what customers have not been invoiced for, and what is the yard's
+     * own cost. The second is the estimate's price, not money spent: real
+     * costs come from supplier invoices and vouchers.
+     *
+     * @return array{unbilled: float, yard_cost: float, warnings: list<string>}
+     */
+    private function approvedRepairs(YardJob $yardJob): array
+    {
+        $out   = ['unbilled' => 0.0, 'yard_cost' => 0.0, 'warnings' => []];
+        $lines = EstimateLineItem::query()->clearedForRepair()
+            ->whereHas('estimate', fn ($q) => $q->where('yard_job_id', $yardJob->id))
+            ->where(fn ($q) => $q->where('is_yard_cost', true)->orWhere(fn ($own) => $own->notInvoiced()))
+            ->with('estimate:id,currency')->get();
+
+        foreach ($lines->groupBy(fn ($line) => strtoupper((string) $line->estimate->currency)) as $currency => $group) {
+            $sum = fn (bool $yard) => $group->where('is_yard_cost', $yard)->sum(fn ($line) => $line->billableAmount());
+            if ($sum(true) + $sum(false) <= 0) {
+                continue;
+            }
+            $rate = CurrencyService::rateFor($currency)['rate'];
+            if (! $rate) {
+                $out['warnings'][] = "{$currency} " . number_format($sum(true) + $sum(false), 2)
+                    . " of approved repairs is not included: there is no {$currency} rate.";
+                continue;
+            }
+            $out['unbilled']  += $sum(false) * $rate;
+            $out['yard_cost'] += $sum(true) * $rate;
+        }
+
+        return ['unbilled' => round($out['unbilled'], 2), 'yard_cost' => round($out['yard_cost'], 2)] + $out;
+    }
+
     /** @return array{0:float,1:float,2:float,3:float} storage, handling, reefer, repair */
     private function invoicedByContainer($containerIds): array
     {
@@ -433,8 +497,9 @@ class JobPnlService
         $reefer = (float) ReeferElectricityInvoiceLine::whereIn('container_id', $containerIds)
             ->whereHas('invoice', fn ($q) => $q->whereNotIn('status', ['cancelled']))->sum('subtotal');
 
-        $repair = (float) RepairInvoice::whereIn('container_id', $containerIds)
-            ->whereNotIn('status', ['cancelled', 'void'])->sum('subtotal');
+        // By line, so consolidated invoices count, in the base currency.
+        $repair = (float) $this->repairLines()->whereIn('repair_invoice_lines.container_id', $containerIds)
+            ->whereNotIn('i.status', ['cancelled', 'void'])->sum(DB::raw(self::LINE_IN_BASE));
 
         return [
             round($storageA + (float) $shLines->sum('storage_subtotal'), 2),

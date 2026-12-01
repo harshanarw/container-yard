@@ -154,6 +154,7 @@
     const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
     const form = document.getElementById('editForm');
     const money = (n) => (n ?? 0).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 
     function updateCount() {
         const keep = document.querySelectorAll('.keep-line:checked').length;
@@ -184,7 +185,7 @@
             data.estimates.forEach(est => {
                 est.lines.forEach(l => {
                     html += '<tr><td style="width:34px"><input class="form-check-input add-line" type="checkbox" value="' + l.estimate_line_item_id + '"></td>'
-                        + '<td class="small">' + (est.estimate_no ?? '') + ' · ' + (l.container_no ?? '') + ' · ' + (l.description ?? '') + '</td>'
+                        + '<td class="small">' + esc(est.estimate_no) + ' · ' + esc(l.container_no) + ' · ' + esc(l.description) + '</td>'
                         + '<td class="small text-end">' + data.currency + ' ' + money(l.line_amount) + '</td></tr>';
                 });
             });

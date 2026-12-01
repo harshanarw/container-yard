@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Customer;
 use App\Models\EstimateLineItem;
 use App\Models\MrCode;
 use App\Models\MrCodeChargeMapping;
@@ -58,6 +59,9 @@ class EstimatePricing
         $codes    = MrCode::whereIn('id', array_unique(array_filter($ids)))->get()->keyBy('id');
         $taxCodes = TaxCode::whereIn('id', array_unique(array_filter(array_column($rows, 'tax_code_id'))))->get()->keyBy('id');
         $resolver = new RepairCategoryResolver();
+        // As on their invoice (RepairInvoiceService), so they approve what they are billed.
+        $exempt   = Customer::whereIn('id', array_unique(array_filter(array_column($rows, 'bill_to_customer_id'))))
+            ->where('tax_exempt', true)->pluck('id')->all();
 
         $lines = [];
         foreach ($rows as $i => $row) {
@@ -65,7 +69,7 @@ class EstimatePricing
                 ? $this->washingPrice($basis, $row)
                 : $this->repairPrice($basis, $header, $rate, $row, $codes);
 
-            $lines[] = $this->line($basis, $i + 1, $row, $found, $isDefault, $codes, $taxCodes, $resolver);
+            $lines[] = $this->line($basis, $i + 1, $row, $found, $isDefault, $codes, $taxCodes, $resolver, $exempt);
         }
 
         return [
@@ -209,7 +213,7 @@ class EstimatePricing
     // ── The line ────────────────────────────────────────────────────────────
 
     /** @return array{attributes: array, meta: array} */
-    private function line(EstimateBasis $basis, int $no, array $row, array $found, bool $defaultRate, $codes, $taxCodes, RepairCategoryResolver $resolver): array
+    private function line(EstimateBasis $basis, int $no, array $row, array $found, bool $defaultRate, $codes, $taxCodes, RepairCategoryResolver $resolver, array $exempt): array
     {
         $size   = DamageSize::attributes($row, false);
         $isWash = filled($row['wash_scope'] ?? null);
@@ -243,7 +247,7 @@ class EstimatePricing
         $taxCode = $taxCodes->get($id('tax_code_id') ?? 0);
         // Nobody is invoiced for the yard's own cost (EstimateParties).
         $yard    = ! empty($row['is_yard_cost']);
-        $taxed   = $basis->taxApplicable && ! $yard;
+        $taxed   = $basis->taxApplicable && ! $yard && ! in_array($id('bill_to_customer_id'), $exempt, true);
         $tax1    = $taxed ? (float) ($taxCode?->tax1_rate ?? 0) : 0.0;
         $tax2    = $taxed ? (float) ($taxCode?->tax2_rate ?? 0) : 0.0;
         $tax1Amt = round($net * $tax1 / 100, 2);

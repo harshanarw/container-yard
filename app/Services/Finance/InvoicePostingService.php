@@ -405,7 +405,8 @@ class InvoicePostingService
                     $amt = round((float) ($line->line_amount ?? 0) + (float) ($line->tax1_amount ?? 0), 2);
                     if ($amt <= 0) continue;
                     $acc = $this->requireChargeRevenueAccount($line->charge_code_id, '4003', 'a repair invoice line');
-                    $add($acc->id, $amt, 'Repair income', $invoice->yard_job_id, $invoice->container_id);
+                    // A consolidated invoice spans many jobs and boxes: each line has its own.
+                    $add($acc->id, $amt, 'Repair income', $line->yard_job_id ?? $invoice->yard_job_id, $line->container_id ?? $invoice->container_id);
                 }
                 break;
 

@@ -4,7 +4,8 @@ Proposal of 30 Nov 2026, **agreed the same day** (section 7). **Built: R0**
 (section 8), the **survey sizes** (section 9) and the **tariff and pricing**
 (sections 12 and 13) of R1, **R2** (section 14), and **R3's documents**
 (section 15), and **the rest of R3 with the responsibility list** (section
-17). R4 and R5 are not. The yard's own materials still need checking.
+17), and **R4** (section 18). R5 is not: it needs an EDI partner. The yard's
+own materials still need checking.
 **Nothing is deployed until the survey and estimate changes are complete**: one
 release (decision 9). Section 2 describes the module before R0. It replaces
 the 28 Nov review (phases E1-E5), which patched the existing estimate and had
@@ -639,7 +640,7 @@ has the survey `SRV-PW-0001` for the tests. The Abans copy is unchanged:
 
 - *R3:* approval by party; authorisation. (The documents: section 15.)
 - *R3 / R4:* the responsible party on each line, once the lists are settled.
-- *R4:* `demo:build` was changed for the new screen but **has not been run**.
+- *`demo:build`:* run after R4 (section 18).
 - The two databases above hold test data only, so none of this has been tried
   with a yard's own estimates.
 
@@ -801,7 +802,7 @@ WESTIM text file takes only 14 characters of the number.
 Staff also see who is billed. **The estimate's total includes the yard's own
 cost.** No customer's copy does.
 
-**Invoices until R4.** Both billing routes now use `billableTo()`: only the
+**Invoices (replaced by R4, section 18).** Until then, both billing routes use `billableTo()`: only the
 estimate customer's own approved lines. **Other customers' lines cannot be
 invoiced until R4**, so they are not billed to the wrong one. R4 is in the same
 release.
@@ -829,3 +830,90 @@ The Abans copy is unchanged: 000330, 000331, 000334 and 000335 are pending.
 - *R5:* a responsibility code in place of `CRG`, and `X` for `UNK` and `N/A`, as
   agreed (section 16). Nothing is sent by EDI yet.
 - The yard's ten materials: check each before any become IICL codes.
+
+## 18. Work orders and invoices as built (R4, 1 Dec 2026)
+
+Migration 000336. `App\Services\Billing\RepairInvoiceService`,
+`RepairInvoicePartiesTest`, and Playwright `repair-billing.spec.js` (YRB-001).
+It serves Rules 1 and 8 (the party who pays is not assumed) and keeps each
+job's revenue on that job.
+
+**One service makes every repair invoice**, for one estimate or consolidated:
+which lines, tax, totals and records. It locks the estimates and reads the
+lines again when saving, so a line cannot be invoiced twice, nor while its
+estimate is being revised.
+
+**Each billed customer has their own invoice**
+
+- *New Repair Invoice* lists each estimate once for each customer still to be
+  invoiced. The estimate has an **Invoices** panel: what is invoiced
+  (consolidated too), what is left, and a button for each customer.
+- Consolidated billing finds a customer's lines on **any** customer's estimate
+  and says whose it is. *Only completed work orders*, the work order status
+  and the completion date look only at that customer's lines. Each needs a work
+  order, and cancelled ones do not count.
+- The due date follows that customer's payment terms (the billing party's, if
+  one is chosen on a consolidated invoice, as before).
+- The customer's **authorisation number** is on each line and the tax invoice.
+  It is read again on issue, then kept.
+- **An invoice cannot be made for nothing**: the ledger cannot post one. Lines
+  charged at nothing can still be included with others on a single invoice.
+- A cancelled or void invoice gives its lines back. Before, any invoice, even
+  a cancelled one, hid its estimate from *New Repair Invoice* for good.
+
+**Tax.** The net amount is what was approved, with **today's rates** of the
+line's tax code. **A tax-exempt customer has no tax, on the estimate or the
+invoice**, even beside one who pays it, so there is no need to clear the tax
+codes as section 17 said. This cannot be overridden. If the tax on a single
+invoice differs from what was approved (a changed rate or exemption), the user
+is told. *Tax Applicable: No* still means no tax for anyone on the estimate.
+
+**Quantity and price.** New lines are 1 x the whole price, with the size in the
+description (`Cross member · 2 × 1 LFT = 2 LFT`). Before, the whole price was
+shown as the price of one, so a quantity of 2 at 13.00 came to 13.00 on the tax
+invoice. Older invoices are unchanged.
+
+**Work orders** take every approved line, including the yard's own cost, and
+now show each repair's size. **Cancelling one gives its lines back**
+(`awaitingWorkOrder()`). Before, they could never be put on another.
+
+**Jobs and P&L**
+
+- Each invoice line has its job (`repair_invoice_lines.yard_job_id`): its
+  estimate's. **Consolidated invoices post each line to its own job and
+  container.** Before, they were posted to neither, so no job's P&L had them.
+- **A job billed only on a consolidated invoice now counts as billed**, for
+  reopening a job and correcting a container. So does a part-paid or overdue one.
+- The job P&L adds draft repair invoices to *Pending* (and to the margin report).
+  It shows **approved repairs not invoiced**, and **repairs at the yard's own
+  cost**. That is the estimate's price, not money spent, so it is never in the
+  margin: real costs come from supplier invoices and vouchers. Both use today's
+  rate. With no rate, the amount is named and left out, never counted at 1.
+- *Repair* under *Invoiced* (P&L) and the container history now convert USD to
+  LKR and count only that container's lines. Before, USD was added as if it
+  were LKR.
+- The invoice's receipts panel also showed USD as LKR.
+
+**Checked on the demo.** Its 27 invoices matched what was approved, and the
+ledger by job. Four were for nothing and had failed to post; these are now
+refused. `demo:build` now has hauliers (`T`) and the yard's cost, some refused
+parts, authorisation numbers, and one line invoiced monthly. It was then run
+(3 minutes): 22 invoices (3 consolidated), all posted, none billing a line
+twice, and all 28 jobs matching the ledger. 13 of its 47 estimates have two
+parties.
+
+**Local databases:** 000336 was run on the demo (backed up first) and the
+Playwright one, which also has a USD rate of 300 for YRB-001. YRB-001 leaves an
+approved estimate and two cancelled invoices each run. The Abans copy has no
+repair invoices or work orders and is unchanged: 000330, 000331 and
+000334-000336 are pending.
+
+**Not changed, to decide**
+
+- **Billing party on a consolidated invoice:** it chooses the ledger's
+  receivable account and the due date, but statements, receipts and the tax
+  invoice use the customer. If one is chosen who is not the customer, they
+  disagree. This was so before R4, and storage, handling and reefer invoices
+  also have a billing party. It is for the yard's accounts team to decide.
+- A work order's *Edit* screen can still set any status, such as *closed*
+  without QC.

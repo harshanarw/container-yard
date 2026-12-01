@@ -3,14 +3,16 @@
 namespace App\Http\Controllers\Billing;
 
 use App\Http\Controllers\Controller;
+use App\Models\Customer;
 use App\Models\Estimate;
 use App\Models\RepairCategory;
 use App\Models\RepairInvoice;
-use App\Models\RepairInvoiceLine;
+use App\Services\Billing\RepairInvoiceException;
+use App\Services\Billing\RepairInvoiceService;
 use App\Services\CurrencyService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Collection;
 
 /**
  * Periodic (consolidated) repair billing — collect a customer's approved,
@@ -18,11 +20,11 @@ use Illuminate\Support\Facades\DB;
  * filtered by repair category. Produces RepairInvoice records (shared with the
  * estimate-based path), so posting / IRD / numbering / screens are reused.
  *
- * Phase 2: the preview engine. store()/UI arrive in later phases.
+ * The lines, tax and totals are RepairInvoiceService's, as on a single invoice.
  */
 class RepairBillingController extends Controller
 {
-    public function __construct()
+    public function __construct(private RepairInvoiceService $invoices)
     {
         $this->middleware('can:billing.repair.view')->only(['index', 'preview']);
         $this->middleware('can:billing.repair.create')->only(['create', 'store']);
@@ -90,42 +92,39 @@ class RepairBillingController extends Controller
         // the single invoice currency). Prefers the rate supplied by the form.
         $rate = $this->resolveExchangeRate($currency, $v['exchange_rate'] ?? null, null) ?? 0.0;
 
-        $billed    = RepairInvoiceLine::billedEstimateLineItemIds()->flip();
         $catNames  = RepairCategory::pluck('name', 'id');
+        $customer  = Customer::findOrFail($v['customer_id']);
 
-        $estimates = Estimate::with(['lineItems' => fn ($q) => $q->billableTo((int) $v['customer_id'])->with('taxCode'), 'workOrders'])
-            ->whereIn('status', Estimate::REPAIRABLE_STATUSES)
-            ->where('customer_id', $v['customer_id'])
+        // By the billed customer: the estimate itself can be another's.
+        $estimates = Estimate::with([
+                'customer:id,name',
+                'lineItems' => fn ($q) => $q->billableTo($customer->id)->notInvoiced()
+                    ->with('taxCode', 'workOrderLines.workOrder')->orderBy('line_no')->orderBy('id'),
+            ])
+            ->whereIn('id', $this->invoices->billable($customer->id)->select('estimate_id'))
             ->where('currency', $currency)   // single-currency invoices
+            ->orderBy('id')
             ->get();
 
         $out = [];
         $gSub = $gSscl = $gVat = $gTotal = 0.0;
 
         foreach ($estimates as $est) {
-            $basisDate = $this->basisDate($est, $basis);
-            if (! $basisDate || $basisDate->lt($from) || $basisDate->gt($to)) {
+            $due = $cats ? $est->lineItems->whereIn('repair_category_id', $cats) : $est->lineItems;
+
+            // Only this customer's lines count: another's unfinished work is not theirs.
+            $wo        = $this->workOrderSummary($due);
+            $basisDate = $this->basisDate($est, $due, $basis);
+            if (! $basisDate || $basisDate->lt($from) || $basisDate->gt($to) || ($onlyDone && ! $wo['ready'])) {
                 continue;
             }
 
-            $wo = $this->workOrderSummary($est);
-            if ($onlyDone && ! $wo['ready']) {
-                continue;
-            }
-
-            $taxApplicable = (bool) ($est->tax_applicable ?? true);
             $lines = [];
             $eSub = $eSscl = $eVat = 0.0;
 
-            foreach ($est->lineItems as $line) {
-                if (isset($billed[$line->id])) {
-                    continue; // already committed to a live invoice
-                }
-                if ($cats && ! in_array((int) $line->repair_category_id, $cats, true)) {
-                    continue; // outside the selected categories
-                }
-
-                $f = $this->lineFinancials($line, $taxApplicable);
+            foreach ($due as $line) {
+                $line->setRelation('estimate', $est);
+                $f = $this->invoices->amounts($line, $customer);
                 if ($f['amount'] <= 0) {
                     continue; // nothing to bill on this line
                 }
@@ -163,6 +162,7 @@ class RepairBillingController extends Controller
                 'estimate_id'  => $est->id,
                 'estimate_no'  => $est->estimate_no,
                 'container_no' => $est->container_no,
+                'estimate_customer' => (int) $est->customer_id === $customer->id ? null : $est->customer?->name,
                 'wo_status'    => $wo['label'],
                 'ready'        => $wo['ready'],
                 'basis_date'   => $basisDate->toDateString(),
@@ -227,87 +227,20 @@ class RepairBillingController extends Controller
             'line_item_ids.*'   => 'integer',
         ]);
 
-        $currency = strtoupper((string) $invoice->currency);
-
-        // Lines committed to OTHER live invoices are off-limits; this invoice's
-        // own current lines stay selectable (they are being rebuilt).
-        $billedElsewhere = RepairInvoiceLine::query()
-            ->whereNotNull('estimate_line_item_id')
-            ->whereHas('invoice', fn ($q) => $q->whereNotIn('status', ['cancelled', 'void']))
-            ->where('repair_invoice_id', '!=', $invoice->id)
-            ->pluck('estimate_line_item_id')
-            ->flip();
-
-        $lines = \App\Models\EstimateLineItem::with(['estimate', 'taxCode'])
-            ->billableTo((int) $invoice->customer_id)   // this customer's own lines that they agreed to
-            ->whereIn('id', $v['line_item_ids'])
-            ->get()
-            ->filter(function ($line) use ($invoice, $currency, $billedElsewhere) {
-                $est = $line->estimate;
-                return $est
-                    && (int) $est->customer_id === (int) $invoice->customer_id
-                    && strtoupper((string) $est->currency) === $currency
-                    && ! isset($billedElsewhere[$line->id]);
-            });
-
-        if ($lines->isEmpty()) {
-            return back()->withInput()->with('error', 'No valid billable lines selected.');
-        }
-
-        $records = [];
-        $subtotal = $sscl = $vat = 0.0;
-        foreach ($lines as $line) {
-            $taxApplicable = (bool) ($line->estimate->tax_applicable ?? true);
-            $f = $this->lineFinancials($line, $taxApplicable);
-            if ($f['amount'] <= 0) {
-                continue;
-            }
-            $subtotal += $f['amount'];
-            $sscl     += $f['sscl'];
-            $vat      += $f['vat'];
-            $records[] = $this->buildLineRecord($line, $line->estimate, $f);
-        }
-
-        if (empty($records)) {
-            return back()->withInput()->with('error', 'The selected lines have no billable amount.');
-        }
-
-        $subtotal  = round($subtotal, 2);
-        $sscl      = round($sscl, 2);
-        $vat       = round($vat, 2);
-        $taxAmount = round($sscl + $vat, 2);
-        $grand     = round($subtotal + $taxAmount, 2);
-
-        $billedPartyId = $v['billing_party_id'] ?? $invoice->customer_id;
-        $terms   = \App\Models\Customer::where('id', $billedPartyId)->value('payment_terms') ?? 'net30';
-        $dueDate = \App\Services\Finance\PaymentTermsHelper::dueDate($terms, Carbon::parse($v['invoice_date']))->toDateString();
-
-        DB::transaction(function () use ($invoice, $v, $records, $subtotal, $sscl, $vat, $taxAmount, $grand, $dueDate) {
-            $invoice->lines()->delete();
-            foreach ($records as $record) {
-                $invoice->lines()->create($record);
-            }
-
-            $invoice->update([
+        try {
+            $invoice = $this->invoices->replaceLines($invoice, $v['line_item_ids'], [
                 'invoice_date'        => $v['invoice_date'],
-                'due_date'            => $dueDate,
                 'billing_party_id'    => $v['billing_party_id'] ?? null,
                 'billing_period_from' => $v['period_from'] ?? $invoice->billing_period_from,
                 'billing_period_to'   => $v['period_to'] ?? $invoice->billing_period_to,
                 'notes'               => $v['notes'] ?? null,
-                'tax_applicable'      => ($sscl + $vat) > 0,
-                'subtotal'            => $subtotal,
-                'sscl_total'          => $sscl,
-                'vat_total'           => $vat,
-                'tax_percentage'      => $subtotal > 0 ? round($taxAmount / $subtotal * 100, 4) : 0,
-                'tax_amount'          => $taxAmount,
-                'grand_total'         => $grand,
-                'balance_due'         => $grand,
             ]);
-        });
+        } catch (RepairInvoiceException $e) {
+            return back()->withInput()->with('error', $e->getMessage());
+        }
 
         return redirect()->route('repair-invoices.show', $invoice)
-            ->with('success', "Periodic repair invoice {$invoice->invoice_no} updated (" . count($records) . ' line(s)).');
+            ->with('success', "Periodic repair invoice {$invoice->invoice_no} updated (" . $invoice->lines()->count() . ' line(s)).');
     }
 
     /**
@@ -334,26 +267,6 @@ class RepairBillingController extends Controller
         ]);
 
         $currency = strtoupper($v['invoice_currency']);
-        $billed   = RepairInvoiceLine::billedEstimateLineItemIds()->flip();
-
-        // Re-fetch and re-validate the selected lines. Guards against tampering,
-        // stale selections, and lines billed between preview and save.
-        $lines = \App\Models\EstimateLineItem::with(['estimate', 'taxCode'])
-            ->billableTo((int) $v['customer_id'])   // this customer's own lines that they agreed to
-            ->whereIn('id', $v['line_item_ids'])
-            ->get()
-            ->filter(function ($line) use ($v, $currency, $billed) {
-                $est = $line->estimate;
-                return $est
-                    && (int) $est->customer_id === (int) $v['customer_id']
-                    && strtoupper((string) $est->currency) === $currency
-                    && ! isset($billed[$line->id]);
-            });
-
-        if ($lines->isEmpty()) {
-            return back()->withInput()->with('error',
-                'None of the selected lines are billable (already billed, or not matching the customer/currency).');
-        }
 
         // Honor the rate shown/entered on the form (auto-loaded from the FX master,
         // overridable). Base currency is always 1; a foreign currency needs a
@@ -364,158 +277,61 @@ class RepairBillingController extends Controller
                 "A valid {$currency} → " . CurrencyService::defaultCurrency() . ' exchange rate is required.');
         }
 
-        $records = [];
-        $subtotal = $sscl = $vat = 0.0;
-        foreach ($lines as $line) {
-            $taxApplicable = (bool) ($line->estimate->tax_applicable ?? true);
-            $f = $this->lineFinancials($line, $taxApplicable);
-            if ($f['amount'] <= 0) {
-                continue;
-            }
-            $subtotal += $f['amount'];
-            $sscl     += $f['sscl'];
-            $vat      += $f['vat'];
-            $records[] = $this->buildLineRecord($line, $line->estimate, $f);
-        }
-
-        if (empty($records)) {
-            return back()->withInput()->with('error', 'The selected lines have no billable amount.');
-        }
-
-        $subtotal  = round($subtotal, 2);
-        $sscl      = round($sscl, 2);
-        $vat       = round($vat, 2);
-        $taxAmount = round($sscl + $vat, 2);
-        $grand     = round($subtotal + $taxAmount, 2);
-
-        $billedPartyId = $v['billing_party_id'] ?? $v['customer_id'];
-        $terms   = \App\Models\Customer::where('id', $billedPartyId)->value('payment_terms') ?? 'net30';
-        $dueDate = \App\Services\Finance\PaymentTermsHelper::dueDate($terms, Carbon::parse($v['invoice_date']))->toDateString();
-
-        $invoice = DB::transaction(function () use ($v, $currency, $rate, $records, $subtotal, $sscl, $vat, $taxAmount, $grand, $dueDate) {
-            $invoice = RepairInvoice::create([
-                'invoice_no'          => app(\App\Services\NumberSequenceService::class)->generate('repair_invoice'),
-                'billing_mode'        => 'periodic',
-                'estimate_id'         => null,
-                'customer_id'         => $v['customer_id'],
+        try {
+            $invoice = $this->invoices->consolidated(Customer::findOrFail($v['customer_id']), $v['line_item_ids'], $currency, $rate, [
                 'billing_party_id'    => $v['billing_party_id'] ?? null,
                 'invoice_date'        => $v['invoice_date'],
-                'due_date'            => $dueDate,
                 'period_basis'        => $v['period_basis'] ?? null,
                 'billing_period_from' => $v['period_from'] ?? null,
                 'billing_period_to'   => $v['period_to'] ?? null,
                 'bill_categories'     => $v['bill_categories'] ?? null,
-                'currency'            => $currency,
-                'exchange_rate'       => $rate,
-                'tax_applicable'      => ($sscl + $vat) > 0,
-                'status'              => 'draft',
-                'subtotal'            => $subtotal,
-                'sscl_total'          => $sscl,
-                'vat_total'           => $vat,
-                'tax_percentage'      => $subtotal > 0 ? round($taxAmount / $subtotal * 100, 4) : 0,
-                'tax_amount'          => $taxAmount,
-                'grand_total'         => $grand,
-                'balance_due'         => $grand,
-                'created_by'          => auth()->id(),
             ]);
-
-            foreach ($records as $record) {
-                $invoice->lines()->create($record);
-            }
-
-            return $invoice;
-        });
+        } catch (RepairInvoiceException $e) {
+            return back()->withInput()->with('error', $e->getMessage());
+        }
 
         return redirect()->route('repair-invoices.show', $invoice)
-            ->with('success', "Periodic repair invoice {$invoice->invoice_no} created with " . count($records) . ' line(s).');
+            ->with('success', "Periodic repair invoice {$invoice->invoice_no} created with " . $invoice->lines()->count() . ' line(s).');
     }
 
-    /** Build a RepairInvoiceLine attribute array from an estimate line snapshot. */
-    private function buildLineRecord($line, $est, array $f): array
-    {
-        return [
-            'estimate_line_item_id' => $line->id,
-            'container_id'          => $est->container_id,
-            'container_no'          => $est->container_no,
-            'repair_category_id'    => $line->repair_category_id,
-            'location_code_id'      => $line->location_code_id,
-            'location_cedex'        => $line->location_cedex,
-            'component_code_id'     => $line->component_code_id,
-            'damage_code_id'        => $line->damage_code_id,
-            'repair_code_id'        => $line->repair_code_id,
-            'charge_code_id'        => $line->charge_code_id,
-            'tax_code_id'           => $line->tax_code_id,
-            'washing_tariff_id'     => $line->washing_tariff_id,
-            'wash_scope'            => $line->wash_scope,
-            'cedex_code'            => $line->cedex_code,
-            'description'           => $line->component ?: ($line->cedex_code ?: 'Repair work item'),
-            'qty'                   => $line->qty ?? 1,
-            'measure_unit'            => $line->measure_unit,
-            'unit_price'            => $f['amount'],
-            'tax_percentage'        => $f['t1'] + $f['t2'],
-            'line_amount'           => $f['amount'],
-            'tax1_rate'             => $f['t1'],
-            'tax2_rate'             => $f['t2'],
-            'tax1_amount'           => $f['sscl'],
-            'tax2_amount'           => $f['vat'],
-            'gross_amount'          => $f['gross'],
-        ];
-    }
-
-    /** The date that places an estimate in the billing period, per the basis. */
-    private function basisDate(Estimate $est, string $basis): ?Carbon
+    /** The date that places these lines in the billing period, per the basis. */
+    private function basisDate(Estimate $est, Collection $lines, string $basis): ?Carbon
     {
         $estDate = $est->estimate_date ? Carbon::parse($est->estimate_date) : null;
         $appDate = $est->approved_date ? Carbon::parse($est->approved_date) : null;
+        $woDate  = fn () => $this->liveWorkOrders($lines)->pluck('completed_date')->filter()->max();
 
         return match ($basis) {
             'estimate' => $estDate,
             'approved' => $appDate ?? $estDate,
-            default    => $this->woCompletedDate($est) ?? $appDate ?? $estDate,
+            default    => ($done = $woDate()) ? Carbon::parse($done) : ($appDate ?? $estDate),
         };
     }
 
-    /** Latest work-order completion date for the estimate, if any. */
-    private function woCompletedDate(Estimate $est): ?Carbon
+    private function liveWorkOrders(Collection $lines): Collection
     {
-        $dates = $est->workOrders->pluck('completed_date')->filter();
-
-        return $dates->isEmpty() ? null : Carbon::parse($dates->max());
+        return $lines->flatMap->workOrderLines->pluck('workOrder')->filter()->where('status', '!=', 'cancelled');
     }
 
-    /** A short work-order status summary + a "ready to bill" flag. */
-    private function workOrderSummary(Estimate $est): array
+    /** A short work-order status summary of these lines + a "ready to bill" flag. */
+    private function workOrderSummary(Collection $lines): array
     {
-        $wos = $est->workOrders;
-        if ($wos->isEmpty()) {
+        $statuses = $this->liveWorkOrders($lines)->pluck('status');
+        if ($statuses->isEmpty()) {
             return ['label' => 'No work order', 'ready' => false];
         }
 
-        $statuses = $wos->pluck('status');
-        $ready    = $statuses->every(fn ($s) => in_array($s, ['completed', 'closed'], true));
-        $label    = $ready ? 'Completed'
-            : ($statuses->contains('in_progress') ? 'In progress'
-            : ($statuses->contains('on_hold') ? 'On hold' : 'Pending'));
+        $covered = $lines->every(fn ($line) => $this->liveWorkOrders(collect([$line]))->isNotEmpty());
+        $done    = $statuses->every(fn ($s) => in_array($s, ['completed', 'closed'], true));
+        $label   = match (true) {
+            $covered && $done                   => 'Completed',
+            $done                               => 'Some lines have no work order',
+            $statuses->contains('in_progress')  => 'In progress',
+            $statuses->contains('on_hold')      => 'On hold',
+            default                             => 'Pending',
+        };
 
-        return ['label' => $label, 'ready' => $ready];
-    }
-
-    /** Net amount + SSCL/VAT cascade for one estimate line (mirrors the one-shot path). */
-    private function lineFinancials($line, bool $taxApplicable): array
-    {
-        $amount = $line->billableAmount();   // as approved
-
-        $tc  = $line->taxCode;
-        $t1  = $taxApplicable ? (float) ($tc?->tax1_rate ?? 0) : 0.0;
-        $t2  = $taxApplicable ? (float) ($tc?->tax2_rate ?? 0) : 0.0;
-        $ssc = round($amount * $t1 / 100, 2);
-        $vat = round(($amount + $ssc) * $t2 / 100, 2);
-
-        return [
-            'amount' => $amount, 'sscl' => $ssc, 'vat' => $vat,
-            'gross' => round($amount + $ssc + $vat, 2),
-            't1' => $t1, 't2' => $t2,
-        ];
+        return ['label' => $label, 'ready' => $covered && $done];
     }
 
     /**

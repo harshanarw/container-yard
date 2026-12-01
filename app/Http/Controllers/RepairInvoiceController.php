@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\CompanySetting;
 use App\Models\RepairInvoice;
+use App\Services\Billing\RepairInvoiceException;
+use App\Services\Billing\RepairInvoiceService;
 use App\Services\IrdInvoiceNumberService;
 use App\Services\NotificationService;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -47,181 +49,46 @@ class RepairInvoiceController extends Controller
         ]);
     }
 
-    public function create()
+    /** One invoice for each estimate and billed customer still to be invoiced. */
+    public function create(Request $request, RepairInvoiceService $invoices)
     {
-        $approvedEstimates = \App\Models\Estimate::with('survey.container', 'customer')
-            ->whereIn('status', \App\Models\Estimate::REPAIRABLE_STATUSES)
-            ->whereDoesntHave('repairInvoices')
-            ->orderByDesc('created_at')
-            ->get();
+        $chosen = $request->filled('estimate_id') && $request->filled('customer_id')
+            ? $request->integer('estimate_id') . ':' . $request->integer('customer_id') : null;
 
-        return view('repair-invoices.create', [
-            'approvedEstimates' => $approvedEstimates,
-        ]);
+        return view('repair-invoices.create', ['waiting' => $invoices->waiting(), 'chosen' => $chosen]);
     }
 
-    public function store(\Illuminate\Http\Request $request)
+    public function store(Request $request, RepairInvoiceService $invoices)
     {
-        $validated = $request->validate([
+        // The screen sends both together; without a customer it is the estimate's own.
+        if (preg_match('/^(\d+):(\d+)$/', (string) $request->input('bill'), $m)) {
+            $request->merge(['estimate_id' => $m[1], 'customer_id' => $m[2]]);
+        }
+        $data = $request->validate([
             'estimate_id' => 'required|exists:estimates,id',
+            'customer_id' => 'nullable|exists:customers,id',
             'notes'       => 'nullable|string|max:500',
         ]);
 
-        $estimate = \App\Models\Estimate::with('survey.container', 'customer', 'lineItems.taxCode')->findOrFail($validated['estimate_id']);
-
+        $estimate = \App\Models\Estimate::findOrFail($data['estimate_id']);
         if (! in_array($estimate->status, \App\Models\Estimate::REPAIRABLE_STATUSES, true)) {
             return back()->withErrors(['estimate_id' => 'Only approved estimates can generate repair invoices.'])->withInput();
         }
 
-        // Inherit tax applicability from the estimate (source of truth). When the
-        // estimate is tax-exempt, the invoice charges no SSCL/VAT.
-        $taxApplicable = (bool) ($estimate->tax_applicable ?? true);
-
-        // Lines already committed to a live invoice (e.g. billed earlier via the
-        // periodic path) must not be billed again. Flip to an id-keyed set for O(1)
-        // lookup.
-        $billedLineIds = \App\Models\RepairInvoiceLine::billedEstimateLineItemIds()->flip();
-
-        $subtotal    = 0;
-        $ssclTotal   = 0;
-        $vatTotal    = 0;
-        $lineRecords = [];
-        $zeroLines   = [];
-
-        // Only this customer's lines that they agreed to, at the amount they
-        // agreed to. Other billed customers get their own invoice (R4), and the
-        // yard's own cost is never invoiced.
-        foreach ($estimate->lineItems()->billableTo($estimate->customer_id)->with('taxCode')->get() as $line) {
-            if (isset($billedLineIds[$line->id])) {
-                continue; // already billed elsewhere — skip so we never double-bill
-            }
-
-            $lineAmount = $line->billableAmount();
-
-            // Non-blocking: note any zero-amount line so the user can be warned.
-            // Repair pricing comes from an approved estimate (already reviewed and
-            // editable), so this never blocks the invoice — it only informs.
-            if ($lineAmount <= 0) {
-                $zeroLines[] = $line->cedex_code ?: ($line->component ?? 'item');
-            }
-
-            // Per-line SSCL/VAT cascade: Tax1 on net; Tax2 on (net + Tax1).
-            // A tax-exempt estimate charges no tax regardless of the line codes.
-            $tc      = $line->taxCode;
-            $t1Rate  = $taxApplicable ? (float) ($tc?->tax1_rate ?? 0) : 0.0;
-            $t2Rate  = $taxApplicable ? (float) ($tc?->tax2_rate ?? 0) : 0.0;
-            $t1Amt   = round($lineAmount * $t1Rate / 100, 2);
-            $t2Amt   = round(($lineAmount + $t1Amt) * $t2Rate / 100, 2);
-            $gross   = round($lineAmount + $t1Amt + $t2Amt, 2);
-
-            $subtotal  += $lineAmount;
-            $ssclTotal += $t1Amt;
-            $vatTotal  += $t2Amt;
-
-            $lineRecords[] = [
-                'estimate_line_item_id' => $line->id,
-                'container_id'          => $estimate->container_id,
-                'container_no'          => $estimate->container_no,
-                'repair_category_id'    => $line->repair_category_id,
-                'location_code_id'      => $line->location_code_id,
-                'location_cedex'        => $line->location_cedex,
-                'component_code_id'     => $line->component_code_id,
-                'damage_code_id'        => $line->damage_code_id,
-                'repair_code_id'        => $line->repair_code_id,
-                'charge_code_id'        => $line->charge_code_id,
-                'tax_code_id'           => $line->tax_code_id,
-                'washing_tariff_id'     => $line->washing_tariff_id,
-                'wash_scope'            => $line->wash_scope,
-                'cedex_code'            => $line->cedex_code,
-                'description'           => $line->component ?? 'Repair work item',
-                'qty'                   => $line->qty ?? 1,
-                'measure_unit'            => $line->measure_unit,
-                'unit_price'            => $lineAmount,
-                'tax_percentage'        => $t1Rate + $t2Rate,
-                'line_amount'           => $lineAmount,
-                'tax1_rate'             => $t1Rate,
-                'tax2_rate'             => $t2Rate,
-                'tax1_amount'           => $t1Amt,
-                'tax2_amount'           => $t2Amt,
-                'gross_amount'          => $gross,
-            ];
-        }
-
-        if (empty($lineRecords)) {
-            return back()->withInput()->with('error',
-                "This estimate has no approved line left to bill to {$estimate->customer?->name}.");
-        }
-
-        $subtotal   = round($subtotal,   2);
-        $ssclTotal  = round($ssclTotal,  2);
-        $vatTotal   = round($vatTotal,   2);
-        $taxAmount  = round($ssclTotal + $vatTotal, 2);
-        $grandTotal = round($subtotal + $taxAmount, 2);
-        $taxPct     = $subtotal > 0 ? round($taxAmount / $subtotal * 100, 4) : 0;
-
-        // Bill in the estimate's own currency — its line amounts are stored in that
-        // currency, so the invoice magnitudes and stamped currency always agree.
-        // (Deriving from the customer instead could mismatch when the estimate was
-        // priced in a different currency, mis-billing and mis-posting the GL.)
-        // The rate is snapshot at invoice time (currency → base) so the AR can be
-        // relieved at the booked rate; a foreign currency with no configured rate
-        // is rejected rather than silently booked at 1.0.
-        $currency = $estimate->currency ?? \App\Models\CompanySetting::baseCurrency();
         try {
-            $rate = \App\Services\CurrencyService::resolveRateOrFail($currency, now()->toDateString());
-        } catch (\InvalidArgumentException $e) {
+            [$invoice, $toCheck] = $invoices->forEstimate(
+                $estimate,
+                \App\Models\Customer::findOrFail($data['customer_id'] ?? $estimate->customer_id),
+                $data['notes'] ?? null,
+            );
+        } catch (RepairInvoiceException | \InvalidArgumentException $e) {
             return back()->withInput()->with('error', $e->getMessage());
         }
 
-        $invoice = DB::transaction(function () use ($estimate, $lineRecords, $subtotal, $ssclTotal, $vatTotal, $taxAmount, $grandTotal, $taxPct, $validated, $currency, $rate, $taxApplicable) {
-            $invNo = app(\App\Services\NumberSequenceService::class)->generate('repair_invoice');
-
-            $invoice = \App\Models\RepairInvoice::create([
-                'invoice_no'     => $invNo,
-                'estimate_id'    => $estimate->id,
-                'yard_job_id'    => $estimate->yard_job_id ?: \App\Services\JobResolver::forEstimate($estimate->id),
-                'container_id'   => $estimate->container_id,
-                'container_no'   => $estimate->container_no,
-                'customer_id'    => $estimate->customer_id,
-                'invoice_date'   => now()->toDateString(),
-                'due_date'       => \App\Services\Finance\PaymentTermsHelper::dueDate(
-                                        $estimate->customer?->payment_terms ?? 'net30', now()
-                                    )->toDateString(),
-                'currency'       => $currency,
-                'exchange_rate'  => $rate,
-                'tax_applicable' => $taxApplicable,
-                'status'         => 'draft',
-                'subtotal'       => $subtotal,
-                'sscl_total'     => $ssclTotal,
-                'vat_total'      => $vatTotal,
-                'tax_percentage' => $taxPct,
-                'tax_amount'     => $taxAmount,
-                'grand_total'    => $grandTotal,
-                'amount_paid'    => 0,
-                'balance_due'    => $grandTotal,
-                'notes'          => $validated['notes'] ?? null,
-                'created_by'     => auth()->id(),
-            ]);
-
-            foreach ($lineRecords as $lineData) {
-                $lineData['repair_invoice_id'] = $invoice->id;
-                \App\Models\RepairInvoiceLine::create($lineData);
-            }
-
-            return $invoice;
-        });
-
         $redirect = redirect()->route('repair-invoices.show', $invoice)
-            ->with('success', "Repair invoice {$invoice->invoice_no} created.");
+            ->with('success', "Repair invoice {$invoice->invoice_no} created for {$invoice->customer->name}.");
 
-        if (! empty($zeroLines)) {
-            $sample = implode(', ', array_slice($zeroLines, 0, 5))
-                . (count($zeroLines) > 5 ? ' +' . (count($zeroLines) - 5) . ' more' : '');
-            $redirect->with('warning', count($zeroLines) . ' repair line(s) have a zero amount ('
-                . $sample . '). Review the estimate pricing / MR tariff if this is unexpected.');
-        }
-
-        return $redirect;
+        return $toCheck ? $redirect->with('warning', implode(' ', $toCheck)) : $redirect;
     }
 
     public function show(RepairInvoice $invoice)
@@ -285,12 +152,13 @@ class RepairInvoiceController extends Controller
         return redirect()->route('repair-invoices.index')->with('success', "Invoice $invoice_no deleted.");
     }
 
-    public function issue(Request $request, RepairInvoice $invoice, \App\Services\Finance\CreditService $credit)
+    public function issue(Request $request, RepairInvoice $invoice, \App\Services\Finance\CreditService $credit, RepairInvoiceService $invoices)
     {
         if ($invoice->status !== 'draft') {
             return back()->with('error', 'Only draft invoices can be issued.');
         }
 
+        $invoices->refreshAuthorisations($invoice);
         $irdNo = $invoice->ird_invoice_no
             ?? app(IrdInvoiceNumberService::class)->generate('repair', $invoice->invoice_date);
 
@@ -398,6 +266,7 @@ class RepairInvoiceController extends Controller
                 'reference'       => $isPeriodic ? ($estimateNo ?: $l->container_no) : $l->cedex_code,
                 'description'     => $isPeriodic && $l->container_no
                     ? $l->container_no . ' · ' . ($l->description ?? 'Repair Work')
+                        . ($l->authorisation_no ? " · Auth. {$l->authorisation_no}" : '')
                     : ($l->description ?? 'Repair Work'),
                 'quantity'        => $l->qty ?? 1,
                 'unit_price'      => round((float) ($l->unit_price ?? $l->line_amount ?? 0) * $toLkr, 2),
@@ -458,6 +327,7 @@ class RepairInvoiceController extends Controller
                     'Container No.' => $invoice->container_no,
                     'Work Order'    => $invoice->workOrder?->wo_no ?? ($invoice->work_order_id ? "WO-{$invoice->work_order_id}" : null),
                     'Estimate No.'  => $invoice->estimate?->estimate_no ?? ($invoice->estimate_id ? "EST-{$invoice->estimate_id}" : null),
+                    'Authorisation No.' => $invoice->lines->pluck('authorisation_no')->filter()->unique()->implode(', ') ?: null,
                 ]),
         ];
 

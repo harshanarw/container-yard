@@ -53,7 +53,7 @@ before you start, push before you stop, one environment active at a time.**
 - **The first test in a file takes about 70 seconds.** That is
   `RefreshDatabase` migrating the schema and running the full `DatabaseSeeder`
   (`$seed = true` in `Tests\Support\FeatureTestCase`). It is not a hang.
-- **Full suite: about 6 to 10 minutes, 1,586 passing, 1 skipped.** Fewer passing
+- **Full suite: about 6 to 10 minutes, 1,607 passing, 1 skipped.** Fewer passing
   means a regression; do not report it as "mostly green". More skips usually
   means a missing dependency on this host (several export tests
   `markTestSkipped` when openspout is absent or cannot write a styled
@@ -344,6 +344,16 @@ dispatches on it.
   authorisation follows their approved lines. Responsibility codes are IICL TB
   002's, plus the yard's CRG, UNK and N/A, which need a customer chosen by hand.
   The TB 002 PDF is copyrighted: never commit it.
+- **Repair invoices (000336, plan section 18)** are made only by
+  `Services\Billing\RepairInvoiceService`, single or consolidated: one billed
+  customer each, their approved lines not on a live invoice
+  (`notInvoiced()`), today's tax rates, none if tax-exempt (`EstimatePricing`
+  too). Lines are 1 x the whole price. **The job is on the invoice line**
+  (`repair_invoice_lines.yard_job_id`): a consolidated invoice's header has no
+  job or container, so never look for repair billing by header alone. Amounts
+  are in the invoice's currency: multiply by `exchange_rate` before adding. A
+  line needs a work order by `awaitingWorkOrder()` (cancelled ones do not
+  count). The yard's own repair cost is shown on the P&L, never in the margin.
 - **An estimate is decided only through `EstimateApprovalService`** (portal and
   staff), only while `sent` or `under_review`, and its status follows from its
   lines. Work orders take only
@@ -371,7 +381,7 @@ dispatches on it.
   (`.claude/settings.local.json`, permission allowlists) stay under `.claude/`,
   which `.gitignore` excludes. Keep `git commit`, `git push` and anything
   touching `.env` out of those allowlists.
-- Migrations are numbered `2024_01_01_000NNN_*`; the latest is 000335.
+- Migrations are numbered `2024_01_01_000NNN_*`; the latest is 000336.
   Laravel tracks migrations but not seeders, so which seeders a release needs
   comes from the release notes in `docs/deployment-seeders.md`.
 - `docs/*-plan.md` files are design records: findings, decisions, phases.
@@ -403,7 +413,7 @@ a permission and a manual UI step.
 - `docs/mr-cedex-plan.md`: M&R codes moving to IICL / CEDEX (phases 1–5);
   IICL data files and how to import a new revision in `database/data/iicl/`
 - `docs/estimate-iicl-plan.md`: the estimate redesign on the IICL model
-  (decisions, phases R0–R5; R0 to R3 built; the yard's own materials still to check)
+  (decisions, phases R0–R5; R0 to R4 built; the yard's own materials still to check)
 - `docs/local-development-setup.md`: Windows and macOS setup
 - `tests/README.md`: test layers, the fixture traps in full, the coverage map
 - `SEEDER_GUIDE.md`: what the core and optional demo seeders create (local

@@ -82,6 +82,12 @@ final class DemoScenario
     private const FACES_FOR = ['PAA' => ['L', 'R', 'L', 'R', 'T'], 'POC' => ['L', 'R'], 'PIC' => ['L', 'R'], 'CPA' => ['L', 'R'],
                                'RLA' => ['L', 'R', 'T'], 'CPO' => ['L', 'R'], 'VRA' => ['L', 'R'], 'PSL' => ['L', 'R'], 'CMA' => ['U']];
 
+    /** This line gets one repair invoice a month; every other customer gets one for each estimate. */
+    private static function consolidatedLine(): string
+    {
+        return (string) array_key_first(self::LINES);
+    }
+
     public function __construct(
         private DemoClient $client,
         private array $customers,
@@ -268,7 +274,34 @@ final class DemoScenario
                     $this->at($pay, 62, "receipt {$key}", fn () => $this->receipt($key, 'storage-handling', $part));
                 }
             }
+
+            $at = $to->copy()->addDays(4)->setTime(11, mt_rand(0, 59));
+            if ($at->lt($this->to)) {
+                $key = 'repairs ' . self::consolidatedLine() . ' ' . $m->format('Y-m');
+                $this->at($at, 60, "invoice {$key}", fn () => $this->consolidatedRepairs($key, $from, $to));
+                $pay = $at->copy()->addDays(mt_rand(10, 25));
+                if ($pay->lt($this->to)) {
+                    $this->at($pay, 62, "receipt {$key}", fn () => $this->receipt($key, 'repair', false));
+                }
+            }
         }
+    }
+
+    /** One invoice for the month's finished repairs. */
+    private function consolidatedRepairs(string $key, Carbon $from, Carbon $to): void
+    {
+        $customer = $this->customers[self::consolidatedLine()];
+        $bill     = ['customer_id' => $customer->id, 'invoice_currency' => 'USD', 'period_basis' => 'wo_completed',
+                     'period_from' => $from->toDateString(), 'period_to' => $to->toDateString()];
+        $found = $this->client->as($this->users['billing'])->json('billing.repair.preview', $bill + ['only_completed_wo' => true]);
+        $lines = collect($found['estimates'] ?? [])->flatMap(fn ($e) => array_column($e['lines'], 'estimate_line_item_id'))->all();
+        if (! $lines) {
+            return;   // nothing finished this month
+        }
+        $this->client->post('billing.repair.store', $bill + ['invoice_date' => now()->toDateString(), 'line_item_ids' => $lines]);
+        $invoice = RepairInvoice::periodic()->where('customer_id', $customer->id)->latest('id')->firstOrFail();
+        $this->client->patch('repair-invoices.issue', [], ['invoice' => $invoice->id]);
+        $this->state[$key]['invoice'] = $invoice->id;
     }
 
     private function storageHandlingInvoice(string $key, string $line, Carbon $from, Carbon $to): void
@@ -522,7 +555,12 @@ final class DemoScenario
             $this->at($invoice, 28, "repair invoice {$key}", fn () => $this->repairInvoice($key));
             $paid = $invoice->copy()->addDays(mt_rand(10, 30))->setTime(mt_rand(9, 15), mt_rand(0, 59));
             if ($paid->lt($this->to) && mt_rand(1, 100) <= 70) {
-                $this->at($paid, 62, "repair receipt {$key}", fn () => $this->receipt($key, 'repair', false));
+                $this->at($paid, 62, "repair receipt {$key}", function () use ($key) {
+                    foreach ($this->state[$key]['repair_invoices'] ?? [] as $id) {
+                        $this->state["{$key} repair"]['invoice'] = $id;
+                        $this->receipt("{$key} repair", 'repair', false);
+                    }
+                });
             }
         }
         if ($out && $out->lte($qc)) {
@@ -623,8 +661,8 @@ final class DemoScenario
         $fields = ['damage_id', 'location_cedex', 'location_code_id', 'component_code_id', 'damage_code_id', 'repair_code_id',
                    'component', 'repeats', 'size', 'measure_unit', 'charge_code_id', 'tax_code_id', 'repair_category_id',
                    'wash_scope', 'wash_type', 'responsibility_code_id'];
-        $user = \App\Models\MrCode::where('type', 'responsibility')->where('code', 'U')->value('id');
-        $lines = collect($import['lines'] ?? [])->map(function ($l) use ($fields, $categories, $b, $user) {
+        $party = \App\Models\MrCode::where('type', 'responsibility')->pluck('id', 'code');
+        $lines = collect($import['lines'] ?? [])->map(function ($l) use ($fields, $categories, $b, $party) {
             $line = array_filter(array_intersect_key($l, array_flip($fields)), fn ($v) => $v !== null);
             // The form sends a face alone in the location field.
             if (empty($line['location_cedex']) && ! empty($l['location'])) {
@@ -632,7 +670,7 @@ final class DemoScenario
             }
             // As the estimator would: a category where the mappings have none,
             // and a price by hand where the tariff has none.
-            $line['responsibility_code_id'] ??= $user;
+            $line['responsibility_code_id'] ??= $party['U'];
             $line['repair_category_id'] ??= $categories[$b['reefer'] ? 'Mechanical' : 'Structural'] ?? $categories->first();
             if ($l['price_source'] === 'none') {
                 $line += ['price_typed' => 1, 'std_labor_hours' => 1, 'labor_rate' => 3.5, 'material_amount' => 10];
@@ -644,7 +682,17 @@ final class DemoScenario
             throw new DemoStepFailed("No estimate lines came from survey {$survey->survey_no}.");
         }
 
-        $this->client->post('estimates.store', [
+        // On some, the last line is a haulier's to pay or the yard's own cost.
+        $payers = [];
+        if (count($lines) > 1 && ($r = mt_rand(1, 100)) <= 35) {
+            $code = $r <= 22 ? 'T' : 'D';
+            $lines[count($lines) - 1]['responsibility_code_id'] = $party[$code];
+            if ($code === 'T') {
+                $payers = ['parties' => [$party['T'] => $this->transporter()->id]];
+            }
+        }
+
+        $this->client->post('estimates.store', $payers + [
             'survey_id'         => $survey->id,
             'container_id'      => $survey->container_id,
             'equipment_type_id' => $b['eq']->id,
@@ -666,25 +714,43 @@ final class DemoScenario
     private function sendEstimate(string $key): void
     {
         $estimate = Estimate::with('customer')->findOrFail($this->state[$key]['estimate']);
+        $others   = Customer::whereIn('id', $estimate->payerIds())->whereKeyNot($estimate->customer_id)->pluck('email', 'id');
         $this->client->as($this->users['inspector'])->post('estimates.send', [
             'send_to_email' => $estimate->customer->email,
+            'recipients'    => $others->map(fn ($email) => ['to' => $email])->all(),
             'email_message' => 'Please review and approve the repair estimate.',
             'expiry_days'   => 14,
             'confirm_defaults' => 1,
         ], ['estimate' => $estimate->id]);
     }
 
+    /** Each party's decision is recorded; now and then a haulier disputes its part. */
     private function approveEstimate(string $key): void
     {
-        $this->client->as($this->users['manager'])->patch('estimates.approve', [], ['estimate' => $this->state[$key]['estimate']]);
+        $estimate = Estimate::findOrFail($this->state[$key]['estimate']);
+        $this->client->as($this->users['manager']);
+        foreach ($estimate->partyKeys() as $party) {
+            $customer = $party !== Estimate::YARD;
+            if ($customer && $party !== (int) $estimate->customer_id && mt_rand(1, 100) <= 20) {
+                $this->client->patch('estimates.reject', ['party' => $party, 'rejected_reason' => 'Not caused by our truck.'], ['estimate' => $estimate->id]);
+                continue;
+            }
+            $this->client->patch('estimates.approve', [
+                'party' => $party,
+                'authorisation_number' => $customer && mt_rand(1, 100) <= 70 ? 'AUTH-' . mt_rand(10000, 99999) : null,
+            ], ['estimate' => $estimate->id]);
+        }
     }
 
     private function rejectEstimate(string $key): void
     {
-        $reasons = ['Line to repair at its own facility.', 'Cost above the line limit; box to be sold as is.', 'Damage disputed by the line surveyor.'];
-        $this->client->as($this->users['manager'])->patch('estimates.reject', [
-            'rejected_reason' => $reasons[mt_rand(0, 2)],
-        ], ['estimate' => $this->state[$key]['estimate']]);
+        $reasons  = ['Line to repair at its own facility.', 'Cost above the line limit; box to be sold as is.', 'Damage disputed by the line surveyor.'];
+        $reason   = $reasons[mt_rand(0, 2)];
+        $estimate = Estimate::findOrFail($this->state[$key]['estimate']);
+        $this->client->as($this->users['manager']);
+        foreach ($estimate->partyKeys() as $party) {
+            $this->client->patch('estimates.reject', ['party' => $party, 'rejected_reason' => $reason], ['estimate' => $estimate->id]);
+        }
     }
 
     private function workOrders(string $key): void
@@ -719,13 +785,21 @@ final class DemoScenario
         }
     }
 
+    /** One for each billed customer, except the line that is invoiced monthly. */
     private function repairInvoice(string $key): void
     {
-        $estimate = $this->state[$key]['estimate'];
-        $this->client->as($this->users['billing'])->post('repair-invoices.store', ['estimate_id' => $estimate]);
-        $invoice = RepairInvoice::where('estimate_id', $estimate)->latest('id')->firstOrFail();
-        $this->client->patch('repair-invoices.issue', [], ['invoice' => $invoice->id]);
-        $this->state[$key]['invoice'] = $invoice->id;
+        $estimate = Estimate::findOrFail($this->state[$key]['estimate']);
+        $monthly  = $this->customers[self::consolidatedLine()]->id;
+        $this->client->as($this->users['billing']);
+        foreach (app(\App\Services\Billing\RepairInvoiceService::class)->waiting($estimate) as $row) {
+            if ($row['customer']->id === $monthly) {
+                continue;
+            }
+            $this->client->post('repair-invoices.store', ['bill' => $row['key']]);
+            $invoice = RepairInvoice::where('estimate_id', $estimate->id)->where('customer_id', $row['customer']->id)->latest('id')->firstOrFail();
+            $this->client->patch('repair-invoices.issue', [], ['invoice' => $invoice->id]);
+            $this->state[$key]['repair_invoices'][] = $invoice->id;
+        }
     }
 
     /** 1 to 4 damages from the assessment rules of the box's IICL family. */

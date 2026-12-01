@@ -117,7 +117,10 @@ class EstimateParties
                     'yard_cost'   => (bool) $first['is_yard_cost'],
                     'customer_id' => $payer?->id,
                     'customer'    => $payer?->name,
-                    'why'         => $payer && $proposed && $proposed['customer_id'] === $payer->id ? $proposed['why'] : null,
+                    'why'         => implode(' · ', array_filter([
+                        $payer && $proposed && $proposed['customer_id'] === $payer->id ? $proposed['why'] : null,
+                        $payer?->tax_exempt ? 'Tax-exempt: no tax' : null,
+                    ])) ?: null,
                     'lines'       => $group->count(),
                     'labour'      => $sum($group, 'labor_amount'),
                     'material'    => $sum($group, 'material_amount'),
@@ -125,8 +128,7 @@ class EstimateParties
                     'total'       => $sum($group, 'gross_amount'),
                     'warning'     => match (true) {
                         ! $payer => null,
-                        $payer->tax_exempt && $tax > 0 => "{$payer->name} is tax-exempt. Set the tax code of these lines to none.",
-                        ! $payer->tax_exempt && ! $taxable => "{$payer->name} is not tax-exempt. Set Tax Applicable to Yes, and the tax code to none on the lines of any tax-exempt customer.",
+                        ! $payer->tax_exempt && ! $taxable => "{$payer->name} is not tax-exempt. Set Tax Applicable to Yes: tax-exempt customers are still not charged any.",
                         default => null,
                     },
                 ];

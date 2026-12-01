@@ -82,9 +82,10 @@ final class CycleBilling
             $estimateIds = \App\Models\Estimate::whereIn('survey_id', $surveyIds)->pluck('id');
 
             if ($estimateIds->isNotEmpty()) {
-                if (\App\Models\RepairInvoice::where('container_id', $movement->container_id)
-                        ->whereIn('estimate_id', $estimateIds)
-                        ->whereIn('status', ['draft', 'issued', 'paid'])
+                // By line, so a consolidated invoice counts, in any live status.
+                if (\App\Models\RepairInvoice::whereNotIn('status', ['cancelled', 'void'])
+                        ->where(fn ($q) => $q->whereIn('estimate_id', $estimateIds)
+                            ->orWhereHas('lines.estimateLineItem', fn ($l) => $l->whereIn('estimate_id', $estimateIds)))
                         ->exists()) {
                     $types['repair'] = 'Repair';
                 }

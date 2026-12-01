@@ -305,7 +305,7 @@ document.addEventListener('DOMContentLoaded', function () {
                             <td>${l.component}</td>
                             <td>${l.damage}</td>
                             <td>${l.repair}</td>
-                            <td class="text-end">${parseFloat(l.qty || 0).toFixed(2)}</td>
+                            <td class="text-end">${l.size}</td>
                             <td class="text-end pe-3">${parseFloat(l.line_amount || 0).toFixed(2)}</td>
                         </tr>`
                     ).join('');

@@ -354,7 +354,7 @@ $statusColors = [
                     <td class="small fw-semibold">{{ $line->componentCode?->code ?? '-' }}</td>
                     <td class="small">{{ $line->damageCode?->code ?? '-' }}</td>
                     <td class="small">{{ $line->repairCode?->code ?? '-' }}</td>
-                    <td class="small text-end">{{ $line->qty }}</td>
+                    <td class="small text-end text-nowrap">{{ $line->estimateLineItem?->sizeLabel() ?? $line->qty }}</td>
                     <td class="small">
                         @php
                             $lsc = match($line->status) {
@@ -439,7 +439,7 @@ $statusColors = [
                             </td>
                             <td class="small">{{ $line->damageCode?->code ?? '-' }}</td>
                             <td class="small">{{ $line->repairCode?->code ?? '-' }}</td>
-                            <td class="small text-end">{{ $line->qty }}</td>
+                            <td class="small text-end text-nowrap">{{ $line->estimateLineItem?->sizeLabel() ?? $line->qty }}</td>
                             <td>
                                 <div class="btn-group btn-group-sm w-100" role="group">
                                     <input type="radio" class="btn-check qc-radio"

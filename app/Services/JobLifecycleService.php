@@ -243,9 +243,11 @@ class JobLifecycleService
             $labels['general'] = 'General invoice';
         }
 
-        if (DB::table('repair_invoices')
-                ->whereIn('yard_job_id', $jobIds)
-                ->whereNotIn('status', ['cancelled', 'void'])
+        // By line too: a consolidated invoice has no job of its own.
+        if (DB::table('repair_invoices as i')
+                ->leftJoin('repair_invoice_lines as l', 'l.repair_invoice_id', '=', 'i.id')
+                ->whereNotIn('i.status', ['cancelled', 'void'])
+                ->where(fn ($q) => $q->whereIn('i.yard_job_id', $jobIds)->orWhereIn('l.yard_job_id', $jobIds))
                 ->exists()) {
             $labels['repair'] = 'Repair';
         }

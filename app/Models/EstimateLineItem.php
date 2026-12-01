@@ -105,6 +105,21 @@ class EstimateLineItem extends Model
         return $query->clearedForRepair()->forParty($customerId);
     }
 
+    /** Not on a live invoice ($exceptInvoiceId: one being edited). */
+    public function scopeNotInvoiced($query, ?int $exceptInvoiceId = null)
+    {
+        return $query->whereDoesntHave('repairInvoiceLines', fn ($l) => $l
+            ->when($exceptInvoiceId, fn ($q) => $q->where('repair_invoice_id', '!=', $exceptInvoiceId))
+            ->whereHas('invoice', fn ($i) => $i->whereNotIn('status', ['cancelled', 'void'])));
+    }
+
+    /** Not on a work order, or only on cancelled ones. */
+    public function scopeAwaitingWorkOrder($query)
+    {
+        return $query->whereDoesntHave('workOrderLines', fn ($l) => $l
+            ->whereHas('workOrder', fn ($w) => $w->where('status', '!=', 'cancelled')));
+    }
+
     /** The amount the customer approved, before tax: what is invoiced. */
     public function billableAmount(): float
     {
@@ -301,8 +316,14 @@ class EstimateLineItem extends Model
         return $this->belongsTo(TaxCode::class);
     }
 
-    public function workOrderLine()
+    /** Every one, also on cancelled work orders (scopeAwaitingWorkOrder). */
+    public function workOrderLines()
     {
-        return $this->hasOne(WorkOrderLine::class, 'estimate_line_item_id');
+        return $this->hasMany(WorkOrderLine::class, 'estimate_line_item_id');
+    }
+
+    public function repairInvoiceLines()
+    {
+        return $this->hasMany(RepairInvoiceLine::class, 'estimate_line_item_id');
     }
 }

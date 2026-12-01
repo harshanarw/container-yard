@@ -11,6 +11,7 @@ use App\Models\Container;
 use App\Models\Customer;
 use App\Models\Damage;
 use App\Models\Estimate;
+use App\Models\RepairInvoice;
 use App\Models\EstimateAuthorisation;
 use App\Models\EstimateLineItem;
 use App\Models\EstimateVersion;
@@ -30,6 +31,7 @@ use App\Services\EstimateDraftService;
 use App\Services\EstimateLifecycleService;
 use App\Services\EstimateMailService;
 use App\Services\EstimateParties;
+use App\Services\Billing\RepairInvoiceService;
 use App\Services\EstimatePricing;
 use App\Services\ExternalRecipientResolver;
 use App\Services\InternalPartyService;
@@ -387,8 +389,12 @@ class EstimateController extends Controller
             ],
             'problems' => $estimate->status === 'draft' ? $life->sendProblems($estimate) : [],
             'defaults' => $estimate->status === 'draft' ? $life->defaultsUsed($estimate) : null,
-            'hasUnassignedLines' => $estimate->lineItems()->clearedForRepair()->whereDoesntHave('workOrderLine')->exists(),
+            'hasUnassignedLines' => $estimate->lineItems()->clearedForRepair()->awaitingWorkOrder()->exists(),
             'parties' => $this->partyCards($estimate),
+            // By line, so consolidated invoices are included.
+            'invoices' => RepairInvoice::with('customer')
+                ->whereHas('lines.estimateLineItem', fn ($q) => $q->where('estimate_id', $estimate->id))->orderBy('id')->get(),
+            'toInvoice' => app(RepairInvoiceService::class)->waiting($estimate),
         ]);
     }
 

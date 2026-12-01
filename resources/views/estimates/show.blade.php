@@ -279,6 +279,41 @@
         </div>
         @endif
 
+        {{-- Invoices: each billed customer has their own. --}}
+        @can('billing.repair.view')
+        @if($invoices->isNotEmpty() || $toInvoice->isNotEmpty())
+        <div class="card content-card mb-3" id="estimateInvoices">
+            <div class="card-header"><i class="bi bi-receipt me-2 text-primary"></i>Invoices</div>
+            <div class="list-group list-group-flush small">
+                @foreach($invoices as $inv)
+                <div class="list-group-item d-flex justify-content-between align-items-center gap-2">
+                    <div>
+                        <a href="{{ route('repair-invoices.show', $inv) }}" class="fw-semibold font-monospace text-decoration-none">{{ $inv->invoice_no }}</a>
+                        {{ $inv->customer?->name }}
+                        @if($inv->billing_mode === 'periodic')<span class="text-muted">(consolidated, with other estimates)</span>@endif
+                    </div>
+                    <div class="text-nowrap">{{ $inv->currency }} {{ number_format($inv->grand_total, 2) }}
+                        <span class="badge bg-{{ in_array($inv->status, ['cancelled', 'void'], true) ? 'danger' : ($inv->status === 'draft' ? 'secondary' : 'success') }}">{{ ucfirst(str_replace('_', ' ', $inv->status)) }}</span>
+                    </div>
+                </div>
+                @endforeach
+                @foreach($toInvoice as $row)
+                <div class="list-group-item d-flex justify-content-between align-items-center gap-2" data-to-invoice="{{ $row['customer']->id }}">
+                    <div><span class="fw-semibold">{{ $row['customer']->name }}</span>
+                        <span class="text-muted">{{ $row['lines'] }} {{ Str::plural('line', $row['lines']) }} not invoiced</span></div>
+                    <div class="text-nowrap">{{ $estimate->currency }} {{ number_format($row['total'], 2) }}
+                        @can('billing.repair.create')
+                        <a href="{{ route('repair-invoices.create', ['estimate_id' => $estimate->id, 'customer_id' => $row['customer']->id]) }}"
+                           class="btn btn-outline-primary btn-sm ms-1">Invoice</a>
+                        @endcan
+                    </div>
+                </div>
+                @endforeach
+            </div>
+        </div>
+        @endif
+        @endcan
+
         <!-- Scope & Terms -->
         @if($estimate->scope_of_work || $estimate->terms)
         <div class="card content-card mb-3">

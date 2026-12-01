@@ -461,6 +461,23 @@
                     </div>
                     @endif
                     @endforeach
+                    @if($pnlData['repair_unbilled'] > 0)
+                    <div class="d-flex justify-content-between align-items-center py-1" id="repair_unbilled">
+                        <div class="small"><i class="bi bi-wrench me-1 text-success"></i>Approved repairs, not invoiced</div>
+                        <span class="fw-semibold small font-monospace text-success">{{ number_format($pnlData['repair_unbilled'], 2) }}</span>
+                    </div>
+                    @endif
+                    @if($pnlData['repair_yard_cost'] > 0)
+                    <div class="d-flex justify-content-between align-items-center py-1" id="repair_yard_cost">
+                        <div class="small"><i class="bi bi-wrench me-1 text-secondary"></i>Repairs at the yard's own cost
+                            <span class="text-muted ms-1" style="font-size:.7rem;">(at the estimate's price; not in the margin)</span>
+                        </div>
+                        <span class="fw-semibold small font-monospace">{{ number_format($pnlData['repair_yard_cost'], 2) }}</span>
+                    </div>
+                    @endif
+                    @foreach($pnlData['repair_warnings'] as $w)
+                    <div class="text-warning-emphasis" style="font-size:.7rem;"><i class="bi bi-exclamation-triangle me-1"></i>{{ $w }}</div>
+                    @endforeach
                 </div>
 
                 <hr class="my-2">

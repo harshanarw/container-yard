@@ -51,7 +51,7 @@ class WorkOrderController extends Controller
         $approvedEstimates = \App\Models\Estimate::with('customer')
             ->whereIn('status', \App\Models\Estimate::REPAIRABLE_STATUSES)
             ->whereHas('lineItems', function ($q) {
-                $q->clearedForRepair()->whereDoesntHave('workOrderLine');
+                $q->clearedForRepair()->awaitingWorkOrder();
             })
             ->orderByDesc('created_at')
             ->get();
@@ -78,7 +78,7 @@ class WorkOrderController extends Controller
     {
         // Auto-resolve category for any unassigned lines that still have null repair_category_id
         $uncategorised = $estimate->lineItems()->clearedForRepair()
-            ->whereDoesntHave('workOrderLine')
+            ->awaitingWorkOrder()
             ->whereNull('repair_category_id')
             ->get();
 
@@ -96,7 +96,7 @@ class WorkOrderController extends Controller
         }
 
         $lines = $estimate->lineItems()->clearedForRepair()
-            ->whereDoesntHave('workOrderLine')
+            ->awaitingWorkOrder()
             ->whereNotNull('repair_category_id')
             ->with('repairCategory')
             ->get();
@@ -113,7 +113,7 @@ class WorkOrderController extends Controller
         })->values();
 
         $uncatCount = $estimate->lineItems()->clearedForRepair()
-            ->whereDoesntHave('workOrderLine')
+            ->awaitingWorkOrder()
             ->whereNull('repair_category_id')
             ->count();
 
@@ -130,7 +130,7 @@ class WorkOrderController extends Controller
     {
         $lines = $estimate->lineItems()->clearedForRepair()
             ->where('repair_category_id', $repairCategory->id)
-            ->whereDoesntHave('workOrderLine')
+            ->awaitingWorkOrder()
             ->with('componentCode', 'damageCode', 'repairCode', 'locationCode')
             ->get()
             ->map(fn($l) => [
@@ -139,7 +139,7 @@ class WorkOrderController extends Controller
                 'damage'      => $l->damageCode?->name ?? '-',
                 'repair'      => $l->repairCode?->name ?? $l->repair_type ?? '-',
                 'location'    => $l->cedexLocation() ? $l->cedexLocation() . ' · ' . $l->cedexLocationLabel() : '-',
-                'qty'         => $l->qty,
+                'size'        => $l->sizeLabel(),
                 'line_amount' => $l->line_amount,
             ]);
 
@@ -172,7 +172,7 @@ class WorkOrderController extends Controller
 
         $lines = $estimate->lineItems()->clearedForRepair()
             ->where('repair_category_id', $validated['repair_category_id'])
-            ->whereDoesntHave('workOrderLine')
+            ->awaitingWorkOrder()
             ->get();
 
         if ($lines->isEmpty()) {
@@ -236,7 +236,7 @@ class WorkOrderController extends Controller
     {
         $workOrder->load(
             'estimate', 'container', 'customer', 'assignedTo', 'repairCategory',
-            'lines.componentCode', 'lines.damageCode', 'lines.repairCode', 'lines.locationCode', 'lines.qcBy',
+            'lines.estimateLineItem', 'lines.componentCode', 'lines.damageCode', 'lines.repairCode', 'lines.locationCode', 'lines.qcBy',
             'createdBy', 'qcBy'
         );
 

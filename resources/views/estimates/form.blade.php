@@ -106,7 +106,7 @@
                         <option value="1" @selected($taxable)>Yes</option>
                         <option value="0" @selected(! $taxable)>No - Tax Exempt</option>
                     </select>
-                    @if($customer?->tax_exempt)<div class="form-text" style="font-size:.7rem;">The customer is tax-exempt</div>@endif
+                    @if($customer?->tax_exempt)<div class="form-text" style="font-size:.7rem;">The customer is tax-exempt: no tax is added for them</div>@endif
                 </div>
                 <div class="col-6 col-lg-2">
                     <label class="form-label fw-semibold small" for="priority">Priority</label>

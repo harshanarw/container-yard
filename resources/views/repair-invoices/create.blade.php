@@ -13,7 +13,7 @@
 
 <div class="page-header mb-4">
     <h4><i class="bi bi-receipt me-2 text-primary"></i>New Repair Invoice</h4>
-    <p class="text-muted small mb-0">Generate a repair invoice from an approved estimate</p>
+    <p class="text-muted small mb-0">Invoice one customer for what they approved on an estimate</p>
 </div>
 
 @if($errors->any())
@@ -26,11 +26,11 @@
 </div>
 @endif
 
-@if($approvedEstimates->isEmpty())
+@if($waiting->isEmpty())
 <div class="alert alert-info">
     <i class="bi bi-info-circle me-1"></i>
-    No approved estimates available without an existing repair invoice.
-    <a href="{{ route('estimates.index') }}" class="alert-link">Go to Estimates</a> to approve one first.
+    Nothing is waiting to be invoiced. Every approved line is already on an invoice.
+    <a href="{{ route('estimates.index') }}" class="alert-link">Go to Estimates</a>.
 </div>
 @else
 
@@ -39,27 +39,28 @@
 
     <div class="col-md-8">
         <div class="card">
-            <div class="card-header bg-light"><h5 class="mb-0">Select Estimate</h5></div>
+            <div class="card-header bg-light"><h5 class="mb-0">Select Estimate and Customer</h5></div>
             <div class="card-body">
                 <div class="mb-4">
-                    <label for="estimate_id" class="form-label fw-semibold">Approved Estimate <span class="text-danger">*</span></label>
-                    <select class="form-select select2 s2-code @error('estimate_id') is-invalid @enderror"
-                            name="estimate_id" id="estimate_id" required>
-                        <option value="">- Select an approved estimate -</option>
-                        @foreach($approvedEstimates as $est)
-                        <option value="{{ $est->id }}"
-                                data-code="{{ $est->estimate_no }}"
-                                data-name="{{ $est->container_no }} - {{ $est->customer->code ?? $est->customer->name }}"
-                                {{ old('estimate_id') == $est->id ? 'selected' : '' }}>
-                            {{ $est->estimate_no }} - {{ $est->container_no }} - {{ $est->customer->code ?? $est->customer->name }}
-                            ({{ $est->currency }} {{ number_format($est->grand_total, 2) }})
+                    <label for="bill" class="form-label fw-semibold">Estimate and Customer <span class="text-danger">*</span></label>
+                    <select class="form-select select2 @error('estimate_id') is-invalid @enderror"
+                            name="bill" id="bill" required>
+                        <option value="">- Select what to invoice -</option>
+                        @foreach($waiting as $row)
+                        @php
+                            $what = $row['customer']->name . ' - ' . $row['estimate']->currency . ' ' . number_format($row['total'], 2)
+                                . ' (' . $row['lines'] . ' ' . Str::plural('line', $row['lines']) . ')';
+                        @endphp
+                        <option value="{{ $row['key'] }}"
+                                @selected(old('bill', $chosen) === $row['key'])>
+                            {{ $row['estimate']->estimate_no }} - {{ $row['estimate']->container_no }} - {{ $what }}
                         </option>
                         @endforeach
                     </select>
                     @error('estimate_id')
                     <div class="invalid-feedback">{{ $message }}</div>
                     @enderror
-                    <div class="form-text">Invoice lines will be auto-generated from the estimate's approved line items. Tax rates are inherited from the estimate's charge code assignments.</div>
+                    <div class="form-text">Each customer billed on an estimate has their own invoice. The amounts include tax.</div>
                 </div>
 
                 <hr>
@@ -80,9 +81,10 @@
             <div class="card-body">
                 <h6 class="fw-semibold mb-2"><i class="bi bi-info-circle me-1 text-primary"></i>How it works</h6>
                 <ul class="small text-muted mb-0 ps-3">
-                    <li>Select an approved estimate</li>
-                    <li>Invoice lines are auto-generated from the estimate's repair items</li>
-                    <li>Tax rates are inherited from each line's charge code assignment</li>
+                    <li>It takes every line the customer approved and has not been invoiced for</li>
+                    <li>The price is the one they approved. Tax uses today's rates, and a tax-exempt customer has none</li>
+                    <li>The due date follows the customer's payment terms</li>
+                    <li>The yard's own cost is never invoiced</li>
                     <li>Invoice starts in <strong>Draft</strong> status</li>
                     <li>Use <strong>Issue</strong> to send the invoice to the customer</li>
                 </ul>

@@ -156,6 +156,7 @@
     const results = document.getElementById('results');
     const createBar = document.getElementById('createBar');
     const money = (n) => (n ?? 0).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 
     function selectedCategories() {
         return [...document.querySelectorAll('.cat-check:checked')].map(c => parseInt(c.value, 10));
@@ -203,20 +204,22 @@
         let html = '';
         data.estimates.forEach(est => {
             const badge = est.ready
-                ? '<span class="badge bg-success-subtle text-success border">Ready · ' + est.wo_status + '</span>'
-                : '<span class="badge bg-warning-subtle text-warning border">' + est.wo_status + '</span>';
+                ? '<span class="badge bg-success-subtle text-success border">Ready · ' + esc(est.wo_status) + '</span>'
+                : '<span class="badge bg-warning-subtle text-warning border">' + esc(est.wo_status) + '</span>';
             html += '<div class="border rounded mb-2">'
                 + '<div class="d-flex align-items-center justify-content-between px-2 py-1 bg-light">'
                 + '<div class="form-check mb-0"><input class="form-check-input est-toggle" type="checkbox" checked id="est' + est.estimate_id + '">'
                 + '<label class="form-check-label small fw-semibold" for="est' + est.estimate_id + '">'
-                + (est.estimate_no ?? ('#' + est.estimate_id)) + ' · ' + (est.container_no ?? '') + '</label></div>'
+                + esc(est.estimate_no ?? ('#' + est.estimate_id)) + ' · ' + esc(est.container_no)
+                + (est.estimate_customer ? ' <span class="fw-normal text-muted">on ' + esc(est.estimate_customer) + '\'s estimate</span>' : '')
+                + '</label></div>'
                 + '<div class="d-flex align-items-center gap-2">' + badge
                 + '<span class="small fw-semibold">' + cur + ' ' + money(est.grand_total) + '</span></div></div>'
                 + '<table class="table table-sm mb-0"><tbody>';
             est.lines.forEach(l => {
                 html += '<tr>'
                     + '<td style="width:34px"><input class="form-check-input line-check" type="checkbox" checked data-est="' + est.estimate_id + '" value="' + l.estimate_line_item_id + '"></td>'
-                    + '<td class="small">' + (l.category ? '<span class="badge bg-secondary-subtle text-secondary border me-1">' + l.category + '</span>' : '') + (l.description ?? '') + '</td>'
+                    + '<td class="small">' + (l.category ? '<span class="badge bg-secondary-subtle text-secondary border me-1">' + esc(l.category) + '</span>' : '') + esc(l.description) + '</td>'
                     + '<td class="small text-end">' + cur + ' ' + money(l.line_amount) + '</td>'
                     + '<td class="small text-end text-muted">' + cur + ' ' + money(l.gross) + '</td>'
                     + '</tr>';

@@ -10,6 +10,7 @@ use App\Models\ReeferElectricityInvoice;
 use App\Models\ReeferElectricityInvoiceLine;
 use App\Models\ReeferPlugSession;
 use App\Models\RepairInvoice;
+use App\Models\RepairInvoiceLine;
 use App\Models\StorageHandlingInvoice;
 use App\Models\StorageHandlingInvoiceLine;
 use App\Models\StorageInvoice;
@@ -428,9 +429,17 @@ class ContainerInquiryService
         $handlingInvoices = StorageHandlingInvoice::whereIn('id', $handlingInvoiceIds)
             ->orderBy('invoice_date', 'desc')->get();
 
-        // Repair invoices (container_no directly on header)
-        $repairInvoices = $ofBox(RepairInvoice::query())
+        // Repair invoices, by line: a consolidated one covers many boxes, so
+        // only this box's lines count. They keep their own currency.
+        $repairInvoices = RepairInvoice::whereIn('id', $ofBox(RepairInvoiceLine::query())->distinct()->pluck('repair_invoice_id')
+                ->merge($ofBox(RepairInvoice::query())->pluck('id'))->unique())
             ->orderBy('invoice_date', 'desc')->get();
+        $repairShares = $ofBox(RepairInvoiceLine::query())->selectRaw('repair_invoice_id, SUM(gross_amount) as t')
+            ->groupBy('repair_invoice_id')->pluck('t', 'repair_invoice_id');
+        $repairShare = fn ($i) => in_array($i->status, ['cancelled', 'void'], true) ? 0.0
+            : (float) ($i->billing_mode === 'periodic' ? ($repairShares[$i->id] ?? 0) : $i->grand_total);
+        $repairBilled    = round($repairInvoices->sum($repairShare), 2);
+        $repairBilledLkr = round($repairInvoices->sum(fn ($i) => $repairShare($i) * ((float) $i->exchange_rate ?: 1.0)), 2);
 
         // Reefer electricity invoices (via line items)
         $reeferInvoiceIds = $ofBox(ReeferElectricityInvoiceLine::query())
@@ -454,24 +463,24 @@ class ContainerInquiryService
             // Billed totals — invoice currency amount
             'storage_billed'           => (float) $storageInvoices->sum('total_amount'),
             'handling_billed'          => (float) $handlingInvoices->sum('total_amount'),
-            'repair_billed'            => (float) $repairInvoices->sum('grand_total'),
+            'repair_billed'            => $repairBilled,
             'reefer_billed'            => (float) $reeferInvoices->sum('total_amount'),
             // Billed totals — LKR (total_value = amount converted to default currency)
             'storage_billed_lkr'       => (float) $storageInvoices->sum('total_value'),
             'handling_billed_lkr'      => (float) $handlingInvoices->sum('total_value'),
-            'repair_billed_lkr'        => (float) $repairInvoices->sum('grand_total'), // no separate LKR field
+            'repair_billed_lkr'        => $repairBilledLkr,
             'reefer_billed_lkr'        => (float) $reeferInvoices->sum('total_value'),
             // Grand total in LKR across all invoice categories
             'total_billed'             => (float) (
                 $storageInvoices->sum('total_amount') +
                 $handlingInvoices->sum('total_amount') +
-                $repairInvoices->sum('grand_total') +
+                $repairBilled +
                 $reeferInvoices->sum('total_amount')
             ),
             'total_billed_lkr'         => (float) (
                 $storageInvoices->sum('total_value') +
                 $handlingInvoices->sum('total_value') +
-                $repairInvoices->sum('grand_total') +
+                $repairBilledLkr +
                 $reeferInvoices->sum('total_value')
             ),
         ];

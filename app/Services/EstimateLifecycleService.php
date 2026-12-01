@@ -356,7 +356,7 @@ class EstimateLifecycleService
         if ($estimates()->whereIn('status', ['draft', 'returned', ...Estimate::WITH_CUSTOMER_STATUSES])->exists()) {
             return true;
         }
-        if (EstimateLineItem::clearedForRepair()->whereDoesntHave('workOrderLine')
+        if (EstimateLineItem::clearedForRepair()->awaitingWorkOrder()
             ->whereIn('estimate_id', $estimates()->select('id'))->exists()) {
             return true;
         }

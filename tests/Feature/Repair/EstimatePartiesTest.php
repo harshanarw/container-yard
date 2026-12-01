@@ -193,7 +193,11 @@ class EstimatePartiesTest extends FeatureTestCase
         $this->assertSame(['U', 'O', 'D'], $parties->keys()->all());
         $this->assertEqualsWithDelta(100, $parties['U']['material'], 0.001);
         $this->assertSame("the survey's customer", $parties['U']['why']);
-        $this->assertStringContainsString('Owner Lines is tax-exempt', $parties['O']['warning']);
+        // As on their invoice: no tax for a tax-exempt customer, beside one who pays it.
+        $this->assertGreaterThan(0, $parties['U']['tax']);
+        $this->assertEqualsWithDelta(0, $parties['O']['tax'], 0.001);
+        $this->assertNull($parties['O']['warning']);
+        $this->assertStringContainsString('Tax-exempt: no tax', $parties['O']['why']);
         $this->assertSame([true, null, 30], [$parties['D']['yard_cost'], $parties['D']['customer_id'], (int) $parties['D']['total']]);
 
         $parties = collect($this->postJson(route('estimates.price'), $this->payload($rows))->json('parties'))->keyBy('code');
@@ -612,7 +616,7 @@ class EstimatePartiesTest extends FeatureTestCase
         $this->assertSame(0, $estimate->authorisations()->count(), 'The yard needs none for its own cost.');
     }
 
-    // ── Invoices (until each customer has their own, R4) ────────────────────
+    // ── Invoices (RepairInvoicePartiesTest has the rest) ────────────────────
 
     public function test_a_customer_is_never_invoiced_for_another_partys_lines(): void
     {

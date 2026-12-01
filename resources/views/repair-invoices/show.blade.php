@@ -211,7 +211,7 @@ $statusColors = [
                     <p class="small mb-0">
                         <strong>Status:</strong>
                         <span class="badge bg-{{ $invoice->estimate->status === 'approved' ? 'success' : 'secondary' }}">
-                            {{ ucfirst($invoice->estimate->status) }}
+                            {{ ucfirst(str_replace('_', ' ', $invoice->estimate->status)) }}
                         </span>
                     </p>
                 @else
@@ -261,7 +261,9 @@ $statusColors = [
                             <span class="text-muted">-</span>
                         @endif
                     </td>
-                    <td class="small">{{ $line->description }}</td>
+                    <td class="small">{{ $line->description }}
+                        @if($line->authorisation_no)<div class="text-muted" style="font-size:.7rem;">Authorisation {{ $line->authorisation_no }}</div>@endif
+                    </td>
                     <td class="small text-end">{{ number_format($line->qty, 2) }}</td>
                     <td class="small text-end">{{ $invoice->currency }} {{ number_format($line->unit_price, 2) }}</td>
                     <td class="small text-end text-muted">
@@ -411,6 +413,7 @@ $statusColors = [
 @endcan
 
 @include('partials._invoice-settlements', [
+    'invoiceCurrency' => $invoice->currency,
     'invoiceType'  => 'repair',
     'invoiceId'    => $invoice->id,
     'invoiceTotal' => $invoice->grand_total ?? 0,

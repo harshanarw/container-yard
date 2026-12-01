@@ -1521,8 +1521,8 @@ earlier code ignores.
 
 ### Responsible parties, customer links and authorisation, R3 part 2 (migration 000335)
 
-> **Same single release as R0 above.** Do not deploy on its own. **Until R4 is
-> in, only the estimate customer's lines can be invoiced.**
+> **Same single release as R0 above.** Do not deploy on its own: it needs R4
+> (below), which invoices each billed customer.
 
 **Needs:** a migration (it also adds codes and converts damages), **no seeder**,
 **no permission**, `composer dump-autoload`.
@@ -1575,11 +1575,11 @@ estimate pages**.
 **Rollback:** roll back the code with it. **The older code ignores who each link
 and line belongs to, so any customer's link would show the whole estimate. First
 revoke the links of every estimate with more than one party**, and back up.
-`migrate:rollback --step=1` drops who pays, the authorisations, and whose each
+`migrate:rollback --step=2` (000336 first, then 000335) drops who pays, the authorisations, and whose each
 link and signed copy is. It switches the four old codes back on and keeps
-IICL's. For the whole release, count from 000335: 1 = 000335, 2 = 000334,
-4 = down to 000332, 5 = 000331, 6 = 000330. These replace the numbers in the R2
-notes.
+IICL's. For the whole release, count from 000336: 1 = 000336, 2 = 000335,
+3 = 000334, 5 = down to 000332, 6 = 000331, 7 = 000330. These replace the
+numbers in the R2 notes.
 
 ```sql
 -- Before rolling back: the links to revoke. Review the SELECT, then run the UPDATE.
@@ -1593,3 +1593,63 @@ WHERE t.tokenable_type = 'App\\Models\\Estimate' AND t.revoked_at IS NULL AND EX
   SELECT 1 FROM estimate_line_items l WHERE l.estimate_id = e.id
     AND (l.is_yard_cost = 1 OR (l.bill_to_customer_id IS NOT NULL AND l.bill_to_customer_id <> e.customer_id)));
 ```
+
+### Repair invoices by customer, work orders and job P&L, R4 (migration 000336)
+
+> **The last part of the single release that starts with R0.** All of it is
+> deployed together, after the checks in each part's notes.
+
+**Needs:** a migration, **no seeder**, **no permission**,
+`composer dump-autoload`. An exchange rate for each foreign currency invoiced,
+as before.
+
+**What changes** (`docs/estimate-iicl-plan.md`, section 18):
+
+- **Each billed customer has their own repair invoice**, with their own tax
+  status, payment terms and authorisation number. The yard's own cost is never
+  invoiced.
+- **Tax-exempt customers are never charged tax on repairs**, on estimates or
+  invoices, whatever the line's tax code. **Check the tax-exempt setting of each
+  customer with repairs first** (query below).
+- An approved estimate with a cancelled invoice, or a cancelled work order, can
+  be invoiced or repaired again. **Some old ones may appear** on *New Repair
+  Invoice* and *New Work Order*. Look at these before using them: some may have
+  been settled another way.
+- Consolidated invoices are posted to each line's job and container, and count
+  as billing that job. **Ones already posted are not changed in the ledger**, so
+  their revenue stays off the job P&L (second query).
+- Invoice lines are 1 x the whole price, with the size in the description.
+- The job P&L and container history show repairs in LKR. **Their repair totals
+  go up wherever USD was counted as LKR.**
+
+**Before migrating** (read-only): the tax-exempt customers with estimates, and
+the consolidated invoices already posted. Then the old estimates and work
+orders that may appear again:
+
+```sql
+SELECT DISTINCT c.id, c.name FROM customers c JOIN estimates e ON e.customer_id = c.id WHERE c.tax_exempt = 1;
+
+SELECT i.invoice_no, i.invoice_date, i.currency, i.grand_total FROM repair_invoices i
+JOIN invoice_postings p ON p.invoice_type = 'repair' AND p.invoice_id = i.id AND p.status = 'posted'
+WHERE i.billing_mode = 'periodic';
+
+SELECT 'invoice' AS what, invoice_no AS no, container_no FROM repair_invoices WHERE status IN ('cancelled', 'void')
+UNION ALL
+SELECT 'work order', wo_no, container_no FROM work_orders WHERE status = 'cancelled';
+```
+
+**After migrating** (read-only; expect 0, or only lines whose estimate never
+had a job):
+
+```sql
+SELECT COUNT(*) FROM repair_invoice_lines WHERE yard_job_id IS NULL;
+```
+
+Ask users to **reload open billing and estimate pages**.
+
+**Rollback:** roll back the code with it. `migrate:rollback --step=1` drops each
+line's job and authorisation number. Migrating again restores the jobs, but
+**not the authorisation numbers on invoices**. **If you go back further than R3
+(the 000335 notes), the older code would bill every line left on an estimate,
+including other customers' and the yard's own, to the estimate's customer.** Do
+not make repair invoices on it for estimates with more than one party.
