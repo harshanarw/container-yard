@@ -20,7 +20,11 @@ use Illuminate\Validation\ValidationException;
  */
 class EstimateDraftService
 {
-    public function __construct(private EstimatePricing $pricing, private EstimateLifecycleService $lifecycle)
+    public function __construct(
+        private EstimatePricing $pricing,
+        private EstimateLifecycleService $lifecycle,
+        private EstimateParties $parties,
+    )
     {
     }
 
@@ -67,7 +71,11 @@ class EstimateDraftService
 
             $data['tax_applicable'] ??= $estimate?->tax_applicable ?? ! $customer->tax_exempt;
             $basis  = $this->basis($container, $customer->id, $data);
-            $rows   = array_values($data['line_items']);
+            $rows   = $this->parties->assign(
+                array_values($data['line_items']),
+                ($data['parties'] ?? []) + $this->parties->chosenOn($estimate),
+                $this->proposals($estimate, $survey, $container, $customer, $basis->date),
+            );
             $priced = $this->pricing->price($basis, $rows);
             $this->requireReasons($priced['lines'], $rows);
 
@@ -110,6 +118,15 @@ class EstimateDraftService
 
             return $estimate->refresh();
         });
+    }
+
+    /** Who would be billed for each party, until the estimator chooses (EstimateParties). */
+    public function proposals(?Estimate $estimate, ?Survey $survey, Container $container, ?Customer $customer, string $date): array
+    {
+        $job = $estimate?->yardJob ?? $survey?->yardJob
+            ?? \App\Models\YardJob::find(JobResolver::forContainerVisit($container->id, $date));
+
+        return $this->parties->proposals($container, $customer, $survey, $job);
     }
 
     /** A change that needs a reason and has none is refused, whatever the screen allowed. */
@@ -186,7 +203,7 @@ class EstimateDraftService
                 'charge_code_id' => $mapping?->charge_code_id,
                 'tax_code_id'    => $mapping?->chargeCode?->tax_code_id,
             ] + $this->sizeRow($damage->measure_unit, $damage->repeats, $damage->size, $damage->quantity)
-              + $damage->only(['location_code_id', 'location_cedex', 'component_code_id', 'damage_code_id', 'repair_code_id', 'material_code_id']);
+              + $damage->only(['location_code_id', 'location_cedex', 'component_code_id', 'damage_code_id', 'repair_code_id', 'material_code_id', 'responsibility_code_id']);
         })->values()->all();
 
         $scopes = match (true) {
@@ -233,7 +250,7 @@ class EstimateDraftService
         ] + $this->sizeRow($line->measure_unit, $line->repeats, $line->size, $line->qty)
           + $line->only([
               'id', 'damage_id', 'location_code_id', 'location_cedex', 'component_code_id', 'damage_code_id',
-              'repair_code_id', 'material_code_id', 'component', 'mr_tariff_item_id', 'item_chosen',
+              'repair_code_id', 'material_code_id', 'responsibility_code_id', 'component', 'mr_tariff_item_id', 'item_chosen',
               'override_reason', 'charge_code_id', 'tax_code_id', 'repair_category_id', 'wash_scope', 'wash_type',
           ]);
     }

@@ -177,6 +177,33 @@
         </div>
     </div>
 
+    <div class="card content-card mb-3">
+        <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <span><i class="bi bi-people me-2 text-primary"></i>Who Pays</span>
+            <div class="d-flex align-items-center gap-2" id="fillParty">
+                <label class="small text-muted text-nowrap mb-0" for="fillPartySelect">Lines without a party:</label>
+                <select id="fillPartySelect" class="form-select form-select-sm">
+                    @foreach($responsibilities as $r)
+                    <option value="{{ $r->id }}">{{ $r->code }} - {{ $r->name }}</option>
+                    @endforeach
+                </select>
+                <button type="button" class="btn btn-sm btn-outline-primary text-nowrap" id="fillPartyBtn">Set</button>
+            </div>
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0 small" id="partyTable" style="min-width:720px;">
+                    <thead class="table-light"><tr>
+                        <th class="ps-3">Responsible party</th><th style="width:38%">Customer to bill</th>
+                        <th class="text-end">Labour</th><th class="text-end">Material</th><th class="text-end">Tax</th><th class="text-end pe-3">Total</th>
+                    </tr></thead>
+                    <tbody id="partyRows"></tbody>
+                </table>
+            </div>
+            <div class="px-3 py-2 small text-muted" id="partyHint">Choose the responsible party on each line. Each customer sees and decides only their own lines. The scope of work, terms, message and any photos go to all of them.</div>
+        </div>
+    </div>
+
     <div class="row g-3">
         <div class="col-lg-7">
             <div class="card content-card mb-3">

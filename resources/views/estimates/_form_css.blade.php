@@ -26,7 +26,7 @@
     #lineTable input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
     #lineTable input.line-price { text-align: right; }
     #lineTable input.line-price[readonly] { background: transparent; border-color: transparent; }
-    #lineTable .line-extra { display: grid; grid-template-columns: minmax(180px, 2fr) repeat(3, minmax(120px, 1fr)); gap: .4rem; }
+    #lineTable .line-extra { display: grid; grid-template-columns: minmax(170px, 1.5fr) repeat(4, minmax(110px, 1fr)); gap: .4rem; }
     #lineTable .line-extra label { font-size: .68rem; color: var(--bs-secondary-color, #6c757d); margin: 0; }
     #lineTable .line-info { font-size: .76rem; line-height: 1.5; }
     #lineTable .line-info .btn { font-size: .72rem; padding: .05rem .4rem; }

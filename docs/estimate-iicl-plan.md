@@ -3,8 +3,8 @@
 Proposal of 30 Nov 2026, **agreed the same day** (section 7). **Built: R0**
 (section 8), the **survey sizes** (section 9) and the **tariff and pricing**
 (sections 12 and 13) of R1, **R2** (section 14), and **R3's documents**
-(section 15). R1's responsibility and material lists, the rest of R3 (approval
-by party, authorisation), and R4 and R5 are not.
+(section 15), and **the rest of R3 with the responsibility list** (section
+17). R4 and R5 are not. The yard's own materials still need checking.
 **Nothing is deployed until the survey and estimate changes are complete**: one
 release (decision 9). Section 2 describes the module before R0. It replaces
 the 28 Nov review (phases E1-E5), which patched the existing estimate and had
@@ -71,8 +71,10 @@ before starting: it may have been used since.
 (https://www.florens.com/data/Procedure_to_Transmit_EDI.pdf). Florens is a
 container lessor; its own required fields come first in the document.
 
-**Limits.** A 12 May 2022 revision exists, but IICL's copy returned a server
-error, so **it has not been read: get it before fixing any list**. ISO 9897
+**The 12 May 2022 revision was read on 1 Dec 2026: the lists below have not
+changed** (section 16).
+
+**Limits.** ISO 9897
 itself (Annexes E to H) and the IICL inspection guides were not read either.
 Some field positions in the extracted file layout are visibly misaligned:
 check those against a clean copy. Component, damage and repair codes keep
@@ -222,10 +224,10 @@ estimates are needed before R4: they would have to be entered again.
 | 1 | Redesign (B) or patch (A)? | **B, redesign the core** |
 | 2 | Do R0 now? | **Yes** (built 30 Nov, section 8) |
 | 3 | Survey size | **Square feet entered as one figure; no length or width.** The number of damages stays separate from the size (see below) |
-| 4 | Responsibility and material codes | **IICL's lists**, after the 2022 check. Still open: where Cargo Damage, N/A and Unknown go |
+| 4 | Responsibility and material codes | **IICL's lists**, confirmed in the 2022 revision on 1 Dec (section 16). **Cargo Damage, N/A and Unknown are kept for now** as the yard's own choices |
 | 5 | Who is billed? | **`O` and `U` proposed from the job; `I`, `T`, `J`, `R`, `S` chosen by hand; `D` is the yard's own cost** |
 | 6 | Invoices | **One per billed party** |
-| 7 | Reefer machinery | **Fixed price per repair**, as a flat-price tariff entry |
+| 7 | Reefer machinery | **Fixed price per repair**, as a flat-price tariff entry. Confirmed again on 1 Dec, for now. It can be changed on an estimate line, with a reason |
 | 8 | Minimum charge | **Replaced by decision 14**: none for now. If minimums return, they apply per line, not per unit |
 | 9 | Release | **One release** for the whole survey and estimate update, R0 included |
 | 10 | Length and width | **Optional per survey**: "Dimensions required?", default No (M&R Settings). Yes asks for them on square-feet damages only. Extends decision 3 (section 9) |
@@ -682,6 +684,148 @@ e-mails are drawn from `EstimateDocument::build()`.
   still `RXXX`.
 - Line text was put into the approval window as HTML.
 
-**Left for later:** totals by responsible party, approval by party, and
-authorisation (number, amount, party, date). They need the responsibility list
-(decision 4). dompdf's font has no Sinhala or Tamil letters.
+**Totals by responsible party, approval by party and authorisation:** section 17. dompdf's font has no Sinhala or Tamil letters.
+
+## 16. IICL TB 002, 12 May 2022 revision (read 1 Dec 2026)
+
+The user supplied the PDF (42 pages). It is IICL's copyright, so **it is kept
+outside the repository**. Sections 2.1.3, 2.1.4 and 4 to 8, and the EDIFACT
+line and cost segments, were read. Both lists were checked against the page
+itself.
+
+**Responsibility (5.3) and material (5.5) are the same as in 2003** (section 3):
+`S D I J R O T U`, and 14 materials. Component, damage and repair codes have
+moved to IICL's ECS files, which CYMS already uses.
+
+| Point | What the revision says |
+| --- | --- |
+| Not specified | The EDIFACT line cost (COS) also allows `X` = not specified. It is not in the 5.3 list. The text file lists no codes and its `X_` totals are marked as deleted, so **do not assume `X` is valid there** |
+| Material | Not an IICL preferred code, **so it need not be filled in** (section 8). It stays optional |
+| Party totals | The WESTIM text file has them only for U, I, O, D and S, **not for T, J or R**. EDIFACT totals (CTO) are per responsibility, with no such limit given. Ask each partner what to do with T, J and R |
+| `S` | *Central Billing* in 5.3, but *Special billing ... SURVEYOR* in the text file. Check its meaning with the partner |
+| Hours and material | For the whole line, as built. EDIFACT material cost may also be a flat rate for the line |
+| Size | **The size of the repair, not of the damage** (section 8). The estimate's size starts from the survey and can be changed |
+| Several cross members or roof bows | With the same damage and repair: one line, one location, with their numbers in the comments (`CMA 1, 3, 6, 9`). The line description can hold them |
+| Authorisation | Number, amount, party and date, only once approved |
+| Every field filled in? | "Not all customers need this much detail" (section 8). **CYMS is stricter:** it needs all four codes before sending |
+
+The sample on page 35 does not add up (material), so **do not use it as a test**.
+
+**Yard codes.** Neither the demo nor the Abans copy has a damage with a
+responsibility or material code. Check live before converting.
+
+| Yard code now | IICL code |
+| --- | --- |
+| `OWN` Owner | `O` |
+| `LSE` Lessee | `U` |
+| `OPR` Operator | `U` (confirmed 1 Dec) |
+| `3PY` Third Party | `T` |
+| `CRG` Cargo Damage, `UNK` Unknown, `N/A` | **Kept** as yard choices, not IICL codes |
+| (new) | `D`, `I`, `J`, `R`, `S` |
+
+**The three kept codes (agreed 1 Dec).** They stay selectable on
+surveys and estimates, and never choose who pays: the estimator picks the
+customer to bill before sending. For EDIFACT, `UNK` and `N/A` would go as `X`, if
+the partner accepts it. **`CRG` has no equivalent:** it says how the damage
+happened, not who is responsible, so a responsibility code has to be chosen
+before the estimate goes by EDI.
+
+The ten yard materials mix materials with parts and supplies (paint, electrodes,
+hinges). Only materials can become IICL codes, so each needs its own check.
+
+## 17. Responsible parties as built (R3, part 2, 1 Dec 2026)
+
+Migration 000335. `EstimateParties` (who is billed), `EstimatePartiesTest`, and
+Playwright YES-009 and YEP-002. It serves Rules 1 and 8: the visit's customer
+and the box's owner are separate parties, and neither is assumed to pay.
+
+**Codes.** 000335 adds IICL's 8 responsibility and 14 material codes, moves
+damages from `OWN`, `LSE`, `OPR` and `3PY` to `O`, `U`, `U` and `T`, and switches
+those four off. It stops before changing anything if the yard has a code of its
+own with an IICL letter. The yard's materials are unchanged, and no screen asks
+for a material yet.
+
+**Who pays.** Each line has a responsible party (from the survey, or chosen on
+the estimate). The **Who Pays** panel has one customer to bill for each party:
+
+| Party | Customer |
+| --- | --- |
+| `U` | Suggested: the survey's customer, so the renter on a rental return |
+| `O` | Suggested: the owner on the container profile, else the visit's customer. The panel says which. The gate-in customer can be another party (Rule 1), so check it when no owner is recorded |
+| `D` | **The yard's own cost:** no customer, no tax. Never shown to a customer or invoiced, but still approved and repaired |
+| The rest, and `CRG`, `UNK`, `N/A` | Chosen by hand |
+
+- A suggestion can always be changed. **The yard itself is never billed** (a box
+  it owns gets no suggestion for `O`). Sending needs a party on every line and
+  its customer.
+- Stored on the line: `responsibility_code_id`, `bill_to_customer_id`,
+  `is_yard_cost`. The save works out the last two. **Null `bill_to_customer_id`
+  is the estimate's customer**, as on all older lines: use `partyKey()` and
+  `forParty()`, not the column.
+- Tax: one switch for the whole estimate. If it does not suit a customer, the
+  panel says how to set it: *Yes*, with the tax code set to none on a tax-exempt
+  customer's lines. It is a warning, not a block.
+
+**Each customer sees and decides only their own part.**
+
+- **Each has their own link** (`portal_tokens.customer_id`). **The customer comes
+  only from the link, never from the request**, on every page, PDF, decision
+  and signed copy. If they are no longer billed, the link stops working.
+- **`EstimateDocument::build(..., $party)`** removes everything else *before*
+  adding anything up. Their copy has their own name, line numbers, totals,
+  decisions, notes, signatory and authorisation, and shows nothing about who
+  else is billed. **Anything a customer gets must pass `$party`.** Without it,
+  it is the whole estimate, for staff. The QR code confirms only that copy.
+- **The scope of work, terms, message and photos are shared.** The panel says
+  so. The photo pages now open only when the estimate includes them.
+- **Signed copies** (`documents.customer_id`) are one customer's, and a new one
+  replaces only their own.
+- **E-mails:** one each, copying in only that customer's saved contacts. Leave
+  one blank to share the link by hand. If the first e-mail fails, nothing is
+  sent. If a later one fails, the estimate stays sent (the first customer already
+  has a working link) and the screen says who was missed.
+
+**Deciding.** A party decides once, even while others are still deciding.
+**Repairs start once every party has decided**, so one that never answers holds
+up the rest until staff record its decision. Staff record **one party at a
+time**: with several, approving or rejecting the whole estimate is refused, on
+the list too. The yard's own lines need the approve permission.
+
+**Authorisation** (`estimate_authorisations`): one for each customer and
+version, with their number (optional, up to 35 characters), amount, who and
+when. **The amount is always their approved lines with tax.** Staff can correct
+the rest (audited). Rejecting everything removes it. The yard needs none. The
+WESTIM text file takes only 14 characters of the number.
+
+**Totals by party** (labour, material, tax) are on the PDF, as IICL suggests.
+Staff also see who is billed. **The estimate's total includes the yard's own
+cost.** No customer's copy does.
+
+**Invoices until R4.** Both billing routes now use `billableTo()`: only the
+estimate customer's own approved lines. **Other customers' lines cannot be
+invoiced until R4**, so they are not billed to the wrong one. R4 is in the same
+release.
+
+**Also fixed**
+
+- The estimate customer's saved contacts would have been copied in on every
+  customer's e-mail.
+- A message shown again after a refresh had stray backslashes
+  (`customer\'s`), on every page.
+- The audit trail named an e-mail address when nothing had been e-mailed.
+
+**Checked on the demo:** an older rejected estimate, whose lines were never
+decided, would have asked its customer to decide again. When one customer has
+the whole estimate, its own status is used. All 47 estimates then matched.
+
+**Local databases:** 000335 was run on the demo (backed up first) and the
+Playwright database, where YEP-002 leaves a partly approved estimate each run.
+The Abans copy is unchanged: 000330, 000331, 000334 and 000335 are pending.
+
+**Left for later**
+
+- *R4:* one invoice for each customer, in both routes, with their own tax
+  status and payment terms.
+- *R5:* a responsibility code in place of `CRG`, and `X` for `UNK` and `N/A`, as
+  agreed (section 16). Nothing is sent by EDI yet.
+- The yard's ten materials: check each before any become IICL codes.

@@ -1518,3 +1518,78 @@ with the package: no font or folder has to be added (tested without
 
 **Rollback:** the code only. Kept versions may hold a few more details, which the
 earlier code ignores.
+
+### Responsible parties, customer links and authorisation, R3 part 2 (migration 000335)
+
+> **Same single release as R0 above.** Do not deploy on its own. **Until R4 is
+> in, only the estimate customer's lines can be invoiced.**
+
+**Needs:** a migration (it also adds codes and converts damages), **no seeder**,
+**no permission**, `composer dump-autoload`.
+
+**What changes** (`docs/estimate-iicl-plan.md`, section 17):
+
+- **Every line needs a responsible party, and every party a customer to bill,
+  before sending.** Existing drafts need one too. `D` is the yard's own cost.
+- **Each billed customer has their own link** and sees, decides and authorises
+  only their own lines. Existing links keep working, as the estimate customer's.
+- With several parties, staff record one decision at a time. Repairs start once
+  every party has decided.
+- Photos open from a customer's link only when the estimate includes them.
+- Surveys offer IICL's responsibility codes, then *Cargo Damage*, *Unknown* and
+  *Not Applicable*. `OWN`, `LSE`, `OPR` and `3PY` become `O`, `U`, `U` and `T`.
+  **This is not undone by a rollback**, as `U` comes from two codes.
+
+**Before migrating** (read-only). First, the damages that will be converted.
+Then the yard's own codes that use an IICL letter: **expect none, or the
+migration stops without changing anything**. Rename any it finds under
+*Setup > M&R Codes*:
+
+```sql
+SELECT c.code, c.name, COUNT(d.id) AS damages
+FROM mr_codes c LEFT JOIN damages d ON d.responsibility_code_id = c.id
+WHERE c.type = 'responsibility' GROUP BY c.id, c.code, c.name;
+
+SELECT type, code, name FROM mr_codes WHERE is_iicl = 0 AND (
+  (type = 'responsibility' AND code IN ('U','O','D','I','T','J','R','S')) OR
+  (type = 'material' AND code IN ('AU','AP','PM','PP','RU','SU','ST','SK','SG','WU','LH','WH','LS','WS')));
+```
+
+**After migrating** (read-only; expect `U O D I T J R S CRG UNK N/A`, then any
+others the yard has added, and 0):
+
+```sql
+SELECT code FROM mr_codes WHERE type = 'responsibility' AND is_active = 1 ORDER BY sort_order;
+
+SELECT COUNT(*) FROM damages d JOIN mr_codes c ON c.id = d.responsibility_code_id
+WHERE c.code IN ('OWN', 'LSE', 'OPR', '3PY');
+```
+
+**Set the owner on container profiles where it is known** (*Container Master*).
+Without it, `O` suggests the visit's customer, who may not be the owner.
+
+**Do not run an older `MrCodeSeeder` after this:** it switches the four old codes
+back on. This release's version does not. Ask users to **reload open survey and
+estimate pages**.
+
+**Rollback:** roll back the code with it. **The older code ignores who each link
+and line belongs to, so any customer's link would show the whole estimate. First
+revoke the links of every estimate with more than one party**, and back up.
+`migrate:rollback --step=1` drops who pays, the authorisations, and whose each
+link and signed copy is. It switches the four old codes back on and keeps
+IICL's. For the whole release, count from 000335: 1 = 000335, 2 = 000334,
+4 = down to 000332, 5 = 000331, 6 = 000330. These replace the numbers in the R2
+notes.
+
+```sql
+-- Before rolling back: the links to revoke. Review the SELECT, then run the UPDATE.
+SELECT t.id, e.estimate_no, t.customer_id FROM portal_tokens t JOIN estimates e ON e.id = t.tokenable_id
+WHERE t.tokenable_type = 'App\\Models\\Estimate' AND t.revoked_at IS NULL AND EXISTS (
+  SELECT 1 FROM estimate_line_items l WHERE l.estimate_id = e.id
+    AND (l.is_yard_cost = 1 OR (l.bill_to_customer_id IS NOT NULL AND l.bill_to_customer_id <> e.customer_id)));
+
+UPDATE portal_tokens t JOIN estimates e ON e.id = t.tokenable_id SET t.revoked_at = NOW()
+WHERE t.tokenable_type = 'App\\Models\\Estimate' AND t.revoked_at IS NULL AND EXISTS (
+  SELECT 1 FROM estimate_line_items l WHERE l.estimate_id = e.id
+    AND (l.is_yard_cost = 1 OR (l.bill_to_customer_id IS NOT NULL AND l.bill_to_customer_id <> e.customer_id)));
+```

@@ -133,7 +133,9 @@
       @if($line['work'])<div class="small">{{ $line['work'] }}</div>@endif
       @if($line['location_label'])<div class="small text-muted">{{ $line['location_label'] }}</div>@endif
       @if($line['note'])<div class="small text-muted">{{ $line['note'] }}</div>@endif
-      <div class="small mt-1">Size: <strong>{{ $line['size'] }}</strong></div>
+      <div class="small mt-1">Size: <strong>{{ $line['size'] }}</strong>
+        @if($line['responsibility'])<span class="text-muted ms-2">Responsible: {{ $line['responsibility']['name'] }} ({{ $line['responsibility']['code'] }})</span>@endif
+      </div>
     </div>
     <div class="est-costs">
       @if($line['flat'])
@@ -185,6 +187,15 @@
     </div>
   </div>
 </div>
+
+@if($doc['authorisations'])
+<div class="alert alert-success small">
+  @foreach($doc['authorisations'] as $auth)
+  <div><strong>Authorised: {{ $auth['currency'] }} {{ $money($auth['amount']) }}</strong>
+    · {{ implode(' · ', array_filter([$auth['number'] ? 'No. ' . $auth['number'] : null, $auth['by'], $auth['on']->format('d M Y')])) }}</div>
+  @endforeach
+</div>
+@endif
 
 @if($doc['can_decide'])
 <div class="card shadow-sm mb-4">
@@ -279,6 +290,10 @@
             <input type="text" name="approver_designation" id="approverDesignation" class="form-control form-control-sm" maxlength="150" autocomplete="organization-title" required>
           </div>
         </div>
+        <div class="mb-2" id="decideNumberWrap">
+          <label class="form-label small fw-semibold" for="decideNumber">Your authorisation or PO number (optional)</label>
+          <input type="text" name="authorisation_number" id="decideNumber" class="form-control form-control-sm" maxlength="35">
+        </div>
         <label class="form-label small fw-semibold" for="decideNotes" id="decideNotesLabel"></label>
         <textarea name="notes" id="decideNotes" class="form-control form-control-sm" rows="3" maxlength="1000"></textarea>
         <div class="form-check mt-3">
@@ -311,7 +326,9 @@
     'approve-all': ['Approve', 'Approve', 'btn-success', 'Notes (optional)', false],
     'reject-all':  ['Reject the estimate', 'Reject the estimate', 'btn-danger', 'Reason', true],
   };
-  const FIELDS = ['approverName', 'approverDesignation'];
+  const FIELDS = ['approverName', 'approverDesignation', 'decideNumber'];
+  // Remembered for this estimate only: an authorisation number belongs to one.
+  const KEY = 'estimate.' + @json($doc['estimate_no']) + '.';
 
   modal.addEventListener('show.bs.modal', e => {
     const data = e.relatedTarget.dataset;
@@ -322,6 +339,9 @@
     $('decideTitle').textContent = title;
     $('decideAbout').textContent = data.about;
     $('decideAmount').textContent = data.amount;
+    const approving = data.kind.startsWith('approve');
+    $('decideNumberWrap').classList.toggle('d-none', !approving);
+    $('decideNumber').disabled = !approving;
     $('decideNotesLabel').textContent = label;
     $('decideNotes').required = needed;
     $('decideNotes').value = '';
@@ -329,12 +349,12 @@
     $('decideSubmit').disabled = false;
     $('decideSubmit').textContent = button;
     $('decideSubmit').className = 'btn btn-sm ' + colour;
-    try { FIELDS.forEach(id => { if (!$(id).value) $(id).value = sessionStorage.getItem('estimate.' + id) || ''; }); } catch (_) {}
+    try { FIELDS.forEach(id => { if (!$(id).value) $(id).value = sessionStorage.getItem(KEY + id) || ''; }); } catch (_) {}
   });
   modal.addEventListener('shown.bs.modal', () => ($('approverName').value ? $('decideNotes') : $('approverName')).focus());
 
   $('decideForm').addEventListener('submit', () => {
-    try { FIELDS.forEach(id => sessionStorage.setItem('estimate.' + id, $(id).value)); } catch (_) {}
+    try { FIELDS.forEach(id => sessionStorage.setItem(KEY + id, $(id).value)); } catch (_) {}
     $('decideSubmit').disabled = true;   // one decision per press
   });
 })();

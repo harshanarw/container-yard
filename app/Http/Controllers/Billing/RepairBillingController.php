@@ -93,7 +93,7 @@ class RepairBillingController extends Controller
         $billed    = RepairInvoiceLine::billedEstimateLineItemIds()->flip();
         $catNames  = RepairCategory::pluck('name', 'id');
 
-        $estimates = Estimate::with(['lineItems' => fn ($q) => $q->clearedForRepair()->with('taxCode'), 'workOrders'])
+        $estimates = Estimate::with(['lineItems' => fn ($q) => $q->billableTo((int) $v['customer_id'])->with('taxCode'), 'workOrders'])
             ->whereIn('status', Estimate::REPAIRABLE_STATUSES)
             ->where('customer_id', $v['customer_id'])
             ->where('currency', $currency)   // single-currency invoices
@@ -239,7 +239,7 @@ class RepairBillingController extends Controller
             ->flip();
 
         $lines = \App\Models\EstimateLineItem::with(['estimate', 'taxCode'])
-            ->clearedForRepair()   // the customer agreed to the line and its estimate is approved
+            ->billableTo((int) $invoice->customer_id)   // this customer's own lines that they agreed to
             ->whereIn('id', $v['line_item_ids'])
             ->get()
             ->filter(function ($line) use ($invoice, $currency, $billedElsewhere) {
@@ -339,7 +339,7 @@ class RepairBillingController extends Controller
         // Re-fetch and re-validate the selected lines. Guards against tampering,
         // stale selections, and lines billed between preview and save.
         $lines = \App\Models\EstimateLineItem::with(['estimate', 'taxCode'])
-            ->clearedForRepair()   // the customer agreed to the line and its estimate is approved
+            ->billableTo((int) $v['customer_id'])   // this customer's own lines that they agreed to
             ->whereIn('id', $v['line_item_ids'])
             ->get()
             ->filter(function ($line) use ($v, $currency, $billed) {

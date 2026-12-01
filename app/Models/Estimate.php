@@ -71,6 +71,43 @@ class Estimate extends Model
         return $this->hasMany(EstimateLineItem::class);
     }
 
+    /** A party key: the yard's own cost. Any other key is a customer's id. */
+    public const YARD = 0;
+
+    /**
+     * Who decides lines on this estimate: each billed customer's id (the
+     * estimate's customer first), then YARD when it has lines of its own. A
+     * line with no customer yet counts as the estimate's customer's, as on
+     * every line from before parties.
+     *
+     * @return list<int>
+     */
+    public function partyKeys(): array
+    {
+        $keys = $this->lineItems()->get(['estimate_id', 'bill_to_customer_id', 'is_yard_cost'])
+            ->map(fn (EstimateLineItem $line) => $line->setRelation('estimate', $this)->partyKey())->unique();
+        if ($keys->isEmpty()) {
+            return [(int) $this->customer_id];
+        }
+
+        return $keys->sortBy(fn (int $key) => match ($key) {
+            (int) $this->customer_id => [0, 0],
+            self::YARD               => [2, 0],
+            default                  => [1, $key],
+        })->values()->all();
+    }
+
+    /** @return list<int> the billed customers */
+    public function payerIds(): array
+    {
+        return array_values(array_filter($this->partyKeys()));
+    }
+
+    public function authorisations()
+    {
+        return $this->hasMany(EstimateAuthorisation::class);
+    }
+
     /** Past its last valid day (it is valid to the end of that day). */
     public function isExpired(): bool
     {

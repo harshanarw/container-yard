@@ -175,6 +175,8 @@ Route::middleware(['auth'])->group(function () {
         ->whereNumber('versionNo')->name('estimates.version');
     Route::get('estimates/{estimate}/versions/{versionNo}/pdf', [EstimateController::class, 'pdf'])
         ->whereNumber('versionNo')->name('estimates.version-pdf');
+    Route::patch('estimates/{estimate}/authorisations/{authorisation}', [EstimateController::class, 'updateAuthorisation'])
+        ->name('estimates.authorisation');
     Route::post('estimates/{estimate}/revise',         [EstimateController::class, 'revise'])->name('estimates.revise');
     Route::post('estimates/{estimate}/cancel',         [EstimateController::class, 'cancel'])->name('estimates.cancel');
     Route::post('estimates/{estimate}/send',           [EstimateController::class, 'send'])->name('estimates.send');

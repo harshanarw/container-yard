@@ -53,7 +53,7 @@ before you start, push before you stop, one environment active at a time.**
 - **The first test in a file takes about 70 seconds.** That is
   `RefreshDatabase` migrating the schema and running the full `DatabaseSeeder`
   (`$seed = true` in `Tests\Support\FeatureTestCase`). It is not a hang.
-- **Full suite: about 6 minutes, 1,553 passing, 1 skipped.** Fewer passing
+- **Full suite: about 6 to 10 minutes, 1,586 passing, 1 skipped.** Fewer passing
   means a regression; do not report it as "mostly green". More skips usually
   means a missing dependency on this host (several export tests
   `markTestSkipped` when openspout is absent or cannot write a styled
@@ -331,13 +331,24 @@ dispatches on it.
   reason. Never show a draft to the customer: everything they see (PDF, page,
   approval form, e-mails, QR check) comes from `EstimateDocument` (section 15),
   which reads the version sent and leaves out anything internal. Add a field
-  there, never read the estimate in those views. A draft may be incomplete:
+  there, never read the estimate in those views. **Pass `$party` for anything
+  a customer gets: without it, it is the whole estimate.** A draft may be incomplete:
   `EstimateLineItem::sendProblems()` is checked when it is sent.
+- **Estimate parties (000335, plan section 17):** each line has a responsible
+  party and the customer billed for it, set only by `EstimateParties`. Null
+  `bill_to_customer_id` is the estimate's customer: use `partyKey()`,
+  `forParty()`, `payerIds()`. `D` (`is_yard_cost`, key `Estimate::YARD`) is the
+  yard's own cost: no customer sees it or is billed. Invoices take only
+  `billableTo($customerId)` lines. **A customer's link is one customer's: take
+  the customer from the token, never from the request.** A customer's
+  authorisation follows their approved lines. Responsibility codes are IICL TB
+  002's, plus the yard's CRG, UNK and N/A, which need a customer chosen by hand.
+  The TB 002 PDF is copyrighted: never commit it.
 - **An estimate is decided only through `EstimateApprovalService`** (portal and
   staff), only while `sent` or `under_review`, and its status follows from its
-  lines. Work orders and invoices take only
-  `EstimateLineItem::clearedForRepair()` lines, and invoices bill
-  `billableAmount()`. Never filter on the estimate's status alone: a
+  lines. Work orders take only
+  `EstimateLineItem::clearedForRepair()` lines, and invoices only
+  `billableTo()` lines, at `billableAmount()`. Never filter on the estimate's status alone: a
   `partially_approved` estimate has refused lines. The lifecycle
   service's `...Blocker()` methods say what is still allowed. The estimate
   is being redesigned: `docs/estimate-iicl-plan.md` (one release, not deployed yet).
@@ -360,7 +371,7 @@ dispatches on it.
   (`.claude/settings.local.json`, permission allowlists) stay under `.claude/`,
   which `.gitignore` excludes. Keep `git commit`, `git push` and anything
   touching `.env` out of those allowlists.
-- Migrations are numbered `2024_01_01_000NNN_*`; the latest is 000334.
+- Migrations are numbered `2024_01_01_000NNN_*`; the latest is 000335.
   Laravel tracks migrations but not seeders, so which seeders a release needs
   comes from the release notes in `docs/deployment-seeders.md`.
 - `docs/*-plan.md` files are design records: findings, decisions, phases.
@@ -392,8 +403,7 @@ a permission and a manual UI step.
 - `docs/mr-cedex-plan.md`: M&R codes moving to IICL / CEDEX (phases 1–5);
   IICL data files and how to import a new revision in `database/data/iicl/`
 - `docs/estimate-iicl-plan.md`: the estimate redesign on the IICL model
-  (decisions, phases R0–R5; R0, R2, the R1 survey sizes, tariff and pricing,
-  and the R3 customer documents built)
+  (decisions, phases R0–R5; R0 to R3 built; the yard's own materials still to check)
 - `docs/local-development-setup.md`: Windows and macOS setup
 - `tests/README.md`: test layers, the fixture traps in full, the coverage map
 - `SEEDER_GUIDE.md`: what the core and optional demo seeders create (local

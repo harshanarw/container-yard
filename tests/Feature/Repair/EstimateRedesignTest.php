@@ -199,7 +199,7 @@ class EstimateRedesignTest extends FeatureTestCase
         $this->assertSame(['none', 'EXXX/MCO/DY/SC'], [$external['price_source'], $external['cedex_code']]);
         $this->assertStringContainsString('No washing rate', $external['price_note']);
 
-        $this->postEstimate([$this->submitted($internal)], ['survey_id' => $survey->id, 'currency' => 'LKR', 'exchange_rate' => 300])
+        $this->postEstimate([['responsibility_code_id' => $this->code('responsibility', 'U')] + $this->submitted($internal)], ['survey_id' => $survey->id, 'currency' => 'LKR', 'exchange_rate' => 300])
             ->assertSessionHasNoErrors();
         $line = $this->latestEstimate()->lineItems()->sole();
         $this->assertEqualsWithDelta(6000, (float) $line->line_amount, 0.001);
@@ -598,6 +598,7 @@ class EstimateRedesignTest extends FeatureTestCase
         return [
             'location_cedex' => 'RB23', 'component_code_id' => $this->code('component', 'CMA'),
             'damage_code_id' => $this->code('damage', 'DT'), 'repair_code_id' => $this->code('repair', 'GS'),
+            'responsibility_code_id' => $this->code('responsibility', 'U'),
             'repeats' => $repeats, 'size' => 1, 'measure_unit' => 'lft',
         ];
     }
@@ -608,6 +609,7 @@ class EstimateRedesignTest extends FeatureTestCase
         return [
             'location_cedex' => 'RB23', 'component_code_id' => $this->code('component', 'PAA'),
             'damage_code_id' => $this->code('damage', 'DT'), 'repair_code_id' => $this->code('repair', 'SN'),
+            'responsibility_code_id' => $this->code('responsibility', 'U'),
             'repeats' => 1, 'measure_unit' => 'nos', 'component' => 'My line',
             'price_typed' => 1, 'material_amount' => $amount,
             'repair_category_id' => RepairCategory::query()->value('id'),
@@ -703,7 +705,7 @@ class EstimateRedesignTest extends FeatureTestCase
     {
         return array_filter(array_intersect_key($row, array_flip([
             'damage_id', 'location_cedex', 'component_code_id', 'damage_code_id', 'repair_code_id', 'component',
-            'repeats', 'size', 'measure_unit', 'wash_scope', 'wash_type', 'repair_category_id',
+            'responsibility_code_id', 'repeats', 'size', 'measure_unit', 'wash_scope', 'wash_type', 'repair_category_id',
         ])), fn ($v) => $v !== null);
     }
 

@@ -394,6 +394,7 @@ class EstimateDocumentsTest extends FeatureTestCase
         return [
             'location_cedex' => 'RB23', 'component_code_id' => $this->code('component', 'PAA'),
             'damage_code_id' => $this->code('damage', 'DT'), 'repair_code_id' => $this->code('repair', 'SN'),
+            'responsibility_code_id' => $this->code('responsibility', 'U'),
             'repeats' => 1, 'measure_unit' => 'nos', 'component' => 'My line',
             'price_typed' => 1, 'material_amount' => $amount,
             'repair_category_id' => RepairCategory::query()->value('id'),

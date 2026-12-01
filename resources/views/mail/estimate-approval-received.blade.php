@@ -43,6 +43,10 @@
     <div class="info-box">
       <div><strong>Estimate:</strong> {{ $estimate->estimate_no }}</div>
       <div><strong>Container:</strong> {{ $estimate->container_no }}</div>
+      <div><strong>Customer:</strong> {{ $doc['customer'] }}</div>
+      @foreach($doc['authorisations'] as $authorisation)
+      @if($authorisation['number'])<div><strong>Authorisation no.:</strong> {{ $authorisation['number'] }}</div>@endif
+      @endforeach
       <div><strong>Decision:</strong> {{ $label }}</div>
       <div><strong>Lines:</strong>
         {{ collect($doc['decisions']['counts'])->map(fn ($n, $key) => $n . ' ' . strtolower(\App\Services\EstimateDocument::DECISIONS[$key][0] ?? $key))->implode(', ') }}</div>
@@ -53,6 +57,9 @@
       @endif
     </div>
 
+    @if($estimate->status === 'under_review')
+    <p>Another party has still to decide, so repairs cannot start yet.</p>
+    @endif
     <p><a href="{{ route('estimates.show', $estimate) }}">Open the estimate</a> to see each decision.</p>
   </div>
 

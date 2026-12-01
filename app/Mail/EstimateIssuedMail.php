@@ -31,7 +31,8 @@ class EstimateIssuedMail extends Mailable
         public ?string $customMessage = null,
     ) {
         $this->company = CompanySetting::current();
-        $this->doc = app(EstimateDocument::class)->build($this->estimate);
+        $this->doc = app(EstimateDocument::class)->build($this->estimate, null,
+            (int) ($this->portalToken->customer_id ?? $this->estimate->customer_id));
         $this->pdfAttached = (bool) $this->estimate->attach_pdf;
         $this->photoCount = EstimateDocument::photoCount($this->estimate);
     }

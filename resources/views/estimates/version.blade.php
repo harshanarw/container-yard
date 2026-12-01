@@ -55,6 +55,33 @@
     </div>
 </div>
 
+@if($doc['parties'])
+<div class="card content-card mb-3">
+    <div class="card-header"><i class="bi bi-people me-2 text-primary"></i>Parties</div>
+    <div class="table-responsive">
+        <table class="table table-sm small mb-0">
+            <thead class="table-light"><tr><th class="ps-3">Responsible party</th><th>Billed to</th><th class="text-end">Labour</th><th class="text-end">Material</th><th class="text-end">Tax</th><th class="text-end pe-3">Total</th></tr></thead>
+            <tbody>
+                @foreach($doc['parties'] as $party)
+                <tr>
+                    <td class="ps-3">{{ $party['code'] }} - {{ $party['name'] }}</td><td>{{ $party['billed_to'] }}</td>
+                    @foreach(['labour', 'material', 'tax', 'total'] as $key)
+                    <td class="text-end {{ $loop->last ? 'pe-3 fw-semibold' : '' }}">{{ number_format($party[$key], 2) }}</td>
+                    @endforeach
+                </tr>
+                @endforeach
+            </tbody>
+        </table>
+    </div>
+    @foreach($doc['authorisations'] as $auth)
+    <div class="card-body border-top py-2 small">
+        <strong>{{ $auth['customer'] }}</strong> authorised {{ $auth['currency'] }} {{ number_format($auth['amount'], 2) }}
+        · {{ implode(' · ', array_filter([$auth['number'], $auth['by'], $auth['on']->format('d M Y')])) }}
+    </div>
+    @endforeach
+</div>
+@endif
+
 @if($actions->isNotEmpty())
 <div class="card content-card mb-3">
     <div class="card-header"><i class="bi bi-list-check me-2 text-primary"></i>Decisions</div>

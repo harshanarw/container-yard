@@ -25,6 +25,8 @@ use App\Support\RepairType;
  *            hours are only planned)
  *   line   = labour + material, for the whole line
  *
+ * Rows come with their billed customer already set (EstimateParties::assign).
+ *
  * The tariff's own figures are kept beside a typed price. A reason is needed
  * to change a tariff price, to use another item than the one that matches, to
  * charge nothing, or to charge no rate for hours. Pricing by hand what the
@@ -49,7 +51,7 @@ class EstimatePricing
 
         $ids = [];
         foreach ($rows as $row) {
-            foreach (['location', 'component', 'damage', 'repair'] as $type) {
+            foreach (['location', 'component', 'damage', 'repair', 'responsibility'] as $type) {
                 $ids[] = $row["{$type}_code_id"] ?? null;
             }
         }
@@ -239,8 +241,11 @@ class EstimatePricing
         };
 
         $taxCode = $taxCodes->get($id('tax_code_id') ?? 0);
-        $tax1    = $basis->taxApplicable ? (float) ($taxCode?->tax1_rate ?? 0) : 0.0;
-        $tax2    = $basis->taxApplicable ? (float) ($taxCode?->tax2_rate ?? 0) : 0.0;
+        // Nobody is invoiced for the yard's own cost (EstimateParties).
+        $yard    = ! empty($row['is_yard_cost']);
+        $taxed   = $basis->taxApplicable && ! $yard;
+        $tax1    = $taxed ? (float) ($taxCode?->tax1_rate ?? 0) : 0.0;
+        $tax2    = $taxed ? (float) ($taxCode?->tax2_rate ?? 0) : 0.0;
         $tax1Amt = round($net * $tax1 / 100, 2);
         $tax2Amt = round(($net + $tax1Amt) * $tax2 / 100, 2);
 
@@ -260,6 +265,9 @@ class EstimatePricing
             'damage_code_id'     => $id('damage_code_id'),
             'repair_code_id'     => $id('repair_code_id'),
             'material_code_id'   => $id('material_code_id'),
+            'responsibility_code_id' => $id('responsibility_code_id'),
+            'bill_to_customer_id' => $yard ? null : $id('bill_to_customer_id'),
+            'is_yard_cost'       => $yard,
             'component'          => $this->description($row, $codes, $item),
             'repair_type'        => $repairType,
             'repair_category_id' => $id('repair_category_id') ?? $category?->id,
@@ -310,7 +318,8 @@ class EstimatePricing
         $line->setRelation('locationCode', $codes->get($line->location_code_id))
             ->setRelation('componentCode', $codes->get($line->component_code_id))
             ->setRelation('damageCode', $codes->get($line->damage_code_id))
-            ->setRelation('repairCode', $codes->get($line->repair_code_id));
+            ->setRelation('repairCode', $codes->get($line->repair_code_id))
+            ->setRelation('responsibilityCode', $codes->get($line->responsibility_code_id));
         $line->cedex_code = $line->buildCedexCode() ?: null;
 
         $mapping = $isWash ? null : $this->chargeMapping($line->component_code_id, $line->repair_code_id);

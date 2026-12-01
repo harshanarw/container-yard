@@ -15,6 +15,7 @@ class EstimateLineItem extends Model
         'washing_tariff_id', 'wash_scope', 'wash_type',
         'location_code_id', 'location_cedex', 'component_code_id', 'damage_code_id',
         'repair_code_id', 'material_code_id',
+        'responsibility_code_id', 'bill_to_customer_id', 'is_yard_cost',
         'component', 'repair_type', 'repeats', 'size',
         'qty', 'measure_unit', 'unit_price', 'tax_percentage', 'line_amount',
         'price_source', 'price_is_flat', 'is_default_price', 'is_default_rate', 'price_note',
@@ -31,6 +32,7 @@ class EstimateLineItem extends Model
 
     protected $casts = [
         'line_no'         => 'integer',
+        'is_yard_cost'    => 'boolean',
         'repeats'         => 'integer',
         'size'            => 'decimal:2',
         'item_chosen'       => 'boolean',
@@ -74,6 +76,33 @@ class EstimateLineItem extends Model
                 ->whereHas('estimate', fn ($e) => $e->whereIn('status', Estimate::REPAIRABLE_STATUSES)))
             ->orWhere(fn ($p) => $p->where('approval_status', 'pending')
                 ->whereHas('estimate', fn ($e) => $e->where('status', 'approved'))));
+    }
+
+    /** Whose line it is to decide: Estimate::YARD, or the billed customer's id. */
+    public function partyKey(): int
+    {
+        return $this->is_yard_cost ? Estimate::YARD
+            : (int) ($this->bill_to_customer_id ?? $this->estimate?->customer_id);
+    }
+
+    /** partyKey(), in a query. */
+    public function scopeForParty($query, int $party)
+    {
+        return $party === Estimate::YARD
+            ? $query->where('is_yard_cost', true)
+            : $query->where('is_yard_cost', false)->where(fn ($q) => $q
+                ->where('bill_to_customer_id', $party)
+                ->orWhere(fn ($own) => $own->whereNull('bill_to_customer_id')
+                    ->whereHas('estimate', fn ($e) => $e->where('customer_id', $party))));
+    }
+
+    /**
+     * What may be invoiced to this customer: their approved lines, never
+     * another customer's nor the yard's own cost.
+     */
+    public function scopeBillableTo($query, int $customerId)
+    {
+        return $query->clearedForRepair()->forParty($customerId);
     }
 
     /** The amount the customer approved, before tax: what is invoiced. */
@@ -135,6 +164,11 @@ class EstimateLineItem extends Model
 
         return array_values(array_filter([
             $missing ? 'add the ' . implode(', ', $missing) : null,
+            match (true) {
+                ! $this->responsibility_code_id => 'choose the responsible party',
+                ! $this->is_yard_cost && ! $this->bill_to_customer_id => 'choose the customer to bill for ' . $this->responsibilityCode?->code,
+                default => null,
+            },
             $this->repair_category_id ? null : 'choose the work category',
             match (true) {
                 $this->price_source === 'none' => 'set a price',
@@ -149,6 +183,7 @@ class EstimateLineItem extends Model
     public const SNAPSHOT_RELATIONS = [
         'locationCode', 'componentCode', 'damageCode', 'repairCode', 'tariffItem',
         'taxCode', 'chargeCode', 'repairCategory', 'overrideBy', 'damage',
+        'responsibilityCode', 'billTo',
     ];
 
     /** The line as shown on the estimate and kept in each version sent. */
@@ -165,6 +200,8 @@ class EstimateLineItem extends Model
             'component_code' => $code($this->componentCode),
             'damage_code'    => $code($this->damageCode),
             'repair_code'    => $code($this->repairCode),
+            'responsibility' => $code($this->responsibilityCode),
+            'bill_to'        => $this->billTo?->name,
             // The surveyor's words, as they were then: the survey can still be edited.
             'damage_note'    => $this->damage?->description,
             'size_label'     => $this->sizeLabel(),
@@ -174,7 +211,7 @@ class EstimateLineItem extends Model
             'tariff_item'    => $item ? trim("{$item->tariff_code} {$item->description}") : null,
             'override_by_name' => $this->overrideBy?->name,
         ] + $this->only([
-            'id', 'line_no', 'damage_id', 'cedex_code', 'component', 'repair_type',
+            'id', 'line_no', 'damage_id', 'bill_to_customer_id', 'is_yard_cost', 'cedex_code', 'component', 'repair_type',
             'repeats', 'size', 'qty', 'measure_unit', 'dim_length', 'dim_width', 'unit_price',
             'std_labor_hours', 'labor_rate', 'labor_amount', 'material_amount', 'ancillary_amount', 'line_amount',
             'tax1_rate', 'tax2_rate', 'tax1_amount', 'tax2_amount', 'gross_amount',
@@ -232,6 +269,16 @@ class EstimateLineItem extends Model
     public function materialCode()
     {
         return $this->belongsTo(MrCode::class, 'material_code_id');
+    }
+
+    public function responsibilityCode()
+    {
+        return $this->belongsTo(MrCode::class, 'responsibility_code_id');
+    }
+
+    public function billTo()
+    {
+        return $this->belongsTo(Customer::class, 'bill_to_customer_id');
     }
 
     public function overrideBy()

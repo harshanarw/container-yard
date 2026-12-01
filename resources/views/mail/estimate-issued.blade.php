@@ -81,7 +81,7 @@
       @foreach($doc['lines'] as $line)
       <tr>
         <td style="padding:10px 8px 10px 0;border-top:1px solid #dee2e6;vertical-align:top;">
-          <div style="font-family:Consolas,monospace;font-size:13px;font-weight:bold;color:#1e40af;">{{ implode(' / ', array_filter([$line['location'], $line['component'], $line['damage'], $line['repair']])) }}</div>
+          <div style="font-family:Consolas,monospace;font-size:13px;font-weight:bold;color:#1e40af;">{{ implode(' / ', array_filter([$line['location'], $line['component'], $line['damage'], $line['repair']])) }}{{ $line['responsibility'] ? ' · Party ' . $line['responsibility']['code'] : '' }}</div>
           <div style="font-weight:bold;">{{ $line['no'] }}. {{ $line['description'] }}</div>
           @if($line['work'])<div style="font-size:13px;">{{ $line['work'] }}</div>@endif
           @if($line['note'])<div style="font-size:13px;color:#5c636a;">{{ $line['note'] }}</div>@endif

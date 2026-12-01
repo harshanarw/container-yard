@@ -3,10 +3,12 @@
 namespace App\Http\Requests;
 
 use App\Models\Container;
+use App\Models\Customer;
 use App\Models\Damage;
 use App\Models\Estimate;
 use App\Models\EstimateLineItem;
 use App\Models\Survey;
+use App\Services\InternalPartyService;
 use App\Support\CedexLocation;
 use App\Support\CedexLocationInput;
 use App\Support\DamageSize;
@@ -73,6 +75,17 @@ class SaveEstimateRequest extends FormRequest
             'attach_pdf'     => ['nullable', 'boolean'],
             'attach_photos'  => ['nullable', 'boolean'],
 
+            // The customer billed for each responsibility code.
+            'parties'        => ['nullable', 'array', 'max:50'],
+            'parties.*'      => ['nullable', 'integer', function ($attribute, $value, \Closure $fail) {
+                $customer = Customer::find($value);
+                if (! $customer) {
+                    $fail('Choose a customer to bill from the list.');
+                } elseif (InternalPartyService::isInternal($customer)) {
+                    $fail("{$customer->name} is the yard itself and cannot be billed. For the yard's own cost, set the line's party to D (Depot).");
+                }
+            }],
+
             'line_items'                      => ['required', 'array', 'min:1', 'max:500'],
             'line_items.*.id'                 => ['nullable', 'integer', Rule::exists('estimate_line_items', 'id')
                 ->where('estimate_id', $this->estimate()?->id ?? 0)],
@@ -87,6 +100,7 @@ class SaveEstimateRequest extends FormRequest
             'line_items.*.damage_code_id'     => $code('damage'),
             'line_items.*.repair_code_id'     => $code('repair'),
             'line_items.*.material_code_id'   => $code('material'),
+            'line_items.*.responsibility_code_id' => $code('responsibility'),
             'line_items.*.component'          => ['nullable', 'string', 'max:255'],
             'line_items.*.measure_unit'       => ['nullable', Rule::in(MeasureUnit::codes())],
             'line_items.*.repeats'            => ['nullable'],

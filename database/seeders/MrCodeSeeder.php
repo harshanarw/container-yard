@@ -16,7 +16,8 @@ use Illuminate\Database\Seeder;
  * - **Component, damage, repair**: the IICL Equipment Code Standards, loaded
  *   from database/data/iicl (dry van, open top, palletwide, reefer box and
  *   machinery), with their equipment families and allowed combinations.
- * - **Material, responsibility**: the yard's own lists (not part of ECS).
+ * - **Material, responsibility**: the yard's own codes. IICL's (TB 002) come
+ *   from migration 000335, and sort before these.
  *
  * Idempotent. On a database that still holds the yard's old codes, use
  * `mr-codes:align-cedex` instead: this seeder would load the IICL codes
@@ -51,11 +52,11 @@ class MrCodeSeeder extends Seeder
         ['code' => 'BLT', 'name' => 'Bolts & Rivets',   'description' => 'Fastener hardware'],
     ];
 
+    /**
+     * Not IICL codes. Kept for now (docs/estimate-iicl-plan.md, decision 4);
+     * IICL's own are added by migration 000335.
+     */
     private const RESPONSIBILITY = [
-        ['code' => 'OWN', 'name' => 'Owner',          'description' => 'Container owner responsible'],
-        ['code' => 'OPR', 'name' => 'Operator',       'description' => 'Operator / lessee responsible'],
-        ['code' => 'LSE', 'name' => 'Lessee',         'description' => 'Current lessee responsible'],
-        ['code' => '3PY', 'name' => 'Third Party',    'description' => 'Third party caused damage'],
         ['code' => 'CRG', 'name' => 'Cargo Damage',   'description' => 'Damage caused by cargo'],
         ['code' => 'UNK', 'name' => 'Unknown',        'description' => 'Responsibility undetermined'],
         ['code' => 'N/A', 'name' => 'Not Applicable', 'description' => 'Responsibility not applicable'],
@@ -68,7 +69,7 @@ class MrCodeSeeder extends Seeder
         foreach (['material' => self::MATERIAL, 'responsibility' => self::RESPONSIBILITY] as $type => $rows) {
             foreach ($rows as $order => $row) {
                 MrCode::updateOrCreate(['type' => $type, 'code' => $row['code']],
-                    $row + ['is_active' => true, 'sort_order' => $order + 1]);
+                    $row + ['is_active' => true, 'sort_order' => $order + 101]);
             }
         }
 
@@ -92,7 +93,7 @@ class MrCodeSeeder extends Seeder
     {
         foreach (self::LOCATION_FACES as $order => $row) {
             MrCode::updateOrCreate(['type' => 'location', 'code' => $row['code']],
-                $row + ['is_active' => true, 'is_iicl' => true, 'iicl_revision' => '2026-04-05', 'sort_order' => $order + 1]);
+                $row + ['is_active' => true, 'is_iicl' => true, 'iicl_revision' => '2026-04-05', 'sort_order' => $order + 101]);
         }
     }
 }

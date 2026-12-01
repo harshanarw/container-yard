@@ -1981,28 +1981,28 @@
     {{-- deliberate page refresh still shows the message (clears after that). --}}
     @if(session('success'))
         <div class="alert alert-success alert-dismissible fade show mb-3 js-flash-alert" role="alert"
-             data-flash-type="success" data-flash-msg="{{ addslashes(session('success')) }}">
+             data-flash-type="success" data-flash-msg="{{ session('success') }}">
             <i class="bi bi-check-circle-fill me-2"></i>{{ session('success') }}
             <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
         </div>
     @endif
     @if(session('success_html'))
         <div class="alert alert-success alert-dismissible fade show mb-3 js-flash-alert" role="alert"
-             data-flash-type="success_html" data-flash-msg="{{ addslashes(session('success_html')) }}">
+             data-flash-type="success_html" data-flash-msg="{{ session('success_html') }}">
             <i class="bi bi-check-circle-fill me-2"></i>{!! session('success_html') !!}
             <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
         </div>
     @endif
     @if(session('error'))
         <div class="alert alert-danger alert-dismissible fade show mb-3 js-flash-alert" role="alert"
-             data-flash-type="error" data-flash-msg="{{ addslashes(session('error')) }}">
+             data-flash-type="error" data-flash-msg="{{ session('error') }}">
             <i class="bi bi-exclamation-triangle-fill me-2"></i>{{ session('error') }}
             <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
         </div>
     @endif
     @if(session('warning'))
         <div class="alert alert-warning alert-dismissible fade show mb-3 js-flash-alert" role="alert"
-             data-flash-type="warning" data-flash-msg="{{ addslashes(session('warning')) }}">
+             data-flash-type="warning" data-flash-msg="{{ session('warning') }}">
             <i class="bi bi-exclamation-triangle-fill me-2"></i>{{ session('warning') }}
             <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
         </div>

@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
 class Document extends Model
 {
     protected $fillable = [
-        'documentable_type', 'documentable_id',
+        'documentable_type', 'documentable_id', 'customer_id',
         'provider', 'path', 'disk',
         'original_name', 'mime_type', 'size',
         'label', 'document_type', 'uploaded_by',
@@ -18,6 +18,12 @@ class Document extends Model
     public function documentable(): MorphTo
     {
         return $this->morphTo();
+    }
+
+    /** The customer who sent it from their link. */
+    public function customer(): BelongsTo
+    {
+        return $this->belongsTo(Customer::class);
     }
 
     public function uploadedBy(): BelongsTo

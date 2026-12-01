@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Exceptions\EstimateRefused;
 use App\Models\Container;
+use App\Models\Customer;
 use App\Models\Estimate;
 use App\Models\EstimateLineItem;
 use App\Models\EstimateVersion;
@@ -36,7 +37,8 @@ class EstimateLifecycleService
     /**
      * Send the draft, or give the customer the same version's link again.
      *
-     * @param  array{to?: ?string, cc?: ?string, message?: ?string, confirm_defaults?: bool}  $options  `to` null: shared another way
+     * @param  array{to?: ?string, cc?: ?string, message?: ?string, sent_to?: ?string, confirm_defaults?: bool}  $options
+     *         `to`, `cc`: the estimate's customer; `sent_to`: everyone, for the version (null: shared another way)
      * @param  \Closure(Estimate): void  $deliver  makes the link and e-mails it; if it fails, nothing is sent
      */
     public function send(Estimate $estimate, array $options, \Closure $deliver): Estimate
@@ -52,7 +54,7 @@ class EstimateLifecycleService
                     throw new EstimateRefused('This estimate uses default prices the yard has not agreed. Check them and tick the confirmation before sending.');
                 }
                 $e->update(['status' => 'sent', 'sent_at' => now()]);
-                $this->keepVersion($e, $options['to'] ?? null);
+                $this->keepVersion($e, $options['sent_to'] ?? $options['to'] ?? null);
             } else {
                 $this->keepVersion($e, $e->send_to_email);
             }
@@ -297,6 +299,10 @@ class EstimateLifecycleService
                 'currency', 'exchange_rate', 'tax_applicable', 'priority', 'scope_of_work', 'terms',
                 'subtotal', 'sscl_amount', 'vat_amount', 'tax_amount', 'grand_total',
             ]),
+            // Each billed customer as they were, for their own copy.
+            'payers' => Customer::whereIn('id', $e->payerIds())->get()->mapWithKeys(fn (Customer $c) => [$c->id => [
+                'name' => $c->name, 'contact' => $c->contact_person, 'email' => $c->email,
+            ]])->all(),
             'lines' => $e->orderedLines()->with(EstimateLineItem::SNAPSHOT_RELATIONS)->get()
                 ->map(fn (EstimateLineItem $line) => $line->snapshot())->all(),
         ];

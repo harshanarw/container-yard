@@ -181,6 +181,7 @@
         <th style="width:7%">Comp.</th>
         <th style="width:7%">Dam.</th>
         <th style="width:7%">Rep.</th>
+        <th style="width:6%">Party</th>
         <th>Description</th>
         <th style="width:17%">Size</th>
         <th class="r" style="width:12%">Amount</th>
@@ -195,6 +196,7 @@
         @foreach(['location', 'component', 'damage', 'repair'] as $key)
         <td class="{{ $out }}" style="font-family:monospace;">{{ $line[$key] ?? '-' }}</td>
         @endforeach
+        <td class="{{ $out }}" style="font-family:monospace;">{{ $line['responsibility']['code'] ?? '-' }}</td>
         <td>
           <span class="{{ $out }}">{{ $line['description'] }}</span>
           @if($line['work'])<div class="line-note">{{ $line['work'] }}</div>@endif
@@ -208,19 +210,28 @@
     </tbody>
     <tfoot>
       @foreach(array_filter(['Approved lines' => $agreed['subtotal'], 'SSCL' => $agreed['sscl'], 'VAT' => $agreed['vat'], 'Tax' => $agreed['other_tax']]) as $label => $value)
-      <tr class="subtotal-row"><td colspan="7" style="text-align:right;">{{ $label }}</td><td class="r">{{ $money($value) }}</td><td></td></tr>
+      <tr class="subtotal-row"><td colspan="8" style="text-align:right;">{{ $label }}</td><td class="r">{{ $money($value) }}</td><td></td></tr>
       @endforeach
       <tr class="agreed-row">
-        <td colspan="7" style="text-align:right;">AGREED TOTAL (approved lines)</td>
+        <td colspan="8" style="text-align:right;">AGREED TOTAL (approved lines)</td>
         <td class="r" style="white-space:nowrap;">{{ $cur }} {{ $money($agreed['total']) }}</td><td></td>
       </tr>
       @foreach(['rejected' => 'Rejected (not included)', 'amended' => 'Change requested (not included)', 'pending' => 'Not decided (not included)'] as $key => $label)
         @if(($amounts[$key] ?? 0) > 0)
-        <tr class="{{ $key }}-row"><td colspan="7" style="text-align:right;">{{ $label }}{{ $doc['taxable'] ? ', before tax' : '' }}</td><td class="r">{{ $money($amounts[$key]) }}</td><td></td></tr>
+        <tr class="{{ $key }}-row"><td colspan="8" style="text-align:right;">{{ $label }}{{ $doc['taxable'] ? ', before tax' : '' }}</td><td class="r">{{ $money($amounts[$key]) }}</td><td></td></tr>
         @endif
       @endforeach
     </tfoot>
   </table>
+
+  @foreach($doc['authorisations'] as $auth)
+  <table class="info-table">
+    <tr><td class="lbl">Authorisation No.</td><td class="val">{{ $auth['number'] ?? '' }}</td>
+        <td class="lbl">Amount, with tax</td><td class="val">{{ $auth['currency'] }} {{ $money($auth['amount']) }}</td></tr>
+    <tr><td class="lbl">Authorised by</td><td class="val">{{ $auth['by'] ?? '' }}</td>
+        <td class="lbl">Date</td><td class="val">{{ $auth['on']->format('d M Y') }}</td></tr>
+  </table>
+  @endforeach
 
   {{-- Declaration --}}
   <div class="declaration">

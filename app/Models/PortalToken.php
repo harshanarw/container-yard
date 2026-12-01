@@ -8,7 +8,7 @@ use Illuminate\Support\Str;
 class PortalToken extends Model
 {
     protected $fillable = [
-        'tokenable_type', 'tokenable_id',
+        'tokenable_type', 'tokenable_id', 'customer_id',
         'token', 'email', 'expires_at',
         'first_accessed_at', 'revoked_at', 'created_by',
     ];
@@ -24,16 +24,23 @@ class PortalToken extends Model
         return $this->morphTo();
     }
 
+    /** Whose link it is. */
+    public function customer()
+    {
+        return $this->belongsTo(Customer::class);
+    }
+
     public function createdBy()
     {
         return $this->belongsTo(User::class, 'created_by');
     }
 
-    public static function generate(Model $model, string $email, int $expiryDays = 30): self
+    public static function generate(Model $model, string $email, int $expiryDays = 30, ?int $customerId = null): self
     {
         return static::create([
             'tokenable_type' => get_class($model),
             'tokenable_id'   => $model->getKey(),
+            'customer_id'    => $customerId,
             'token'          => Str::random(64),
             'email'          => $email,
             'expires_at'     => now()->addDays($expiryDays),

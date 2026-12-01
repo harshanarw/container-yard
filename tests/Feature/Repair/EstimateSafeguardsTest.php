@@ -361,7 +361,7 @@ class EstimateSafeguardsTest extends FeatureTestCase
         return [
             'component' => $name, 'location_cedex' => 'RB23',
             'component_code_id' => $code('component', 'PAA'), 'damage_code_id' => $code('damage', 'DT'),
-            'repair_code_id' => $code('repair', 'GS'),
+            'repair_code_id' => $code('repair', 'GS'), 'responsibility_code_id' => $code('responsibility', 'U'),
             'repeats' => 1, 'measure_unit' => 'nos',
             'price_typed' => 1, 'material_amount' => $amount, 'override_reason' => 'Agreed with the customer',
             'repair_category_id' => RepairCategory::query()->value('id'),

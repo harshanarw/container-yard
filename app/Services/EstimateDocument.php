@@ -18,6 +18,11 @@ use Illuminate\Support\Facades\URL;
  * - A sent estimate is read from its version as it was sent
  *   (estimate_versions), never from the survey, the tariff or the live lines.
  *   Only the decisions are current.
+ * - With $party it is one billed customer's copy: only their lines, totals,
+ *   decisions and authorisation, under their name. Nothing shows that anyone
+ *   else is billed. It is cut down before anything is added up. Everything a
+ *   customer is sent or shown must be built with their $party; without it,
+ *   it is the whole estimate, for staff.
  * - Only what is listed here is passed on. Reasons for changing a price, the
  *   tariff's own figures, notes about pricing, default marks, charge codes
  *   and why a version was made are the yard's own.
@@ -52,8 +57,9 @@ class EstimateDocument
 
     /**
      * @param  ?EstimateVersion  $version  null: the current one (a draft as it stands now, for staff)
+     * @param  ?int  $party  a billed customer's id, or Estimate::YARD; null: the whole estimate (staff)
      */
-    public function build(Estimate $estimate, ?EstimateVersion $version = null): array
+    public function build(Estimate $estimate, ?EstimateVersion $version = null, ?int $party = null): array
     {
         if (! $version && $estimate->status !== 'draft') {
             $version = $estimate->versions()->where('version_no', $estimate->version_no)->first();
@@ -68,9 +74,18 @@ class EstimateDocument
         $isDraft   = $isCurrent && $estimate->status === 'draft';
         $newer     = $this->newerVersion($estimate, $versionNo);
 
-        $lines = $this->lines($estimate, $content['lines'], $versionNo, $isCurrent);
+        $lines = $this->lines($estimate, $content['lines'], $head, $versionNo, $isCurrent);
+        if ($party !== null) {
+            $shared = $lines->contains(fn ($line) => $line['party'] !== $party);
+            [$lines, $head] = $this->only($party, $lines, $head, $content['payers'][$party] ?? null);
+            // With others on the estimate, their own answer, whatever the
+            // others have still to decide. Alone, the estimate's status is
+            // theirs: older estimates were decided without deciding each line.
+            $status = $shared ? $this->partyStatus($status, $lines) : $status;
+        }
 
         return [
+            'party'          => $party,
             'estimate_no'    => $head['estimate_no'],
             'version_no'     => $versionNo,
             'is_draft'       => $isDraft,
@@ -84,7 +99,8 @@ class EstimateDocument
             'status'         => $status,
             'status_label'   => (self::STATUSES[$status] ?? [ucfirst($status)])[0],
             'status_colour'  => self::STATUSES[$status][1] ?? 'secondary',
-            'can_decide'     => $isCurrent && in_array($status, Estimate::WITH_CUSTOMER_STATUSES, true),
+            'can_decide'     => $isCurrent && in_array($estimate->status, Estimate::WITH_CUSTOMER_STATUSES, true)
+                && $lines->contains('decision', 'pending'),
 
             'container_no'   => $head['container_no'],
             'equipment'      => trim("{$head['size']}' {$head['type_code']}"),
@@ -110,17 +126,21 @@ class EstimateDocument
             'lines'          => $lines->all(),
             'totals'         => $this->totals($lines, $head),
             'decisions'      => $this->decisions($lines, $head),
+            'parties'        => $this->parties($lines, $party === null),
+            'authorisations' => $this->authorisations($estimate, $versionNo, $party),
             // Only what was sent can be verified: a draft was never issued,
             // nor was a revision cancelled before it was sent.
             'verify_url'     => $version || (! $isDraft && self::sentBeforeVersions($estimate))
-                ? self::verifyUrl($estimate, $versionNo) : null,
+                ? self::verifyUrl($estimate, $versionNo, $party) : null,
         ];
     }
 
-    /** The QR code's link: it checks the version it is printed on. */
-    public static function verifyUrl(Estimate $estimate, int $versionNo): string
+    /** The QR code's link: it checks the version, and the customer's copy, it is printed on. */
+    public static function verifyUrl(Estimate $estimate, int $versionNo, ?int $party = null): string
     {
-        return URL::signedRoute('documents.verify', ['type' => 'estimate', 'id' => $estimate->id, 'version' => $versionNo]);
+        return URL::signedRoute('documents.verify', array_filter([
+            'type' => 'estimate', 'id' => $estimate->id, 'version' => $versionNo, 'party' => $party,
+        ], fn ($v) => $v !== null));
     }
 
     /** Sent before versions were kept: its current version is the one that was sent. */
@@ -170,13 +190,13 @@ class EstimateDocument
 
     // ── Lines ───────────────────────────────────────────────────────────────
 
-    private function lines(Estimate $estimate, array $lines, int $versionNo, bool $isCurrent): Collection
+    private function lines(Estimate $estimate, array $lines, array $head, int $versionNo, bool $isCurrent): Collection
     {
         $live    = $isCurrent ? $estimate->lineItems()->pluck('approval_status', 'id') : collect();
         $actions = $estimate->approvalActions()->where('version_no', $versionNo)
             ->whereNotNull('estimate_line_item_id')->orderBy('id')->get()->keyBy('estimate_line_item_id');
 
-        return collect($lines)->values()->map(function (array $line, int $i) use ($estimate, $live, $actions, $isCurrent) {
+        return collect($lines)->values()->map(function (array $line, int $i) use ($estimate, $head, $live, $actions, $isCurrent) {
             $action   = $actions->get($line['id']);
             $decision = $isCurrent ? ($live[$line['id']] ?? 'pending')
                 : ($action ? str_replace('line_', '', $action->action) : 'pending');
@@ -192,6 +212,11 @@ class EstimateDocument
             return [
                 'id'             => $line['id'],
                 'no'             => $i + 1,
+                // As EstimateLineItem::partyKey(), from what was sent.
+                'party'          => ! empty($line['is_yard_cost']) ? Estimate::YARD
+                    : (int) ($line['bill_to_customer_id'] ?? $head['customer_id']),
+                'responsibility' => $line['responsibility'] ?? null,
+                'billed_to'      => ! empty($line['is_yard_cost']) ? "The yard's own cost" : ($line['bill_to'] ?? $head['customer']),
                 'location'       => $line['location'] ?? null,
                 'location_label' => $line['location_label'] ?? null,
                 'component'      => $line['component_code']['code'] ?? null,
@@ -217,6 +242,69 @@ class EstimateDocument
                 'decision_note'  => $action?->notes,
             ];
         });
+    }
+
+    // ── One customer's copy ─────────────────────────────────────────────────
+
+    /** @return array{0: Collection, 1: array} their lines, numbered from 1, and a header with their name and totals */
+    private function only(int $party, Collection $lines, array $head, ?array $payer): array
+    {
+        $own = $lines->where('party', $party)->values()
+            ->map(fn (array $line, int $i) => ['no' => $i + 1] + array_diff_key($line, ['billed_to' => 1]));
+
+        if ($payer || $party !== (int) $head['customer_id']) {
+            $head = [
+                'customer' => $payer['name'] ?? null, 'contact' => $payer['contact'] ?? null,
+                'customer_email' => $payer['email'] ?? null,
+            ] + $head;
+        }
+        // All of it is theirs: keep the estimate's own totals (older estimates
+        // kept their tax only there).
+        if ($own->count() < $lines->count()) {
+            $sum = fn (string $key) => round($own->sum($key), 2);
+            [$net, $sscl, $vat] = [$sum('amount'), $sum('sscl'), $sum('vat')];
+            $head = [
+                'subtotal' => $net, 'sscl_amount' => $sscl, 'vat_amount' => $vat,
+                'tax_amount' => round($sscl + $vat, 2), 'grand_total' => round($net + $sscl + $vat, 2),
+            ] + $head;
+        }
+
+        return [$own, $head];
+    }
+
+    private function partyStatus(string $status, Collection $lines): string
+    {
+        if ($lines->isEmpty() || in_array($status, ['draft', 'cancelled', 'completed', 'replaced'], true)) {
+            return $status;
+        }
+        $own = EstimateApprovalService::statusOf($lines->pluck('decision'));
+
+        return $own === 'under_review' && $status === 'sent' ? 'sent' : $own;
+    }
+
+    /** IICL's summary by responsible party. Who is billed is shown to staff only. */
+    private function parties(Collection $lines, bool $forStaff): array
+    {
+        return $lines->filter(fn ($line) => $line['responsibility'])
+            ->groupBy(fn ($line) => $line['responsibility']['code'])
+            ->map(fn (Collection $group) => $group->first()['responsibility'] + [
+                'hours'    => round($group->sum('hours'), 2),
+                'labour'   => round($group->sum('labour'), 2),
+                'material' => round($group->sum('material') + $group->sum('other'), 2),
+                'tax'      => round($group->sum('sscl') + $group->sum('vat'), 2),
+                'total'    => round($group->sum('amount') + $group->sum('sscl') + $group->sum('vat'), 2),
+            ] + ($forStaff ? ['billed_to' => $group->first()['billed_to'], 'party' => $group->first()['party']] : []))
+            ->values()->all();
+    }
+
+    private function authorisations(Estimate $estimate, int $versionNo, ?int $party): array
+    {
+        return $estimate->authorisations()->with('customer')->where('version_no', $versionNo)
+            ->when($party !== null, fn ($q) => $q->where('customer_id', $party))->get()
+            ->map(fn ($a) => [
+                'number' => $a->number, 'amount' => (float) $a->amount, 'currency' => $a->currency,
+                'on' => $a->authorised_on, 'by' => $a->authorised_by,
+            ] + ($party === null ? ['customer' => $a->customer?->name] : []))->all();
     }
 
     // ── Totals ──────────────────────────────────────────────────────────────

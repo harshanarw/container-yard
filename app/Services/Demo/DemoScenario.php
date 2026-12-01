@@ -622,8 +622,9 @@ final class DemoScenario
         $categories = \App\Models\RepairCategory::pluck('id', 'name');
         $fields = ['damage_id', 'location_cedex', 'location_code_id', 'component_code_id', 'damage_code_id', 'repair_code_id',
                    'component', 'repeats', 'size', 'measure_unit', 'charge_code_id', 'tax_code_id', 'repair_category_id',
-                   'wash_scope', 'wash_type'];
-        $lines = collect($import['lines'] ?? [])->map(function ($l) use ($fields, $categories, $b) {
+                   'wash_scope', 'wash_type', 'responsibility_code_id'];
+        $user = \App\Models\MrCode::where('type', 'responsibility')->where('code', 'U')->value('id');
+        $lines = collect($import['lines'] ?? [])->map(function ($l) use ($fields, $categories, $b, $user) {
             $line = array_filter(array_intersect_key($l, array_flip($fields)), fn ($v) => $v !== null);
             // The form sends a face alone in the location field.
             if (empty($line['location_cedex']) && ! empty($l['location'])) {
@@ -631,6 +632,7 @@ final class DemoScenario
             }
             // As the estimator would: a category where the mappings have none,
             // and a price by hand where the tariff has none.
+            $line['responsibility_code_id'] ??= $user;
             $line['repair_category_id'] ??= $categories[$b['reefer'] ? 'Mechanical' : 'Structural'] ?? $categories->first();
             if ($l['price_source'] === 'none') {
                 $line += ['price_typed' => 1, 'std_labor_hours' => 1, 'labor_rate' => 3.5, 'material_amount' => 10];

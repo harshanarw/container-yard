@@ -36,6 +36,8 @@
         'returned'           => ['label' => 'Returned for amendment','icon' => 'bi-arrow-return-left','color' => 'dark'],
     ];
     $canSend = $can['send'];
+    // One party: its decision is the estimate's. More: each is recorded on its own.
+    $single = count($parties) === 1;
     $isResend = $estimate->status !== 'draft';
 @endphp
 
@@ -77,7 +79,7 @@
         </a>
         @endif
         @can('estimates.approve')
-        @if(in_array($estimate->status, \App\Models\Estimate::WITH_CUSTOMER_STATUSES, true))
+        @if($single && in_array($estimate->status, \App\Models\Estimate::WITH_CUSTOMER_STATUSES, true))
         <form method="POST" action="{{ route('estimates.approve', $estimate) }}" class="d-inline">
             @csrf @method('PATCH')
             <button type="submit" class="btn btn-success btn-sm"
@@ -368,6 +370,7 @@
                     <i class="bi bi-file-earmark-check text-success flex-shrink-0" style="font-size:1.4rem;"></i>
                     <div class="flex-grow-1 min-w-0 small">
                         <div class="fw-semibold text-truncate">{{ $doc->original_name }}</div>
+                        @if(! $single)<div class="text-muted">{{ $doc->customer?->name ?? $estimate->customer?->name }}</div>@endif
                         <div class="text-muted" style="font-size:.72rem;">
                             Uploaded {{ $doc->created_at->format('d M Y H:i') }}
                             @if($doc->uploadedBy) &nbsp;·&nbsp; {{ $doc->uploadedBy->name }} @endif
@@ -392,23 +395,19 @@
     <!-- Right Column -->
     <div class="col-lg-4">
 
-        <!-- Send to Owner -->
+        {{-- With several parties, what each has decided comes first. --}}
+        @includeWhen(! $single, 'estimates._parties')
+
+        <!-- Send to Customers -->
         @can('estimates.edit')
         @if($canSend)
         @php
-            // Auto-populate To Email: last sent → first saved TO contact → customer primary email
-            $savedEstimateToEmail = $estimate->customer_id
-                ? \App\Models\CustomerEmailContact::forCustomerCategory($estimate->customer_id, 'estimate')
-                    ->where('address_type', 'to')->first()?->email
-                : null;
-            $defaultSendToEmail = old('send_to_email',
-                $estimate->send_to_email ?? $savedEstimateToEmail ?? $estimate->customer?->email
-            );
+            $customers = array_values(array_filter($parties, fn ($p) => $p['key'] !== \App\Models\Estimate::YARD));
         @endphp
         <div class="card content-card mb-3 {{ $isResend ? 'border-warning' : 'border-primary' }}">
             <div class="card-header {{ $isResend ? 'bg-warning-subtle' : 'bg-primary-subtle' }}">
                 <i class="bi bi-send me-2 text-primary"></i>
-                {{ $isResend ? 'Send the Link Again' : 'Send to Owner' }}
+                {{ $isResend ? 'Send the Link Again' : 'Send to ' . Str::plural('Customer', max(1, count($customers))) }}
             </div>
             <div class="card-body">
                 <form method="POST" action="{{ route('estimates.send', $estimate) }}">
@@ -416,24 +415,37 @@
                     @if($isResend)
                     <p class="small text-muted">This is the same version with a new link. Any decisions already made are kept. To change the estimate, use Revise.</p>
                     @endif
-                    <div class="mb-3">
-                        <label class="form-label fw-semibold small">To (Recipients) <span class="text-danger">*</span></label>
-                        <textarea name="send_to_email" class="form-control form-control-sm" rows="2"
-                                  placeholder="owner@example.com&#10;another@example.com" required maxlength="255"
-                                  style="resize:vertical;">{{ old('send_to_email', $defaultSendToEmail) }}</textarea>
-                        <div class="form-text">The first address receives the portal approval link. Separate multiple addresses with a comma, semicolon, or new line.</div>
+                    @foreach($customers as $party)
+                    @php
+                        $isMain = $party['key'] === (int) $estimate->customer_id;
+                        $toName = $isMain ? 'send_to_email' : "recipients[{$party['key']}][to]";
+                        $ccName = $isMain ? 'send_cc_email' : "recipients[{$party['key']}][cc]";
+                        $toOld  = $isMain ? 'send_to_email' : "recipients.{$party['key']}.to";
+                        $ccOld  = $isMain ? 'send_cc_email' : "recipients.{$party['key']}.cc";
+                        // Sending again: only to customers still deciding, unless an address is typed.
+                        $address = ! $isResend || $party['pending'] > 0 ? $party['email'] : '';
+                    @endphp
+                    <fieldset class="mb-3 {{ count($customers) > 1 ? 'border rounded p-2' : '' }}">
+                        @if(count($customers) > 1)<legend class="fs-6 fw-semibold mb-1">{{ $party['name'] }}</legend>@endif
+                        <label class="form-label fw-semibold small mb-1" for="to{{ $party['key'] }}">To @if(count($customers) === 1)<span class="text-danger">*</span>@endif</label>
+                        <textarea name="{{ $toName }}" id="to{{ $party['key'] }}" class="form-control form-control-sm mail-to" rows="2" maxlength="255"
+                                  @required(count($customers) === 1)>{{ old($toOld, $address) }}</textarea>
+                        <label class="form-label fw-semibold small mt-2 mb-1" for="cc{{ $party['key'] }}">CC <span class="text-muted fw-normal">(optional)</span></label>
+                        <textarea name="{{ $ccName }}" id="cc{{ $party['key'] }}" class="form-control form-control-sm" rows="1" maxlength="255">{{ old($ccOld, $isMain ? $estimate->send_cc_email : '') }}</textarea>
+                    </fieldset>
+                    @endforeach
+                    @if($customers)
+                    <div class="form-text mb-3">
+                        Separate addresses with a comma, semicolon or new line. Saved contacts of each customer are copied in on their own e-mail only.
+                        @if(count($customers) > 1) Leave a customer blank to share their link yourself. @endif
                     </div>
+                    @else
+                    <p class="small text-muted">No customer is billed, so there is nobody to e-mail. Use <strong>Mark as Sent</strong>.</p>
+                    @endif
                     <div class="mb-3">
-                        <label class="form-label fw-semibold small">Additional CC <span class="text-muted fw-normal">(optional, one-off)</span></label>
-                        <textarea name="send_cc_email" class="form-control form-control-sm" rows="2"
-                                  placeholder="cc@example.com&#10;another@example.com"
-                                  style="resize:vertical;">{{ old('send_cc_email', $estimate->send_cc_email) }}</textarea>
-                        <div class="form-text">Saved CC contacts are added automatically. Separate multiple with comma, semicolon, or new line.</div>
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label fw-semibold small">Custom Message</label>
+                        <label class="form-label fw-semibold small">Custom Message{{ count($customers) > 1 ? ' (to every customer)' : '' }}</label>
                         <textarea name="email_message" class="form-control form-control-sm" rows="3"
-                                  placeholder="Optional message to the owner…">{{ old('email_message', $estimate->email_message) }}</textarea>
+                                  placeholder="Optional message">{{ old('email_message', $estimate->email_message) }}</textarea>
                     </div>
                     <div class="mb-3">
                         <label class="form-label fw-semibold small">Portal Link Expiry (days)</label>
@@ -449,15 +461,15 @@
                         </div>
                     </div>
                     @endif
-                    <button type="submit" class="btn btn-{{ $isResend ? 'warning' : 'primary' }} btn-sm w-100" @disabled($problems)>
+                    <button type="submit" class="btn btn-{{ $isResend ? 'warning' : 'primary' }} btn-sm w-100" @disabled($problems || ! $customers)>
                         <i class="bi bi-send me-1"></i>
-                        {{ $isResend ? 'Send the Link Again' : 'Send Estimate to Owner' }}
+                        {{ $isResend ? 'Send the Link Again' : 'Send Estimate' }}
                     </button>
                     @unless($isResend)
                     {{-- No e-mail: the To address is not needed for this button. --}}
                     <button type="submit" name="without_email" value="1" class="btn btn-outline-secondary btn-sm w-100 mt-2" @disabled($problems)
-                            onclick="this.form.elements.send_to_email.required = false"
-                            title="Marks the estimate as sent. You then copy the portal link below and share it yourself.">
+                            onclick="this.form.querySelectorAll('.mail-to').forEach(el => { el.required = false; })"
+                            title="Marks the estimate as sent. You then copy each customer's link below and share it yourself.">
                         <i class="bi bi-link-45deg me-1"></i>Mark as Sent (no e-mail)
                     </button>
                     @endunless
@@ -466,96 +478,21 @@
 
                 {{-- Inline customer recipient shortcut (Phase 4) --}}
                 <div class="mt-3">
+                    @foreach($customers as $party)
                     @include('partials._customer-contacts-inline', [
-                        'customer'        => $estimate->customer,
+                        'customer'        => \App\Models\Customer::find($party['key']),
                         'category'        => 'estimate',
-                        'title'           => 'Saved Estimate Recipients',
-                        'showPortalHint'  => true,
+                        'title'           => count($customers) > 1 ? $party['name'] : 'Saved Estimate Recipients',
+                        'showPortalHint'  => $loop->first,
                     ])
+                    @endforeach
                 </div>
             </div>
         </div>
         @endif
         @endcan
 
-        <!-- Portal Token Status -->
-        @if($activeToken)
-        <div class="card content-card mb-3">
-            <div class="card-header">
-                <i class="bi bi-link-45deg me-2 text-success"></i>Active Portal Link
-            </div>
-            <div class="card-body small">
-                <div class="mb-2">
-                    <div class="text-muted">Sent to</div>
-                    <div class="fw-semibold">{{ $activeToken->email }}</div>
-                </div>
-                <div class="mb-2">
-                    <div class="text-muted">Created</div>
-                    <div>{{ $activeToken->created_at->format('d M Y H:i') }}</div>
-                </div>
-                @if($activeToken->first_accessed_at)
-                <div class="mb-2">
-                    <div class="text-muted">First accessed</div>
-                    <div class="text-success">{{ $activeToken->first_accessed_at->format('d M Y H:i') }}</div>
-                </div>
-                @else
-                <div class="mb-2 text-warning">
-                    <i class="bi bi-clock me-1"></i>Not yet accessed
-                </div>
-                @endif
-                @if($activeToken->expires_at)
-                <div class="mb-2">
-                    <div class="text-muted">Expires</div>
-                    <div class="{{ $activeToken->expires_at->isPast() ? 'text-danger' : '' }}">
-                        {{ $activeToken->expires_at->format('d M Y H:i') }}
-                        @if($activeToken->expires_at->isFuture())
-                            <span class="text-muted">({{ $activeToken->expires_at->diffForHumans() }})</span>
-                        @else
-                            <span class="badge bg-danger">Expired</span>
-                        @endif
-                    </div>
-                </div>
-                @endif
-                @can('estimates.edit')
-                <div class="d-flex gap-2 mt-3">
-                    @if(in_array($estimate->status, \App\Models\Estimate::WITH_CUSTOMER_STATUSES, true))
-                    <form method="POST" action="{{ route('estimates.send-reminder', $estimate) }}" class="flex-grow-1">
-                        @csrf
-                        <button type="submit" class="btn btn-outline-info btn-sm w-100">
-                            <i class="bi bi-bell me-1"></i>Send Reminder
-                        </button>
-                    </form>
-                    @endif
-                    <form method="POST" action="{{ route('estimates.revoke-token', $estimate) }}">
-                        @csrf @method('PATCH')
-                        <button type="submit" class="btn btn-outline-danger btn-sm"
-                                data-confirm="Revoke this portal link? The owner will no longer be able to access via this link."
-                                data-confirm-title="Revoke Portal Link"
-                                data-confirm-class="btn-danger"
-                                data-confirm-label="Revoke">
-                            <i class="bi bi-shield-x"></i>
-                        </button>
-                    </form>
-                </div>
-                @endcan
-                @if($estimate->status === 'draft')
-                <div class="text-muted small mt-2"><i class="bi bi-info-circle me-1"></i>The customer sees the estimate here once it is sent. Until then the link only says it is not ready.</div>
-                @endif
-                <div class="mt-2">
-                    <div class="text-muted small mb-1">Portal URL</div>
-                    <div class="input-group input-group-sm">
-                        <input type="text" class="form-control form-control-sm font-monospace"
-                               value="{{ url('/portal/estimate/' . $activeToken->token) }}"
-                               id="portalUrl" readonly>
-                        <button class="btn btn-outline-secondary btn-sm" type="button"
-                                onclick="navigator.clipboard.writeText(document.getElementById('portalUrl').value);this.innerHTML='<i class=\'bi bi-check\'></i>'">
-                            <i class="bi bi-clipboard"></i>
-                        </button>
-                    </div>
-                </div>
-            </div>
-        </div>
-        @endif
+        @includeWhen($single, 'estimates._parties')
 
         <!-- Audit Trail -->
         <div class="card content-card mb-3">
@@ -592,9 +529,9 @@
                             <i class="bi bi-send-fill text-info mt-1" style="font-size:.8rem;"></i>
                             <div>
                                 <div class="fw-semibold">Sent</div>
-                                @if($estimate->send_to_email)
-                                <div class="text-muted">To: {{ $estimate->send_to_email }}</div>
-                                @endif
+                                {{-- Who it went to, from the version: the estimate's own address may never have been used. --}}
+                                @php $sentVersion = $estimate->versions->firstWhere('version_no', $estimate->version_no); @endphp
+                                <div class="text-muted">{{ $sentVersion && ! $sentVersion->sent_to ? 'Link shared without an e-mail' : 'To: ' . ($sentVersion?->sent_to ?? $estimate->send_to_email ?? '-') }}</div>
                                 @if(($estimate->version_no ?? 1) > 1)
                                 <div class="text-muted">Version v{{ $estimate->version_no }}</div>
                                 @endif
@@ -710,9 +647,61 @@
 @endcan
 @endforeach
 
+{{-- One party's decision, when the estimate has more than one --}}
+@can('estimates.approve')
+@if(! $single && in_array($estimate->status, \App\Models\Estimate::WITH_CUSTOMER_STATUSES, true))
+<div class="modal fade" id="partyDecideModal" tabindex="-1" aria-labelledby="partyDecideTitle">
+    <div class="modal-dialog">
+        <form method="POST" id="partyDecideForm" class="modal-content">
+            @csrf @method('PATCH')
+            <input type="hidden" name="party" id="partyDecideKey">
+            <div class="modal-header">
+                <h5 class="modal-title" id="partyDecideTitle"></h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p class="small text-muted" id="partyDecideText"></p>
+                <div id="partyNumberWrap">
+                    <label class="form-label fw-semibold" for="partyNumber">Authorisation or PO number <span class="text-muted fw-normal">(optional)</span></label>
+                    <input type="text" name="authorisation_number" id="partyNumber" class="form-control" maxlength="35">
+                </div>
+                <div id="partyReasonWrap">
+                    <label class="form-label fw-semibold" for="partyReason">Reason <span class="text-danger">*</span></label>
+                    <textarea name="rejected_reason" id="partyReason" class="form-control" rows="3" maxlength="500"></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                <button type="submit" class="btn" id="partyDecideSubmit"></button>
+            </div>
+        </form>
+    </div>
+</div>
+@push('scripts')
+<script>
+document.getElementById('partyDecideModal').addEventListener('show.bs.modal', e => {
+    const d = e.relatedTarget.dataset, $ = id => document.getElementById(id), approve = d.kind === 'approve';
+    $('partyDecideForm').action = approve ? @json(route('estimates.approve', $estimate)) : @json(route('estimates.reject', $estimate));
+    $('partyDecideKey').value = d.party;
+    $('partyDecideTitle').textContent = (approve ? 'Approve: ' : 'Reject: ') + d.name;
+    $('partyDecideText').textContent = approve
+        ? `Approves the ${d.pending} undecided line(s) of this party only. Lines already rejected or sent back stay out.`
+        : 'Rejects every line of this party, including any already approved. Other parties are not affected.';
+    $('partyNumberWrap').classList.toggle('d-none', !approve || d.party === '0');
+    $('partyReasonWrap').classList.toggle('d-none', approve);
+    $('partyReason').required = !approve;
+    $('partyNumber').value = $('partyReason').value = '';
+    $('partyDecideSubmit').textContent = approve ? 'Approve' : 'Reject';
+    $('partyDecideSubmit').className = 'btn ' + (approve ? 'btn-success' : 'btn-danger');
+});
+</script>
+@endpush
+@endif
+@endcan
+
 {{-- Reject Modal --}}
 @can('estimates.approve')
-@if(in_array($estimate->status, \App\Models\Estimate::WITH_CUSTOMER_STATUSES, true))
+@if($single && in_array($estimate->status, \App\Models\Estimate::WITH_CUSTOMER_STATUSES, true))
 <div class="modal fade" id="rejectModal" tabindex="-1">
     <div class="modal-dialog">
         <div class="modal-content">

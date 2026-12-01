@@ -11,22 +11,28 @@ use App\Models\Container;
 use App\Models\Customer;
 use App\Models\Damage;
 use App\Models\Estimate;
+use App\Models\EstimateAuthorisation;
 use App\Models\EstimateLineItem;
 use App\Models\EstimateVersion;
 use App\Models\ExchangeRate;
+use App\Models\MrCode;
 use App\Models\PortalToken;
 use App\Models\RepairCategory;
 use App\Models\Survey;
 use App\Models\TaxCode;
 use App\Models\WashingTariff;
+use App\Models\CustomerEmailContact;
+use App\Services\AuditService;
 use App\Services\CurrencyService;
 use App\Services\EstimateApprovalService;
 use App\Services\EstimateDocument;
 use App\Services\EstimateDraftService;
 use App\Services\EstimateLifecycleService;
 use App\Services\EstimateMailService;
+use App\Services\EstimateParties;
 use App\Services\EstimatePricing;
 use App\Services\ExternalRecipientResolver;
+use App\Services\InternalPartyService;
 use App\Services\MrCodes\MrCodeCatalog;
 use App\Services\MrTariffMatcher;
 use App\Services\NotificationService;
@@ -55,7 +61,7 @@ class EstimateController extends Controller
         $this->middleware('can:estimates.create')->only(['create', 'store']);
         $this->middleware('can:estimates.edit')->only(['edit', 'update', 'send', 'revise', 'sendReminder', 'revokeToken']);
         $this->middleware('can:estimates.delete')->only(['destroy', 'cancel']);
-        $this->middleware('can:estimates.approve')->only(['approve', 'reject']);
+        $this->middleware('can:estimates.approve')->only(['approve', 'reject', 'updateAuthorisation']);
     }
 
     public function index(Request $request)
@@ -107,7 +113,9 @@ class EstimateController extends Controller
         $estimate = $drafts->save(null, $request->validated());
 
         // The customer's link exists from the start; it opens once the estimate is sent.
-        $this->ensurePortalToken($estimate);
+        foreach ($estimate->payerIds() as $customerId) {
+            $this->ensurePortalToken($estimate, $customerId);
+        }
 
         return $this->toEstimate($request, $estimate, 'success', "Estimate {$estimate->estimate_no} created successfully.");
     }
@@ -176,6 +184,14 @@ class EstimateController extends Controller
             'chargeCodes' => ChargeCode::where('is_active', true)->whereIn('category', ['repair', 'labour'])
                 ->orderBy('sort_order')->orderBy('code')->get(['id', 'code', 'description', 'tax_code_id']),
             'taxCodes'    => TaxCode::where('is_active', true)->orderBy('sort_order')->get(['id', 'code', 'tax1_rate', 'tax2_rate']),
+            'responsibilities' => MrCode::ofType(MrCode::TYPE_RESPONSIBILITY)
+                ->where(fn ($q) => $q->where('is_active', true)->orWhereIn('id', array_filter(array_column($rows, 'responsibility_code_id'))))
+                ->orderBy('sort_order')->get(['id', 'code', 'name']),
+            'payers'      => Customer::selectable()->where(fn ($q) => $q->where('status', 'active')
+                    ->orWhereIn('id', $estimate?->payerIds() ?? []))
+                ->orderBy('name')->get()->reject(fn ($c) => InternalPartyService::isInternal($c))
+                ->map->only(['id', 'name'])->values(),
+            'chosenPayers' => old('parties') !== null ? (array) old('parties') : app(EstimateParties::class)->chosenOn($estimate),
             'categories'  => RepairCategory::active()->orderBy('sort_order')->get(['id', 'name']),
         ]);
     }
@@ -212,11 +228,15 @@ class EstimateController extends Controller
     // ── What the form asks for ──────────────────────────────────────────────
 
     /** Price the lines on the screen. Nothing is saved; the save prices them again. */
-    public function price(Request $request, EstimateDraftService $drafts, EstimatePricing $pricing)
+    public function price(Request $request, EstimateDraftService $drafts, EstimatePricing $pricing, EstimateParties $parties)
     {
         $request->validate([
             'container_id'   => ['required', 'exists:containers,id'],
             'customer_id'    => ['nullable', 'exists:customers,id'],
+            'survey_id'      => ['nullable', 'exists:surveys,id'],
+            'estimate_id'    => ['nullable', 'exists:estimates,id'],
+            'parties'        => ['nullable', 'array', 'max:50'],
+            'parties.*'      => ['nullable', 'integer'],
             'estimate_date'  => ['required', 'date'],
             'currency'       => ['required', 'in:' . implode(',', self::CURRENCIES)],
             'exchange_rate'  => ['nullable', 'numeric'],
@@ -228,9 +248,17 @@ class EstimateController extends Controller
 
         $container = Container::with('equipmentType')->findOrFail($request->container_id);
         $basis     = $drafts->basis($container, $request->integer('customer_id') ?: null, $request->all());
-        $priced    = $pricing->price($basis, CedexLocationInput::tidy(array_values($request->input('line_items'))));
+        $estimate  = Estimate::find($request->estimate_id);
+        $proposals = $drafts->proposals($estimate, $estimate?->survey ?? Survey::find($request->survey_id),
+            $container, Customer::find($request->customer_id), $basis->date);
+        $rows   = $parties->assign(CedexLocationInput::tidy(array_values($request->input('line_items'))),
+            (array) $request->input('parties', []) + $parties->chosenOn($estimate), $proposals);
+        $priced = $pricing->price($basis, $rows);
 
-        return response()->json(['lines' => array_map(fn ($line) => $line['attributes'] + $line['meta'], $priced['lines'])] + $priced);
+        return response()->json([
+            'lines'   => array_map(fn ($line) => $line['attributes'] + $line['meta'], $priced['lines']),
+            'parties' => $parties->summary(array_column($priced['lines'], 'attributes'), $proposals, $basis->taxApplicable),
+        ] + $priced);
     }
 
     /** A survey's open damages and washing as lines, with their prices. */
@@ -341,7 +369,7 @@ class EstimateController extends Controller
             'container', 'customer', 'survey', 'yardJob.jobType',
             'createdBy', 'updatedBy', 'approvedBy', 'versions.sentBy',
             'approvalActions.lineItem', 'approvalActions.actionedBy',
-            'documents', 'workOrders.repairCategory', 'workOrders.assignedTo',
+            'documents.customer', 'workOrders.repairCategory', 'workOrders.assignedTo',
         ]);
         $lines = $estimate->orderedLines()->with(EstimateLineItem::SNAPSHOT_RELATIONS)->get()
             ->map(fn ($line) => ['approval_status' => $line->approval_status] + $line->snapshot())->all();
@@ -360,9 +388,38 @@ class EstimateController extends Controller
             'problems' => $estimate->status === 'draft' ? $life->sendProblems($estimate) : [],
             'defaults' => $estimate->status === 'draft' ? $life->defaultsUsed($estimate) : null,
             'hasUnassignedLines' => $estimate->lineItems()->clearedForRepair()->whereDoesntHave('workOrderLine')->exists(),
-            // Shows the customer's link, made on first view for older estimates (unless it was revoked).
-            'activeToken' => $estimate->status === 'cancelled' ? null : $this->ensurePortalToken($estimate),
+            'parties' => $this->partyCards($estimate),
         ]);
+    }
+
+    /**
+     * Each party: what it is billed, what it has decided, its authorisation
+     * and its link (made on first view, unless it was revoked).
+     */
+    private function partyCards(Estimate $estimate): array
+    {
+        $documents = app(EstimateDocument::class);
+        $customers = Customer::whereIn('id', $estimate->payerIds())->get()->keyBy('id');
+        $open      = in_array($estimate->status, Estimate::WITH_CUSTOMER_STATUSES, true);
+
+        return array_map(function (int $party) use ($estimate, $documents, $customers, $open) {
+            $doc      = $documents->build($estimate, null, $party);
+            $customer = $customers->get($party);
+            $contact  = $customer ? CustomerEmailContact::forCustomerCategory($customer->id, 'estimate')
+                ->where('address_type', 'to')->first()?->email : null;
+
+            return [
+                'key'      => $party,
+                'name'     => $party === Estimate::YARD ? "Yard's own cost" : ($customer?->name ?? '-'),
+                'doc'      => $doc,
+                'pending'  => $open ? ($doc['decisions']['counts']['pending'] ?? 0) : 0,
+                'email'    => $party === (int) $estimate->customer_id && $estimate->send_to_email
+                    ? $estimate->send_to_email : ($contact ?? $customer?->email),
+                'token'    => $customer && $estimate->status !== 'cancelled' ? $this->ensurePortalToken($estimate, $party) : null,
+                'authorisation' => $customer ? $estimate->authorisations()->where('version_no', $estimate->version_no)
+                    ->where('customer_id', $party)->first() : null,
+            ];
+        }, $estimate->partyKeys());
     }
 
     /** A version exactly as it was sent, with what was decided about it. */
@@ -376,6 +433,7 @@ class EstimateController extends Controller
             'estimate' => $estimate,
             'version'  => $version,
             'sent'     => $version->content['estimate'],
+            'doc'      => app(EstimateDocument::class)->build($estimate, $version),
             'lines'    => array_map(fn ($line) => [
                 'approval_status' => $decided->has($line['id']) ? str_replace('line_', '', $decided[$line['id']]->action) : null,
             ] + $line, $version->content['lines']),
@@ -422,44 +480,83 @@ class EstimateController extends Controller
     }
 
     /**
-     * Send the draft, or the same version's link again. Without an e-mail, the
-     * estimate is marked as sent and its link is shared another way.
+     * Send the draft, or the same version's link again. Each billed customer
+     * has a link of their own, e-mailed to the addresses given for them. One
+     * left blank (or all, without an e-mail) is shared another way.
      */
     public function send(Request $request, Estimate $estimate, EstimateLifecycleService $life)
     {
         $byEmail = ! $request->boolean('without_email');
         $request->validate([
-            'send_to_email' => [$byEmail ? 'required' : 'nullable', 'string', 'max:255'],
-            'send_cc_email' => ['nullable', 'string', 'max:255'],
-            'email_message' => ['nullable', 'string'],
-            'expiry_days'   => ['nullable', 'integer', 'min:1', 'max:365'],
+            'send_to_email'   => ['nullable', 'string', 'max:255'],
+            'send_cc_email'   => ['nullable', 'string', 'max:255'],
+            'recipients'      => ['nullable', 'array', 'max:50'],
+            'recipients.*'    => ['array'],
+            'recipients.*.to' => ['nullable', 'string', 'max:255'],
+            'recipients.*.cc' => ['nullable', 'string', 'max:255'],
+            'email_message'   => ['nullable', 'string'],
+            'expiry_days'     => ['nullable', 'integer', 'min:1', 'max:365'],
         ]);
 
-        $to = $byEmail ? $this->parseEmails($request->send_to_email) : [];
-        $cc = $byEmail ? $this->parseEmails($request->send_cc_email ?? '') : [];
-        if ($byEmail && ! $to) {
+        $main   = (int) $estimate->customer_id;
+        $payers = $estimate->payerIds();
+        $names  = Customer::whereIn('id', $payers)->pluck('name', 'id');
+        $mail   = [];
+        foreach ($byEmail ? $payers : [] as $id) {
+            $to = $this->parseEmails($id === $main ? $request->send_to_email : $request->input("recipients.{$id}.to"));
+            if ($to) {
+                $mail[$id] = ['to' => $to, 'cc' => $this->parseEmails(
+                    $id === $main ? $request->send_cc_email : $request->input("recipients.{$id}.cc"))];
+            }
+        }
+        if ($byEmail && ! $mail) {
             return back()->withInput()->with('error', 'Please enter at least one valid To email address.');
         }
 
-        $first = $estimate->status === 'draft';
-        $days  = (int) ($request->expiry_days ?? 30);
+        $first  = $estimate->status === 'draft';
+        $days   = (int) ($request->expiry_days ?? 30);
+        $failed = [];
+        $sentTo = implode('; ', array_map(
+            fn ($id, $m) => (count($payers) > 1 ? "{$names[$id]}: " : '') . implode(', ', $m['to']), array_keys($mail), $mail));
 
         try {
             $estimate = $life->send($estimate, [
-                'to'      => $to ? implode(', ', $to) : null,
-                'cc'      => $cc ? implode(', ', $cc) : null,
+                'to'      => isset($mail[$main]) ? implode(', ', $mail[$main]['to']) : null,
+                'cc'      => ! empty($mail[$main]['cc']) ? implode(', ', $mail[$main]['cc']) : null,
                 'message' => $request->email_message,
+                'sent_to' => $sentTo ?: null,
                 'confirm_defaults' => $request->boolean('confirm_defaults'),
-            ], function (Estimate $sent) use ($byEmail, $to, $days, $request) {
-                // Without an e-mail, a link already shared keeps working.
-                if (! $byEmail && $this->activePortalToken($sent)) {
-                    return;
-                }
-                PortalToken::where('tokenable_type', Estimate::class)->where('tokenable_id', $sent->id)
-                    ->whereNull('revoked_at')->update(['revoked_at' => now()]);
-                $token = PortalToken::generate($sent, $to[0] ?? (string) ($sent->customer?->email ?? ''), $days);
-                if ($byEmail) {
-                    SendEstimateEmailJob::dispatchSync($sent, $token, $request->email_message);
+            ], function (Estimate $sent) use ($payers, $mail, $days, $request, $names, &$failed) {
+                // Someone no longer billed keeps no link.
+                $this->portalTokens($sent)->whereNull('revoked_at')
+                    ->where(fn ($q) => $q->whereNotIn('customer_id', $payers)
+                        ->when(! in_array((int) $sent->customer_id, $payers, true), fn ($own) => $own->orWhereNull('customer_id')))
+                    ->update(['revoked_at' => now()]);
+
+                $delivered = false;
+                foreach ($payers as $id) {
+                    if (! isset($mail[$id])) {
+                        // Not e-mailed: a link already shared keeps working.
+                        if (! $this->activePortalToken($sent, $id)) {
+                            PortalToken::generate($sent, (string) Customer::find($id)?->email, $days, $id);
+                        }
+                        continue;
+                    }
+                    $this->portalTokens($sent, $id)->whereNull('revoked_at')->update(['revoked_at' => now()]);
+                    $token = PortalToken::generate($sent, $mail[$id]['to'][0], $days, $id);
+                    try {
+                        SendEstimateEmailJob::dispatchSync($sent, $token, $request->email_message,
+                            array_merge(array_slice($mail[$id]['to'], 1), $mail[$id]['cc']));
+                        $delivered = true;
+                    } catch (\Throwable $e) {
+                        // Once one customer has their e-mail, the estimate is
+                        // sent: taking it back would break their link.
+                        if (! $delivered) {
+                            throw $e;
+                        }
+                        report($e);
+                        $failed[] = $names[$id];
+                    }
                 }
             });
         } catch (EstimateRefused $e) {
@@ -471,52 +568,60 @@ class EstimateController extends Controller
         $version = $estimate->version_no > 1 ? " (v{$estimate->version_no})" : '';
         if (! $byEmail) {
             return back()->with('success', $first
-                ? "Estimate marked as sent{$version}. Copy the portal link and share it with the customer."
+                ? "Estimate marked as sent{$version}. Copy " . (count($payers) > 1 ? "each customer's portal link and share it with them."
+                    : 'the portal link and share it with the customer.')
                 : 'The portal link is ready to copy.');
         }
 
-        $summary = $to[0] . (count($to) > 1 ? ' +' . (count($to) - 1) . ' more' : '');
+        $done    = array_diff_key($mail, array_flip($names->only($payers)->filter(fn ($n) => in_array($n, $failed, true))->keys()->all()));
+        $all     = array_merge(...array_column($done, 'to'));
+        $summary = $all[0] . (count($all) > 1 ? ' +' . (count($all) - 1) . ' more' : '');
         NotificationService::notifyAll(
             'Estimate Sent - ' . $estimate->estimate_no,
-            ($estimate->customer->name ?? 'Unknown') . ' · Sent to ' . $summary . $version,
+            ($names->only(array_keys($done))->implode(', ') ?: 'Unknown') . ' · Sent to ' . $summary . $version,
             'info',
             route('estimates.show', $estimate)
         );
 
-        return back()->with('success', $first ? "Estimate sent to {$summary}{$version}." : "The link was sent again to {$summary}{$version}.");
+        $back = back()->with('success', $first ? "Estimate sent to {$summary}{$version}." : "The link was sent again to {$summary}{$version}.");
+
+        return $failed ? $back->with('error', 'The e-mail could not be sent to ' . implode(', ', $failed)
+            . '. Their link is ready: copy it, or send it again.') : $back;
     }
 
     /**
-     * Ensure an active portal (approval) link exists for the estimate so it shows
-     * on the estimate view straight after saving — no email required. Returns the
-     * active token. Never resurrects a link the operator explicitly revoked: if a
-     * token was created before and is now revoked/expired, we leave it be.
+     * Ensure this customer has a link, so it shows on the estimate straight
+     * after saving, with no e-mail needed. Never makes one again after the
+     * operator revoked it (or it expired).
      */
-    private function ensurePortalToken(Estimate $estimate): ?PortalToken
+    private function ensurePortalToken(Estimate $estimate, int $customerId): ?PortalToken
     {
-        if ($active = $this->activePortalToken($estimate)) {
+        if ($active = $this->activePortalToken($estimate, $customerId)) {
             return $active;
         }
-
-        // A prior token (revoked or expired) means the operator has already
-        // managed the link — don't auto-recreate one behind their back.
-        if (PortalToken::where('tokenable_type', Estimate::class)->where('tokenable_id', $estimate->id)->exists()) {
+        if ($this->portalTokens($estimate, $customerId)->exists()) {
             return null;
         }
 
-        $email = $estimate->customer?->email ?: ($estimate->send_to_email ?: '');
-
-        return PortalToken::generate($estimate, (string) $email, 30);
+        return PortalToken::generate($estimate, (string) Customer::find($customerId)?->email, 30, $customerId);
     }
 
-    private function activePortalToken(Estimate $estimate): ?PortalToken
+    private function activePortalToken(Estimate $estimate, int $customerId): ?PortalToken
     {
-        return PortalToken::where('tokenable_type', Estimate::class)
-            ->where('tokenable_id', $estimate->id)
+        return $this->portalTokens($estimate, $customerId)
             ->whereNull('revoked_at')
             ->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', now()))
             ->latest('id')
             ->first();
+    }
+
+    /** One customer's links. A link from before parties is the estimate's customer's. */
+    private function portalTokens(Estimate $estimate, ?int $customerId = null)
+    {
+        return PortalToken::where('tokenable_type', Estimate::class)
+            ->where('tokenable_id', $estimate->id)
+            ->when($customerId, fn ($q) => $q->where(fn ($own) => $own->where('customer_id', $customerId)
+                ->when($customerId === (int) $estimate->customer_id, fn ($legacy) => $legacy->orWhereNull('customer_id'))));
     }
 
     /**
@@ -561,18 +666,14 @@ class EstimateController extends Controller
         return 'Email could not be sent: ' . rtrim($e->getMessage(), '.') . '. Please check Settings → Email Config.';
     }
 
-    public function sendReminder(Estimate $estimate)
+    public function sendReminder(Request $request, Estimate $estimate)
     {
-        $token = PortalToken::where('tokenable_type', Estimate::class)
-            ->where('tokenable_id', $estimate->id)
-            ->whereNull('revoked_at')
-            ->where(function ($q) {
-                $q->whereNull('expires_at')->orWhere('expires_at', '>', now());
-            })
-            ->latest()
-            ->first();
+        $request->validate(['party' => ['nullable', 'integer']]);
+        $customerId = $request->integer('party') ?: ($estimate->payerIds()[0] ?? 0);
+        $token      = $customerId ? $this->activePortalToken($estimate, $customerId) : null;
 
-        if (! in_array($estimate->status, Estimate::WITH_CUSTOMER_STATUSES, true)) {
+        if (! in_array($estimate->status, Estimate::WITH_CUSTOMER_STATUSES, true)
+            || ! $estimate->lineItems()->forParty($customerId)->where('approval_status', 'pending')->exists()) {
             return back()->with('error', 'A reminder can be sent only while the estimate is waiting for the customer.');
         }
         if (! $token || $token->email === '') {
@@ -582,7 +683,7 @@ class EstimateController extends Controller
         try {
             $recipients = ExternalRecipientResolver::resolve(
                 category: 'estimate',
-                customerId: $estimate->customer_id,
+                customerId: $customerId,
                 primaryTo: $token->email,
             );
 
@@ -599,25 +700,54 @@ class EstimateController extends Controller
         }
     }
 
-    public function revokeToken(Estimate $estimate)
+    public function revokeToken(Request $request, Estimate $estimate)
     {
-        PortalToken::where('tokenable_type', Estimate::class)
-            ->where('tokenable_id', $estimate->id)
+        $request->validate(['party' => ['nullable', 'integer']]);
+        $this->portalTokens($estimate, $request->integer('party') ?: null)
             ->whereNull('revoked_at')
             ->update(['revoked_at' => now()]);
 
-        return back()->with('success', 'Portal link revoked. Owner can no longer access via the old link.');
+        return back()->with('success', 'Portal link revoked. It no longer works.');
+    }
+
+    /**
+     * Whose decision staff are recording. With more than one party it has to
+     * be said: one customer's answer is not another's.
+     */
+    private function decidingParty(Request $request, Estimate $estimate): ?int
+    {
+        $data    = $request->validate(['party' => ['nullable', 'integer', 'min:0']]);
+        $parties = $estimate->partyKeys();
+        $party   = isset($data['party']) ? (int) $data['party'] : null;
+
+        if ($party === null && count($parties) > 1) {
+            throw new EstimateRefused('More than one party decides this estimate. Open it and record each party\'s decision.');
+        }
+        if ($party !== null && ! in_array($party, $parties, true)) {
+            throw new EstimateRefused('That party has no lines on this estimate.');
+        }
+
+        return $party;
     }
 
     /** Staff record the customer's approval: every line still waiting. */
     public function approve(Request $request, Estimate $estimate)
     {
         try {
-            $estimate = app(EstimateApprovalService::class)->approveRemaining($estimate, ['actioned_by' => auth()->id()]);
+            $party    = $this->decidingParty($request, $estimate);
+            $data     = $request->validate([
+                'authorisation_number' => ['nullable', 'string', 'max:35'],
+                'notes'                => ['nullable', 'string', 'max:1000'],
+            ]);
+            $estimate = app(EstimateApprovalService::class)->approveRemaining($estimate, ['actioned_by' => auth()->id()],
+                $data['notes'] ?? null, $party, $data['authorisation_number'] ?? null);
         } catch (EstimateRefused $e) {
             return back()->with('error', $e->getMessage());
         }
 
+        if ($estimate->status === 'under_review') {
+            return back()->with('success', 'Decision recorded. Another party has still to decide.');
+        }
         $partly = $estimate->status === 'partially_approved';
         NotificationService::notifyAll(
             'Estimate ' . ($partly ? 'Partially Approved' : 'Approved') . ' - ' . $estimate->estimate_no,
@@ -639,9 +769,16 @@ class EstimateController extends Controller
 
         try {
             $estimate = app(EstimateApprovalService::class)
-                ->rejectAll($estimate, ['actioned_by' => auth()->id()], $request->rejected_reason);
+                ->rejectAll($estimate, ['actioned_by' => auth()->id()], $request->rejected_reason,
+                    $this->decidingParty($request, $estimate));
         } catch (EstimateRefused $e) {
             return back()->with('error', $e->getMessage());
+        }
+
+        if ($estimate->status !== 'rejected') {
+            return back()->with('success', $estimate->status === 'under_review'
+                ? 'Decision recorded. Another party has still to decide.'
+                : 'Decision recorded. The lines other parties approved can be repaired.');
         }
 
         NotificationService::notifyAll(
@@ -654,11 +791,30 @@ class EstimateController extends Controller
         return back()->with('success', 'Estimate rejected.');
     }
 
-    /** The estimate as it stands, or a version as it was sent. */
-    public function pdf(Estimate $estimate, EstimateDocument $documents, ?int $versionNo = null)
+    /** Their reference, who authorised it and when. The amount follows the approved lines. */
+    public function updateAuthorisation(Request $request, Estimate $estimate, EstimateAuthorisation $authorisation)
+    {
+        abort_unless($authorisation->estimate_id === $estimate->id, 404);
+        $data = $request->validate([
+            'number'        => ['nullable', 'string', 'max:35'],
+            'authorised_by' => ['nullable', 'string', 'max:150'],
+            'authorised_on' => ['required', 'date', 'before_or_equal:today'],
+        ]);
+
+        $old = $authorisation->only(array_keys($data));
+        $authorisation->update($data + ['recorded_by' => auth()->id()]);
+        AuditService::log('updated', 'estimates', "Authorisation changed on estimate {$estimate->estimate_no}"
+            . " for {$authorisation->customer?->name}", $estimate->estimate_no, $estimate, ['old' => $old, 'new' => $data]);
+
+        return back()->with('success', 'Authorisation saved.');
+    }
+
+    /** The estimate as it stands, or a version as it was sent; with ?party=, that party's copy. */
+    public function pdf(Request $request, Estimate $estimate, EstimateDocument $documents, ?int $versionNo = null)
     {
         $version = $versionNo ? $estimate->versions()->where('version_no', $versionNo)->firstOrFail() : null;
-        $doc     = $documents->build($estimate, $version);
+        $doc     = $documents->build($estimate, $version, $request->filled('party') ? $request->integer('party') : null);
+        abort_if($doc['lines'] === [] && $doc['party'] !== null, 404);
 
         return $documents->pdf($doc)->stream($documents->filename($doc));
     }

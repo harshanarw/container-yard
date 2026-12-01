@@ -18,6 +18,10 @@
     const CHARGES = @json($chargeCodes);
     const TAXES = @json($taxCodes);
     const CATEGORIES = @json($categories);
+    const PARTIES = @json($responsibilities);
+    const PAYERS = @json($payers);
+    const CHOSEN = @json((object) $chosenPayers);
+    const DEPOT = 'D';   // EstimateParties::DEPOT
     const ERRORS = @json($errors->keys());
 
     const form  = document.getElementById('estimateForm');
@@ -42,6 +46,8 @@
         currency: $id('estimateCurrency').value,
         exchange_rate: $id('estimateExchangeRate').value,
         tax_applicable: $id('taxApplicable').value,
+        survey_id: form.elements.survey_id.value,
+        estimate_id: ESTIMATE_ID || '',
     });
 
     // USD to the estimate currency; null while a needed rate is missing.
@@ -92,6 +98,7 @@
             <tr class="line-more"><td></td><td colspan="11">
                 <div class="line-extra">
                     <div><label>Description</label><input type="text" name="${n('component')}" class="form-control form-control-sm" maxlength="255" value="${esc(data.component)}" placeholder="From the component"></div>
+                    <div><label>Responsible party</label><select name="${n('responsibility_code_id')}" class="form-select form-select-sm">${options(PARTIES, data.responsibility_code_id, p => `${p.code} - ${p.name}`, '- choose -')}</select></div>
                     <div><label>Charge code</label><select name="${n('charge_code_id')}" class="form-select form-select-sm">${options(CHARGES, data.charge_code_id, c => `${c.code} - ${c.description}`, '- none -')}</select></div>
                     <div class="tax-col"><label>Tax code</label><select name="${n('tax_code_id')}" class="form-select form-select-sm">${options(TAXES, data.tax_code_id, t => `${t.code} (SSCL ${num(t.tax1_rate)}% + VAT ${num(t.tax2_rate)}%)`, '- none -')}</select></div>
                     <div><label>Work category</label><select name="${n('repair_category_id')}" class="form-select form-select-sm">${options(CATEGORIES, data.repair_category_id, c => c.name, 'Automatic')}</select></div>
@@ -203,7 +210,7 @@
             const response = await fetch(URLS.price, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': CSRF },
-                body: JSON.stringify({ ...basis(), line_items: shown.map(rowData) }),
+                body: JSON.stringify({ ...basis(), line_items: shown.map(rowData), parties: chosenPayers() }),
             });
             if (request !== asked) return;
             if (!response.ok) throw new Error((await response.json().catch(() => ({}))).message || 'The server could not price the lines.');
@@ -212,6 +219,7 @@
 
             shown.forEach((line, i) => showPrice(line, result.lines[i]));
             showTotals(result.totals);
+            showParties(result.parties);
             state(!result.tariff ? 'No active M&R tariff for this customer, box size and date.'
                 : result.tariff + (result.default_labour_rate ? ' · the labour rate is a default, not yet agreed' : ''));
             // Defaults just filled in (charge, tax) change the totals.
@@ -286,6 +294,77 @@
         $id('totalVat').textContent = money(t.vat_amount);
         $id('grandTotal').textContent = `${currency} ${money(t.grand_total)}`;
     }
+
+    // ── Who pays ─────────────────────────────────────────────────────────────
+    // One row for each party on the lines. A customer the estimator picks is
+    // sent as chosen; until then the server proposes one (EstimateParties).
+    // A row is kept while its party has no lines, so its customer comes back.
+    const partyRows = $id('partyRows');
+
+    function chosenPayers() {
+        const chosen = { ...CHOSEN };
+        partyRows.querySelectorAll('select[data-party]').forEach(sel => {
+            if (sel.dataset.touched === '1') chosen[sel.dataset.party] = sel.value;
+        });
+        return chosen;
+    }
+
+    function partyRow(party) {
+        let row = partyRows.querySelector(`tr[data-id="${party.id}"]`);
+        if (row) return row;
+        row = document.createElement('tr');
+        row.dataset.id = party.id;
+        row.innerHTML = `
+            <td class="ps-3"><span class="badge bg-light text-dark border font-monospace">${esc(party.code)}</span> ${esc(party.name)}
+                <span class="text-muted party-lines"></span></td>
+            <td>${party.code === DEPOT ? "The yard's own cost: no customer sees it or is billed"
+                : `<select name="parties[${party.id}]" data-party="${party.id}" class="form-select form-select-sm" aria-label="Customer to bill for ${esc(party.name)}">${options(PAYERS, '', p => p.name, '- choose the customer -')}</select>`}
+                <div class="party-why text-muted"></div><div class="party-warning text-warning-emphasis"></div></td>
+            <td class="text-end party-labour"></td><td class="text-end party-material"></td>
+            <td class="text-end party-tax"></td><td class="text-end pe-3 fw-semibold party-total"></td>`;
+        partyRows.appendChild(row);
+        const select = row.querySelector('select');
+        if (select) {
+            $(select).select2({ theme: 'bootstrap-5', width: '100%', allowClear: true, placeholder: '- choose the customer -' });
+            $(select).on('change', () => {
+                if (select.dataset.filling === '1') return;
+                select.dataset.touched = '1';
+                reprice(0);
+            });
+        }
+        return row;
+    }
+
+    function showParties(parties) {
+        partyRows.querySelectorAll('tr').forEach(row => { row.classList.add('d-none'); row.querySelectorAll('select').forEach(s => { s.disabled = true; }); });
+        parties.forEach(party => {
+            const row = partyRow(party), select = row.querySelector('select');
+            row.classList.remove('d-none');
+            partyRows.appendChild(row);
+            if (select) {
+                select.disabled = false;
+                const value = String(party.customer_id ?? '');
+                if (select.value !== value) {
+                    // A customer missing from the list (e.g. no longer active) still shows.
+                    if (value && !select.querySelector(`option[value="${value}"]`)) select.add(new Option(party.customer, value));
+                    select.dataset.filling = '1';
+                    $(select).val(value).trigger('change');
+                    select.dataset.filling = '0';
+                }
+            }
+            row.querySelector('.party-lines').textContent = `(${party.lines} ${party.lines === 1 ? 'line' : 'lines'})`;
+            row.querySelector('.party-why').textContent = party.why ? `Suggested: ${party.why}` : '';
+            row.querySelector('.party-warning').textContent = party.warning || '';
+            ['labour', 'material', 'tax', 'total'].forEach(key => { row.querySelector(`.party-${key}`).textContent = money(party[key]); });
+        });
+        $id('fillParty').classList.toggle('invisible', !lines().some(line => !isBlank(line) && !field(line, 'responsibility_code_id').value));
+    }
+
+    $id('fillPartyBtn').addEventListener('click', () => {
+        lines().filter(line => !isBlank(line) && !field(line, 'responsibility_code_id').value)
+            .forEach(line => { field(line, 'responsibility_code_id').value = $id('fillPartySelect').value; });
+        reprice(0);
+    });
 
     // ── What the estimator changes ───────────────────────────────────────────
     // jQuery, because select2 reports its changes only through it.
@@ -407,7 +486,7 @@
         this.disabled = true;
         msg.classList.remove('alert-danger', 'alert-success');
         try {
-            const found = await getJson(URLS.importLines, { ...basis(), estimate_id: ESTIMATE_ID || '' });
+            const found = await getJson(URLS.importLines, basis());
             const added = addRows(found.lines), same = found.lines.length - added;
             msg.textContent = [
                 added ? `${added} line(s) added.` : 'Nothing new to add.',
@@ -511,7 +590,8 @@
         const shown = lines();
         Object.keys(errors).forEach(key => {
             const [, i, name] = key.match(/^line_items\.(\d+)\.(\w+)$/) || [];
-            const el = name ? shown[i] && field(shown[i], name) : form.elements[key];
+            const payer = key.match(/^parties\.(\d+)$/)?.[1];
+            const el = name ? shown[i] && field(shown[i], name) : form.elements[payer ? `parties[${payer}]` : key];
             el?.classList?.add('is-invalid');
         });
         const box = $id('saveErrors');

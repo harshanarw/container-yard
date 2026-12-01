@@ -42,10 +42,10 @@ class MrCodeCatalogTest extends FeatureTestCase
         }
     }
 
-    public function test_material_and_responsibility_are_unchanged(): void
+    public function test_the_yards_own_materials_and_responsibilities_are_kept(): void
     {
         $this->assertDatabaseHas('mr_codes', ['type' => 'material', 'code' => 'STP']);
-        $this->assertDatabaseHas('mr_codes', ['type' => 'responsibility', 'code' => 'OWN']);
+        $this->assertDatabaseHas('mr_codes', ['type' => 'responsibility', 'code' => 'CRG', 'is_iicl' => false]);
     }
 
     public function test_import_maps_an_iicl_repair_code_to_the_right_estimate_type(): void

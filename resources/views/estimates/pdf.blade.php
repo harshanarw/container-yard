@@ -115,8 +115,9 @@
             <th style="width:5%">Comp.</th>
             <th style="width:5%">Dam.</th>
             <th style="width:5%">Rep.</th>
-            <th style="width:23%">Description</th>
-            <th style="width:15%">Size</th>
+            <th style="width:5%">Party</th>
+            <th style="width:19%">Description</th>
+            <th style="width:14%">Size</th>
             <th class="r" style="width:5%">Hours</th>
             <th class="r" style="width:7%">Rate / h</th>
             <th class="r" style="width:8%">Labour</th>
@@ -132,6 +133,7 @@
             <td class="code">{{ $line['component'] ?? '-' }}</td>
             <td class="code">{{ $line['damage'] ?? '-' }}</td>
             <td class="code">{{ $line['repair'] ?? '-' }}</td>
+            <td class="code">{{ $line['responsibility']['code'] ?? '-' }}</td>
             <td>
                 <strong>{{ $line['description'] }}</strong>
                 @if($line['work'])<div class="small">{{ $line['work'] }}</div>@endif
@@ -163,7 +165,7 @@
             @if($totals['other'] > 0)<tr><td>Other</td><td class="r">{{ $money($totals['other']) }}</td></tr>@endif
         </table>
         @endif
-        <div class="muted" style="margin-top:4px; font-size:7px;">Locations are ISO 9897. Component, damage and repair codes are IICL / CEDEX.</div>
+        <div class="muted" style="margin-top:4px; font-size:7px;">Locations are ISO 9897. Component, damage and repair codes are IICL / CEDEX; party codes are IICL TB 002 (CRG, UNK and N/A are the yard's).</div>
     </td>
     <td>
         <table class="box">
@@ -178,6 +180,32 @@
         </table>
     </td>
 </tr></tbody></table>
+
+@if($doc['parties'])
+<table class="lines sums">
+    <thead><tr>
+        <th>Responsible party</th>
+        @if($doc['party'] === null)<th>Billed to</th>@endif
+        <th class="r" style="width:9%">Hours</th><th class="r" style="width:13%">Labour</th><th class="r" style="width:13%">Material</th>
+        <th class="r" style="width:13%">Tax</th><th class="r" style="width:15%">Total</th>
+    </tr></thead>
+    <tbody>
+        @foreach($doc['parties'] as $party)
+        <tr>
+            <td><span class="code">{{ $party['code'] }}</span> {{ $party['name'] }}</td>
+            @if($doc['party'] === null)<td>{{ $party['billed_to'] }}</td>@endif
+            <td class="r">{{ $party['hours'] > 0 ? $plain($party['hours']) : '-' }}</td>
+            <td class="r">{{ $money($party['labour']) }}</td><td class="r">{{ $money($party['material']) }}</td>
+            <td class="r">{{ $money($party['tax']) }}</td><td class="r"><strong>{{ $money($party['total']) }}</strong></td>
+        </tr>
+        @endforeach
+    </tbody>
+</table>
+@endif
+@foreach($doc['authorisations'] as $auth)
+<div class="text"><h3>Authorisation{{ isset($auth['customer']) ? ' - ' . $auth['customer'] : '' }}</h3>
+    <div>{{ implode(' · ', array_filter([$auth['number'] ? 'No. ' . $auth['number'] : null, $auth['currency'] . ' ' . $money($auth['amount']), $auth['by'], $auth['on']->format('d M Y')])) }}</div></div>
+@endforeach
 
 @if($doc['scope_of_work'])
 <div class="text"><h3>Scope of work</h3><div>{{ $doc['scope_of_work'] }}</div></div>

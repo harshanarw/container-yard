@@ -88,8 +88,10 @@ class RepairInvoiceController extends Controller
         $lineRecords = [];
         $zeroLines   = [];
 
-        // Only lines the customer agreed to, at the amount they agreed to.
-        foreach ($estimate->lineItems()->clearedForRepair()->with('taxCode')->get() as $line) {
+        // Only this customer's lines that they agreed to, at the amount they
+        // agreed to. Other billed customers get their own invoice (R4), and the
+        // yard's own cost is never invoiced.
+        foreach ($estimate->lineItems()->billableTo($estimate->customer_id)->with('taxCode')->get() as $line) {
             if (isset($billedLineIds[$line->id])) {
                 continue; // already billed elsewhere — skip so we never double-bill
             }
@@ -147,7 +149,7 @@ class RepairInvoiceController extends Controller
 
         if (empty($lineRecords)) {
             return back()->withInput()->with('error',
-                'This estimate has no approved line left to bill.');
+                "This estimate has no approved line left to bill to {$estimate->customer?->name}.");
         }
 
         $subtotal   = round($subtotal,   2);

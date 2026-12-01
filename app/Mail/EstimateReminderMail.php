@@ -26,7 +26,8 @@ class EstimateReminderMail extends Mailable
         public PortalToken $portalToken,
     ) {
         $this->company = CompanySetting::current();
-        $this->doc = app(EstimateDocument::class)->build($this->estimate);
+        $this->doc = app(EstimateDocument::class)->build($this->estimate, null,
+            (int) ($this->portalToken->customer_id ?? $this->estimate->customer_id));
     }
 
     public function envelope(): Envelope

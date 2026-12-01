@@ -34,6 +34,10 @@
                         @foreach(['component_code', 'damage_code', 'repair_code'] as $key)
                         <span class="badge bg-light text-dark border font-monospace" title="{{ $line[$key]['name'] ?? '' }}">{{ $line[$key]['code'] ?? '-' }}</span>
                         @endforeach
+                        @if($line['responsibility'] ?? null)
+                        <span class="badge bg-primary-subtle text-primary-emphasis border"
+                              title="{{ $line['responsibility']['name'] }}: {{ ! empty($line['is_yard_cost']) ? "the yard's own cost" : ($line['bill_to'] ?? 'no customer chosen') }}">Party {{ $line['responsibility']['code'] }}</span>
+                        @endif
                         @if($line['wash_scope'])
                         <span class="badge bg-info-subtle text-info border">{{ ucfirst($line['wash_scope']) }} wash</span>
                         @endif

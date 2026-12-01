@@ -41,8 +41,32 @@ class PortalEstimateController extends Controller
             ]));
         }
 
+        // Someone who is no longer billed sees nothing.
+        if ($estimate instanceof Estimate && $estimate->status !== 'draft'
+            && ! in_array($this->party($pt), $estimate->payerIds(), true)) {
+            abort(403, 'This link has expired or is no longer valid.');
+        }
+
         $pt->markAccessed();
         return $pt;
+    }
+
+    /**
+     * Whose link it is. Everything on these pages is limited to this
+     * customer, and it comes only from the link, never from the request. A
+     * link from before parties is the estimate's customer's.
+     */
+    private function party(PortalToken $token): int
+    {
+        return (int) ($token->customer_id ?? $token->tokenable?->customer_id);
+    }
+
+    /** This customer's signed copies: never another's. */
+    private function signedCopies(Estimate $estimate, int $party)
+    {
+        return $estimate->documents()->where('document_type', 'signed_approval')
+            ->where(fn ($q) => $q->where('customer_id', $party)
+                ->when($party === (int) $estimate->customer_id, fn ($own) => $own->orWhereNull('customer_id')));
     }
 
     public function show(string $token)
@@ -55,13 +79,13 @@ class PortalEstimateController extends Controller
         }
 
         return view('portal.estimate.show', [
-            'doc'         => app(EstimateDocument::class)->build($estimate),
+            'doc'         => app(EstimateDocument::class)->build($estimate, null, $this->party($portalToken)),
             'estimate'    => $estimate,
             'portalToken' => $portalToken,
             'company'     => CompanySetting::current(),
             'token'       => $token,
             'photoCount'  => EstimateDocument::photoCount($estimate),
-            'signedDoc'   => $estimate->documents()->where('document_type', 'signed_approval')->latest()->first(),
+            'signedDoc'   => $this->signedCopies($estimate, $this->party($portalToken))->latest('id')->first(),
         ]);
     }
 
@@ -71,6 +95,7 @@ class PortalEstimateController extends Controller
             'approver_name'        => ['required', 'string', 'max:150'],
             'approver_designation' => ['required', 'string', 'max:150'],
             'notes'                => ['nullable', 'string', 'max:1000'],
+            'authorisation_number' => ['nullable', 'string', 'max:35'],
         ]);
 
         $portalToken = $this->resolveToken($token);
@@ -82,14 +107,15 @@ class PortalEstimateController extends Controller
 
         try {
             $estimate = app(EstimateApprovalService::class)
-                ->approveRemaining($estimate, $this->approver($request, $portalToken), $request->notes);
+                ->approveRemaining($estimate, $this->approver($request, $portalToken), $request->notes,
+                    $this->party($portalToken), $request->authorisation_number);
         } catch (EstimateRefused $e) {
             return back()->with('error', $e->getMessage());
         }
 
-        $this->notifyDepot($estimate, $estimate->status, $request->notes);
+        $answer = $this->notifyWhenDecided($estimate, $portalToken, $request->notes);
 
-        return back()->with('success', $estimate->status === 'approved'
+        return back()->with('success', $answer === 'approved'
             ? 'Estimate approved successfully. The depot has been notified.'
             : 'The remaining lines are approved. Lines you rejected or sent back will not be repaired. The depot has been notified.');
     }
@@ -111,12 +137,12 @@ class PortalEstimateController extends Controller
 
         try {
             $estimate = app(EstimateApprovalService::class)
-                ->rejectAll($estimate, $this->approver($request, $portalToken), $request->notes);
+                ->rejectAll($estimate, $this->approver($request, $portalToken), $request->notes, $this->party($portalToken));
         } catch (EstimateRefused $e) {
             return back()->with('error', $e->getMessage());
         }
 
-        $this->notifyDepot($estimate, 'rejected', $request->notes);
+        $this->notifyWhenDecided($estimate, $portalToken, $request->notes);
 
         return back()->with('info', 'Estimate rejected. The depot has been notified.');
     }
@@ -128,28 +154,40 @@ class PortalEstimateController extends Controller
             'approver_name'        => ['required', 'string', 'max:150'],
             'approver_designation' => ['required', 'string', 'max:150'],
             'notes'                => ['nullable', 'string', 'max:1000'],
+            'authorisation_number' => ['nullable', 'string', 'max:35'],
         ]);
 
         $portalToken = $this->resolveToken($token);
         $estimate    = $portalToken->tokenable;
 
-        if (!$estimate || $lineItem->estimate_id !== $estimate->id) {
+        if (!$estimate || $lineItem->estimate_id !== $estimate->id
+            || $lineItem->partyKey() !== $this->party($portalToken)) {
             abort(403);
         }
 
         try {
             $estimate = app(EstimateApprovalService::class)
-                ->decideLine($estimate, $lineItem->id, $request->action, $this->approver($request, $portalToken), $request->notes);
+                ->decideLine($estimate, $lineItem->id, $request->action, $this->approver($request, $portalToken), $request->notes,
+                    $this->party($portalToken), $request->authorisation_number);
         } catch (EstimateRefused $e) {
             return back()->with('error', $e->getMessage());
         }
 
-        // Tell the depot once, when the last line is decided.
-        if ($estimate->status !== 'under_review') {
-            $this->notifyDepot($estimate, $estimate->status, $request->notes);
-        }
+        $this->notifyWhenDecided($estimate, $portalToken, $request->notes);
 
         return back()->with('success', 'Line item ' . $request->action . '.');
+    }
+
+    /** Tell the depot once, when this customer has decided their last line. @return string their answer */
+    private function notifyWhenDecided(Estimate $estimate, PortalToken $portalToken, ?string $notes): string
+    {
+        $party  = $this->party($portalToken);
+        $answer = EstimateApprovalService::statusOf($estimate->lineItems()->forParty($party)->pluck('approval_status'));
+        if ($answer !== 'under_review') {
+            $this->notifyDepot($estimate, $answer, $notes, $party);
+        }
+
+        return $answer;
     }
 
     /** Who decided, kept with each decision as evidence. */
@@ -174,7 +212,7 @@ class PortalEstimateController extends Controller
         }
 
         $documents = app(EstimateDocument::class);
-        $doc       = $documents->build($estimate);
+        $doc       = $documents->build($estimate, null, $this->party($portalToken));
 
         return $documents->pdf($doc)->stream($documents->filename($doc));
     }
@@ -189,11 +227,12 @@ class PortalEstimateController extends Controller
         }
 
         return view('portal.estimate.approval-form', [
-            'doc'     => app(EstimateDocument::class)->build($estimate),
+            'doc'     => app(EstimateDocument::class)->build($estimate, null, $this->party($portalToken)),
             'company' => CompanySetting::current(),
             'backUrl' => route('portal.estimate.show', $token),
-            // Who last decided on this version, to fill in the signature block.
+            // Who last decided this customer's lines, to fill in the signature block.
             'latestApprover' => $estimate->approvalActions()->where('version_no', $estimate->version_no)
+                ->whereIn('estimate_line_item_id', $estimate->lineItems()->forParty($this->party($portalToken))->select('id'))
                 ->whereNotNull('approver_name')->latest('id')->first(),
         ]);
     }
@@ -211,10 +250,9 @@ class PortalEstimateController extends Controller
             abort(404, 'Estimate not found.');
         }
 
-        // Remove any previous signed approval document for this estimate
-        $existing = $estimate->documents()
-            ->where('document_type', 'signed_approval')
-            ->get();
+        // A new copy replaces this customer's own, never another's.
+        $party    = $this->party($portalToken);
+        $existing = $this->signedCopies($estimate, $party)->get();
         foreach ($existing as $doc) {
             Documents::delete($doc);
         }
@@ -224,6 +262,7 @@ class PortalEstimateController extends Controller
             $request->file('signed_document'),
             'estimates/signed-approvals/' . $estimate->id,
             [
+                'customer_id'   => $party,
                 'document_type' => 'signed_approval',
                 'label'         => 'Signed Approval - ' . $estimate->estimate_no,
             ]
@@ -238,12 +277,7 @@ class PortalEstimateController extends Controller
         $estimate    = $portalToken->tokenable;
 
         abort_unless($estimate, 404);
-        abort_unless(
-            $document->documentable_type === \App\Models\Estimate::class
-            && $document->documentable_id === $estimate->id
-            && $document->document_type   === 'signed_approval',
-            403
-        );
+        abort_unless($this->signedCopies($estimate, $this->party($portalToken))->whereKey($document->id)->exists(), 403);
 
         return Documents::stream($document, true);
     }
@@ -258,6 +292,7 @@ class PortalEstimateController extends Controller
         }
 
         $company = CompanySetting::current();
+        abort_unless($estimate->attach_photos, 404);
         $survey = $estimate->survey;
 
         // New document-manager photos (polymorphic Document records)
@@ -278,7 +313,7 @@ class PortalEstimateController extends Controller
     {
         $portalToken = $this->resolveToken($token);
         $estimate    = $portalToken->tokenable;
-        $survey     = $estimate?->survey;
+        $survey     = $estimate?->attach_photos ? $estimate->survey : null;
 
         abort_unless($survey, 404);
         abort_unless(
@@ -295,7 +330,7 @@ class PortalEstimateController extends Controller
     {
         $portalToken = $this->resolveToken($token);
         $estimate    = $portalToken->tokenable;
-        $survey     = $estimate?->survey;
+        $survey     = $estimate?->attach_photos ? $estimate->survey : null;
 
         abort_unless($survey, 404);
         abort_unless(
@@ -312,7 +347,7 @@ class PortalEstimateController extends Controller
     {
         $portalToken = $this->resolveToken($token);
         $estimate    = $portalToken->tokenable;
-        $survey     = $estimate?->survey;
+        $survey     = $estimate?->attach_photos ? $estimate->survey : null;
 
         abort_unless($survey, 404);
 
@@ -416,8 +451,9 @@ class PortalEstimateController extends Controller
         return response()->download($archivePath, $downloadName)->deleteFileAfterSend(true);
     }
 
-    private function notifyDepot(mixed $estimate, string $action, ?string $notes): void
+    private function notifyDepot(Estimate $estimate, string $action, ?string $notes, int $party): void
     {
+        $customer = \App\Models\Customer::find($party)?->name ?? 'The customer';
         // In-app push notification to all active yard users
         $label = match ($action) {
             'approved'           => 'Approved',
@@ -434,7 +470,8 @@ class PortalEstimateController extends Controller
 
         NotificationService::notifyAll(
             title: "Estimate {$label} - {$estimate->estimate_no}",
-            body:  "Owner/principal {$label} repair estimate for container {$estimate->container_no}.",
+            body:  "{$customer}: {$label}, container {$estimate->container_no}."
+                . ($estimate->status === 'under_review' ? ' Another party has still to decide.' : ''),
             type:  $notifType,
             url:   route('estimates.show', $estimate),
         );
@@ -469,7 +506,7 @@ class PortalEstimateController extends Controller
                 $mail->cc($allCC);
             }
 
-            $mail->send(new EstimateApprovalReceivedMail($estimate, $action, $notes));
+            $mail->send(new EstimateApprovalReceivedMail($estimate, $action, $notes, $party));
 
         } catch (\Throwable $e) {
             \Log::error('Failed to send depot notification email: ' . $e->getMessage());

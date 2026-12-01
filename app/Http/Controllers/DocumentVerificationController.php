@@ -28,7 +28,7 @@ class DocumentVerificationController extends Controller
     public function show(Request $request, string $type, int $id)
     {
         $doc = $type === 'estimate'
-            ? $this->estimate($id, $request->integer('version') ?: null)
+            ? $this->estimate($id, $request->integer('version') ?: null, $request->has('party') ? $request->integer('party') : null)
             : $this->resolve($type, $id);
 
         $company = CompanySetting::current();
@@ -51,11 +51,11 @@ class DocumentVerificationController extends Controller
     }
 
     /**
-     * An estimate version exactly as it was sent: the one on the QR code, or
+     * An estimate version exactly as it was sent (and the customer's copy): the one on the QR code, or
      * the latest sent for a code printed before versions were kept. A draft
      * has not been issued, so nothing on it is shown or confirmed.
      */
-    private function estimate(int $id, ?int $versionNo): ?array
+    private function estimate(int $id, ?int $versionNo, ?int $party): ?array
     {
         $estimate = Estimate::find($id);
         if (! $estimate) {
@@ -69,7 +69,10 @@ class DocumentVerificationController extends Controller
             return null;
         }
 
-        $doc = app(EstimateDocument::class)->build($estimate, $version);
+        $doc = app(EstimateDocument::class)->build($estimate, $version, $party);
+        if ($doc['lines'] === []) {
+            return null;
+        }
 
         return [
             'number'   => $doc['estimate_no'] . ($doc['version_no'] > 1 ? ' version ' . $doc['version_no'] : ''),

@@ -23,9 +23,11 @@ class EstimateApprovalReceivedMail extends Mailable
         public Estimate $estimate,
         public string $action,
         public ?string $ownerNotes = null,
+        /** The customer who decided; null: the whole estimate. */
+        public ?int $party = null,
     ) {
         $this->company = CompanySetting::current();
-        $this->doc = app(EstimateDocument::class)->build($this->estimate);
+        $this->doc = app(EstimateDocument::class)->build($this->estimate, null, $this->party);
     }
 
     public function envelope(): Envelope
