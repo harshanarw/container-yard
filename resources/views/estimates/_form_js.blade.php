@@ -5,7 +5,11 @@
      types hours, a rate or material: that marks the line (price_typed = 1),
      and all three are then theirs until "Use the tariff price". A typed amount
      follows the currency: its USD value is kept and converted, so editing the
-     rate never adds up. --}}
+     rate never adds up.
+
+     Hours and material are for the whole line (its number and size), never
+     multiplied by them. A typed line's total shows at once (showSum); the
+     server's answer follows, and totals are dimmed until it comes. --}}
     const URLS = {
         price: @json(route('estimates.price')),
         items: @json(route('estimates.tariff-items')),
@@ -140,6 +144,8 @@
                     <button type="button" class="btn btn-outline-secondary use-tariff d-none" title="Drop the typed hours, rate and material">Use the tariff price</button>
                     ${data._survey ? `<span class="text-muted">Surveyed ${esc(data._survey)}</span>` : ''}
                 </div>
+                <div class="line-sum line-info text-muted"></div>
+                <div class="line-resized line-info text-danger-emphasis d-none"><i class="bi bi-exclamation-triangle me-1"></i>The number or size changed after this price was typed. Hours and material are for the whole line, so check them.</div>
                 <div class="line-note line-info text-warning-emphasis"></div>
                 ${data._answer ? `<div class="line-note line-info text-danger-emphasis"><i class="bi bi-chat-left-text me-1"></i>Customer, last version: ${esc(data._answer)}</div>` : ''}
                 <div class="line-reason d-none mt-1">
@@ -167,6 +173,7 @@
         showSize(line);
         showTyped(line);
         keepUsd(line);
+        line.dataset.pricedFor = measured(line);
         renumber();
         return line;
     }
@@ -193,6 +200,29 @@
         line.querySelector('.use-tariff').classList.toggle('d-none', field(line, 'price_typed').value !== '1');
     }
 
+    // ── What a line adds up to ───────────────────────────────────────────────
+    // To 2 decimals as the server does: 1.005 is 1.01, though a computer holds it as 1.00499...
+    const r2 = v => Math.round(Number(((Number(v) || 0) * 100).toPrecision(12))) / 100;
+
+    // What the price is for, so a typed one can say when that has changed.
+    function measured(line) {
+        const unit = field(line, 'measure_unit').value;
+        return [Number(field(line, 'repeats').value) || 1, unit === 'nos' ? '' : Number(field(line, 'size').value) || 0, unit].join('|');
+    }
+
+    function showSum(line, flat = false) {
+        const [hours, rate, material] = PRICE_FIELDS.map(name => r2(field(line, name).value));
+        const typed = field(line, 'price_typed').value === '1';
+        const labour = r2(hours * rate), total = r2(labour + material);
+        const [repeats, size, unit] = measured(line).split('|');
+        const what = unit === 'nos' ? `${repeats} ${UNITS[unit]}` : (repeats === '1' ? '' : `${repeats} × `) + `${num(size)} ${UNITS[unit] || unit}`;
+
+        if (typed) line.querySelector('.line-total').textContent = money(total);
+        line.querySelector('.line-sum').textContent = total <= 0 || flat ? ''
+            : `For the whole line (${what}): ` + (labour > 0 ? `labour ${num(hours)} h × ${money(rate)} = ${money(labour)}, plus ` : '') + `material ${money(material)}`;
+        line.querySelector('.line-resized').classList.toggle('d-none', !typed || total <= 0 || line.dataset.pricedFor === measured(line));
+    }
+
     // ── Typed amounts and the currency ───────────────────────────────────────
     function keepUsd(line) {
         const f = factor();
@@ -203,17 +233,22 @@
     function convertTyped() {
         const f = factor();
         if (!f) return;
-        lines().filter(line => field(line, 'price_typed').value === '1' && line._usd).forEach(line =>
-            Object.entries(line._usd).forEach(([name, usd]) => { field(line, name).value = (usd * f).toFixed(2); }));
+        lines().filter(line => field(line, 'price_typed').value === '1' && line._usd).forEach(line => {
+            Object.entries(line._usd).forEach(([name, usd]) => { field(line, name).value = (usd * f).toFixed(2); });
+            showSum(line);
+        });
     }
 
     // ── Pricing (the server does it) ─────────────────────────────────────────
-    let timer = null, asked = 0;
+    let timer = null, asked = 0, running = null, labourRate = 0;
 
     function reprice(wait = 300) {
         clearTimeout(timer);
-        // Anything still on its way is out of date.
+        // Anything still on its way is out of date: dropped, so that it does
+        // not hold up the next one. The totals are dimmed until that arrives.
         asked++;
+        running?.abort();
+        table.classList.add('pricing');
         timer = setTimeout(price, wait);
     }
 
@@ -234,10 +269,11 @@
         if (!$id('estimateDate').value) { state('Enter the estimate date to see the prices.', true); return; }
 
         const request = asked, shown = lines();
+        running = new AbortController();
         state('Pricing…');
         try {
             const response = await fetch(URLS.price, {
-                method: 'POST',
+                method: 'POST', signal: running.signal,
                 headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': CSRF },
                 body: JSON.stringify({ ...basis(), line_items: shown.map(rowData), parties: chosenPayers() }),
             });
@@ -246,7 +282,9 @@
             const result = await response.json();
             if (request !== asked) return;
 
+            labourRate = Number(result.labour_rate) || 0;
             shown.forEach((line, i) => showPrice(line, result.lines[i]));
+            table.classList.remove('pricing');
             showTotals(result.totals);
             showParties(result.parties);
             state(!result.tariff ? 'No active M&R tariff for this customer, box size and date.'
@@ -275,6 +313,10 @@
         field(line, 'mr_tariff_item_id').value = p.mr_tariff_item_id ?? '';
         field(line, 'item_chosen').value = yes(p.item_chosen) ? 1 : 0;
         line.querySelector('.match-item').classList.toggle('d-none', !yes(p.item_chosen));
+        // A repair the tariff cannot price: typed hours start at its labour rate.
+        line._fillRate = !hasValue(p.tariff_material) && !p.wash_scope;
+        if (field(line, 'price_typed').value !== '1') line.dataset.pricedFor = measured(line);
+        showSum(line, yes(p.price_is_flat));
         line.querySelector('.line-total').textContent = p.price_source === 'none' ? '-' : money(p.line_amount);
 
         const tariff = hasValue(p.tariff_material)
@@ -428,7 +470,18 @@
             field(line, 'price_typed').value = 1;
             showTyped(line);
         }
+        if (PRICE_FIELDS.includes(name) && e.type === 'input') {
+            const rate = field(line, 'labor_rate');
+            // Once, and never over a rate the estimator typed, 0 included.
+            if (name === 'labor_rate') line._rateTyped = true;
+            if (name === 'std_labor_hours' && Number(this.value) > 0 && line._fillRate && !line._rateTyped && labourRate > 0 && !Number(rate.value)) {
+                rate.value = cents(labourRate);
+                keepUsd(line);
+            }
+            line.dataset.pricedFor = measured(line);
+        }
         if (['labor_rate', 'material_amount'].includes(name)) keepUsd(line);
+        if (field(line, 'price_typed').value === '1') showSum(line);
         reprice();
     });
 
@@ -447,6 +500,7 @@
             reprice(0);
         } else if (e.target.closest('.use-tariff')) {
             field(line, 'price_typed').value = 0;
+            line._rateTyped = false;
             showTyped(line);
             reprice(0);
         }

@@ -135,6 +135,35 @@ class EstimateRedesignTest extends FeatureTestCase
         $this->assertSame([], $free->sendProblems());
     }
 
+    public function test_typed_hours_and_material_are_for_the_whole_line(): void
+    {
+        $noItem = ['component_code_id' => $this->code('component', 'PAA'), 'repair_code_id' => $this->code('repair', 'SN')] + $this->crossMember();
+        $typed  = ['price_typed' => 1, 'std_labor_hours' => 3, 'labor_rate' => 45, 'material_amount' => 3] + $noItem;
+
+        foreach ([['repeats' => 1, 'size' => 2.2], ['repeats' => 2, 'size' => 2.2], ['repeats' => 2, 'size' => 4.4]] as $size) {
+            $this->assertAmounts([3, 45, 135, 3, 138], $this->saveOne($size + $typed));
+        }
+        // A tariff price follows the number.
+        $this->assertSame([6.5, 13.0], array_map(
+            fn ($n) => (float) $this->saveOne($this->crossMember($n))->line_amount, [1, 2]));
+    }
+
+    public function test_the_labour_rate_is_offered_in_the_estimates_currency_and_stays_a_default(): void
+    {
+        $noItem = ['component_code_id' => $this->code('component', 'PAA'), 'repair_code_id' => $this->code('repair', 'SN')] + $this->crossMember();
+        $this->assertEqualsWithDelta(3.5, $this->preview([$noItem])->json('labour_rate'), 0.001);
+        $this->assertEqualsWithDelta(1050, $this->preview([$noItem], ['currency' => 'LKR', 'exchange_rate' => 300])->json('labour_rate'), 0.001);
+
+        $typed = ['price_typed' => 1, 'std_labor_hours' => 2] + $noItem;
+        $this->assertTrue($this->saveOne(['labor_rate' => 3.5] + $typed)->is_default_rate, 'Not agreed, whoever typed the hours.');
+        $this->assertFalse($this->saveOne(['labor_rate' => 4] + $typed)->is_default_rate);
+        $this->assertFalse($this->saveOne(['labor_rate' => 3.5, 'std_labor_hours' => 0, 'material_amount' => 5] + $typed)->is_default_rate);
+
+        // Hours alone: the reason asked for names the missing rate.
+        $this->assertSame('the hours have no labour rate',
+            $this->preview([['labor_rate' => 0] + $typed])->json('lines.0.needs_reason'));
+    }
+
     public function test_choosing_another_item_than_the_one_that_matches_needs_a_reason(): void
     {
         $other  = MrTariffItem::where('tariff_code', 'GS-64-03')->firstOrFail();   // top side rail, 1 ft = 7.50

@@ -49,6 +49,9 @@ class EstimatePricing
         $header    = $this->matcher->header($basis->customerId, $basis->boxSize, $basis->date);
         $rate      = $this->matcher->labourRate($header, $basis->customerId);
         $isDefault = $this->matcher->usesDefaultLabourRate($header, $basis->customerId);
+        $factor    = $basis->factor($header?->currency);
+        // In the estimate's currency, for a repair the tariff cannot price.
+        $labourRate = $header && $rate !== null && $factor !== null ? round($rate * $factor, 2) : null;
 
         $ids = [];
         foreach ($rows as $row) {
@@ -69,13 +72,14 @@ class EstimatePricing
                 ? $this->washingPrice($basis, $row)
                 : $this->repairPrice($basis, $header, $rate, $row, $codes);
 
-            $lines[] = $this->line($basis, $i + 1, $row, $found, $isDefault, $codes, $taxCodes, $resolver, $exempt);
+            $lines[] = $this->line($basis, $i + 1, $row, $found, $isDefault, $labourRate, $codes, $taxCodes, $resolver, $exempt);
         }
 
         return [
             'lines'  => $lines,
             'totals' => $this->totals(array_column($lines, 'attributes')),
             'tariff' => $header?->name,
+            'labour_rate' => $labourRate,
             'default_labour_rate' => $isDefault
                 && collect($lines)->contains(fn ($l) => $l['attributes']['is_default_rate']),
         ];
@@ -213,7 +217,7 @@ class EstimatePricing
     // ── The line ────────────────────────────────────────────────────────────
 
     /** @return array{attributes: array, meta: array} */
-    private function line(EstimateBasis $basis, int $no, array $row, array $found, bool $defaultRate, $codes, $taxCodes, RepairCategoryResolver $resolver, array $exempt): array
+    private function line(EstimateBasis $basis, int $no, array $row, array $found, bool $defaultRate, ?float $labourRate, $codes, $taxCodes, RepairCategoryResolver $resolver, array $exempt): array
     {
         $size   = DamageSize::attributes($row, false);
         $isWash = filled($row['wash_scope'] ?? null);
@@ -239,8 +243,8 @@ class EstimatePricing
         $needsReason = match (true) {
             $changed => 'the tariff price was changed',
             $found['instead_of'] !== null => "{$found['instead_of']} is the item that matches",
-            $source !== 'none' && $net <= 0 => 'nothing is charged',
             $typed && ! $flat && $hours > 0 && $rate == 0.0 => 'the hours have no labour rate',
+            $source !== 'none' && $net <= 0 => 'nothing is charged',
             default => null,
         };
 
@@ -298,8 +302,12 @@ class EstimatePricing
             // Still a default when the estimator changed only the other part.
             'is_default_price'   => $found['default'] && abs($hours - $found['hours']) < 0.005
                                     && abs($material - $found['material']) < 0.005,
-            'is_default_rate'    => $defaultRate && $found['source'] === 'tariff' && $found['rate'] > 0
-                                    && $hours > 0 && abs($rate - $found['rate']) < 0.005,
+            // Also on hours typed at that rate where the tariff has no price.
+            'is_default_rate'    => $defaultRate && ! $isWash && $hours > 0 && match ($found['source']) {
+                'tariff' => $found['rate'] > 0 && abs($rate - $found['rate']) < 0.005,
+                'none'   => $labourRate > 0 && abs($rate - $labourRate) < 0.005,
+                default  => false,
+            },
             'price_note'         => $found['note'] ? mb_substr($found['note'], 0, 500) : null,
             'tariff_hours'       => $found['priced'] ? $found['hours'] : null,
             'tariff_labor_rate'  => $found['priced'] ? $found['rate'] : null,

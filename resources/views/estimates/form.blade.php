@@ -158,10 +158,10 @@
                             <th>Repair</th>
                             <th title="How many of this repair">No.</th>
                             <th title="The size of one">Size</th>
-                            <th class="text-end">Hours</th>
+                            <th class="text-end" title="For the whole line: not multiplied by the number or size">Hours</th>
                             <th class="text-end">Rate / h</th>
-                            <th class="text-end">Material</th>
-                            <th class="text-end">Total</th>
+                            <th class="text-end" title="For the whole line: not multiplied by the number or size">Material</th>
+                            <th class="text-end" title="Hours x rate + material">Total</th>
                             <th></th>
                         </tr>
                     </thead>

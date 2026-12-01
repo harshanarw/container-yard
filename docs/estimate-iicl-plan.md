@@ -565,6 +565,13 @@ a typed price (`tariff_hours`, `tariff_labor_rate`, `tariff_material`), and
   rates. A draft is priced again each time it is opened or saved, and says when
   a line's price has moved. A sent version never changes.
 - The box's size and type come from the container master, not from the screen.
+- **Hours and material are for the whole line** (confirmed by the user on
+  1 Dec 2026, over one damage or one foot), so a typed price is not
+  multiplied by the number or size. Each line shows how its total is made up,
+  and warns when its number or size changes after its price was typed. A tariff
+  price follows both. A typed total shows at once; the server still decides.
+- Hours typed where the tariff has no price start at its labour rate. It is
+  still marked as a default if the yard has not agreed it.
 - **Tax codes follow *Tax Applicable*.** With *No*, no line shows one. A line for
   the yard's own cost or a tax-exempt customer says why it has no tax (`no_tax`).
   The code is kept, so it is there again if tax applies later.

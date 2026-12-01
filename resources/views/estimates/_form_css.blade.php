@@ -43,3 +43,6 @@
     #lineTable .line-info .btn { font-size: .72rem; padding: .05rem .4rem; }
     #lineTable .line-info .badge { font-weight: 500; }
     #lineTable .line-note { white-space: normal; }
+    /* Waiting for the server: these may be out of date. A typed line's own
+       total is worked out here, but the estimate's still waits. */
+    #lineTable.pricing .line-total, #lineTable.pricing tfoot td { opacity: .45; }
